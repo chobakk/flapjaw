@@ -74,8 +74,8 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
     private val see = FloatArray(16); private val lit = FloatArray(16); private val flip = FloatArray(16); private val spots = FloatArray(32); private val px = FloatArray(4)
 
     /** A finished room moves in. */
-    fun open(p: Place, r: Room) { rooms[p.ordinal] = r }
-    fun piers(a: Thing, b: Thing) { piers[0] = a; piers[1] = b }
+    fun open(p: Place, r: Room) { rooms[p.ordinal] = r; r.floor.array = 0; for (t in r.body) t.array = 0 }
+    fun piers(a: Thing, b: Thing) { piers[0] = a; piers[1] = b; a.array = 0; b.array = 0 }
 
     // ---- programs ----
     private inner class Prog(v: String, f: String, vararg names: String) {
@@ -158,6 +158,10 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
     /** Which room the camera is at, counted in rooms along the house. */
     private val here = Spring(0f, 5.2f, 1f); private val tint = Array(3) { Spring(1f, 6f, 1f) }; private val touch = Array(2) { Spring(0f, 4f, .8f) }
     private val frame = Frame(); private val mood = LIGHT[0].copyOf()
+    /** 1 when a page has only the empty dressing room behind it: all of that is out of focus. */
+    private val haze = Spring(0f, 5f, 1f)
+    /** Light comes up once the room and its cast have been modelled. */
+    private var dawn = 0f; val bright get() = dawn > .9f
     /** The house curtain: 1 open, 0 shut; its hem follows and swings. */
     private val rail = Spring(1f, 7f, 1f); private val hem = Spring(1f, 6f, .45f)
     private class Shot(val kind: Burst, val born: Float, val seed: Float); private val shots = ArrayList<Shot>(); private var flash = 0f
@@ -169,9 +173,9 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
     /** [moves] false: no way there either, the new picture is just there. */
     fun show(s: Show, moves: Boolean = !s.calm) {
         val going = s.place != now.place && !first; val list = if (s.cast.isEmpty() && s.place == Place.DRESSING) EXTRAS else s.cast.take(8)
-        val same = !going && s.calm && now.calm && list.map { it.color to it.kind } == cast.map { it.color to it.kind }
+        val same = !going && s.calm && now.calm && list.map { Triple(it.color, it.kind, it.mood) } == cast.map { Triple(it.color, it.kind, it.mood) }
         now = Show(s.place, s.color, list, s.calm); here.to = s.place.ordinal.toFloat(); for (i in 0..2) tint[i].to = light(s.color, 16 - i * 8)
-        grace = if (s.calm && moves && (going || first)) 1.5f else if (s.calm && moves && same) grace else 0f; if (s.calm) shots.clear(); frozen = false
+        grace = if (s.calm && moves && (going || first)) 1.5f else if (s.calm && moves && same) grace else 0f; if (s.calm) shots.clear(); frozen = frozen && same
         val old = ArrayList(cast); cast.clear()
         for ((i, d) in list.withIndex()) {
             // On the way to another room new faces wait for the camera high up in the flies
@@ -228,6 +232,8 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
         val d = dt.coerceIn(0f, .05f); val calm = now.calm && grace <= 0; if (now.calm) grace -= dt; fresh = false
         rail.step(d); hem.to = rail.x; hem.step(d); if (abs(rail.x - rail.to) < .003f && abs(rail.v) < .02f) { rail.jump(rail.to); hem.to = rail.to; if (now.calm || abs(hem.x - hem.to) < .003f && abs(hem.v) < .02f) hem.jump(rail.to) }
         if (calm || first) { here.jump(here.to); for (q in tint) q.jump(q.to); for (q in touch) q.jump(0f); if (calm) flash = 0f }
+        haze.to = if (now.calm && now.cast === EXTRAS) 1f else 0f; if (calm || first) haze.jump(haze.to) else haze.step(d)
+        val up = rooms[now.place.ordinal] != null && cast.all { shape(it.kind) != null }; if (up) dawn = if (calm) 1f else minOf(1f, dawn + dt * 2.5f)
         val was = here.x; if (!calm) { time += dt; here.step(d); for (q in tint) q.step(d); for (q in touch) q.step(d); flash *= exp(-dt * 7f) }
         if (abs(here.x - here.to) < .0005f) here.jump(here.to)
         val rush = here.v.coerceIn(-1.6f, 1.6f); shots.removeAll { time - it.born > 7.5f }
@@ -245,7 +251,7 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
     private var first = true
     private fun look() {
         val f = frame; val far = eye[2].x; val v = here.v; val aspect = w / h.toFloat(); val alive = if (now.calm) 0f else far * .006f
-        f.d = far; f.ey = eye[1].x; f.w = tan * aspect * far; f.m = -spot[0].x * f.w; f.up = tall + (1 - spot[1].x) * tan * far; f.down = tall + (-1 - spot[1].x) * tan * far; f.t = time; f.wide = wide; f.tall = tall
+        f.d = far; f.ey = eye[1].x; f.w = tan * aspect * far; f.m = -spot[0].x * f.w; f.up = tall + (1 - spot[1].x) * tan * far; f.down = tall + (-1 - spot[1].x) * tan * far; f.t = time; f.wide = wide; f.tall = tall; f.back = -(rows - 1) * DEEP - 1f
         f.size = maxOf(1f, tall * 2 / 3.9f, wide / 2.1f); f.wall = maxOf(28f, 2 * f.half(-7.4f) + 4); for (i in 0..2) f.tint[i] = tint[i].x
         // On the way the camera draws back and leads; standing, it breathes like one that is held by hand
         val ex = mood[23] * far + v.coerceIn(-2f, 2f) * .9f + alive * (sin(time * .43f) + .5f * sin(time * 1.07f + 1)) + touch[0].x * far * .05f; val ey = eye[1].x + alive * .6f * sin(time * .61f + 2) + touch[1].x * far * .025f; val ez = far * (1 + .10f * minOf(1.5f, abs(v)))
@@ -256,7 +262,7 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
         for (i in 0..1) piers[i]?.bones?.put(0, (floor(here.x + .5f) - .5f + i - here.x) * f.wall)
     }
     private val focus = FloatArray(4)
-    private fun lens(ex: Float, ey: Float, ez: Float) { val f = ez + 24f; focus[0] = 2 * f / (f - 1); focus[1] = (f + 1) / (f - 1); val alone = now.calm && now.cast === EXTRAS; focus[2] = if (alone) 0f else sqrt(ex * ex + ey * ey * .2f + ez * ez) + rows * DEEP + .4f; focus[3] = if (alone) 1f else mood[21] }
+    private fun lens(ex: Float, ey: Float, ez: Float) { val f = ez + 24f; focus[0] = 2 * f / (f - 1); focus[1] = (f + 1) / (f - 1); focus[2] = (sqrt(ex * ex + ey * ey * .2f + ez * ez) + rows * DEEP + .4f) * (1 - haze.x); focus[3] = mix(mood[21], 1f, haze.x) }
     private fun near(i: Int) = abs(i - here.x) * frame.wall < frame.wall / 2 + frame.half(-7.4f) + 3
     /** Shows only the head of [a] in a square 3.5 units wide with the mouth 1.2 above its bottom; see Actor.face. Then [draw]. */
     fun portrait(a: Actor) {
@@ -304,7 +310,7 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
     fun draw() {
         val big = big ?: return
         for (i in 0 until cast.size) cast[i].pose(); for (i in 0 until leaving.size) leaving[i].pose()
-        var won = false; risers.bones.reset(16); for (i in 0 until 16) { val a = if (i % 8 < cast.size) cast[i % 8] else null; val b = risers.bones; b.reset(i); if (a != null && a.floor.x > .12f && now.cast.isNotEmpty()) { b.move(i, a.x.x, a.floor.x, a.z.x); val k = a.here.x.coerceAtLeast(.001f); b.size(i, k, if (i < 8) a.floor.x else 1f, k); if (i > 7 && now.cast[i - 8].step == 1) { b.copy(i, 16); won = true } } else b.size(i, 0f) }; if (!won) risers.bones.size(16, 0f)
+        var won = false; risers.bones.reset(16); for (i in 0 until 16) { val a = if (i % 8 < cast.size) cast[i % 8] else null; val b = risers.bones; b.reset(i); if (a != null && a.floor.x > .12f && now.cast.isNotEmpty()) { b.move(i, a.x.x, a.floor.x, a.z.x); val k = a.here.x.coerceAtLeast(.001f) * ease(3.4f, 1.4f, a.height).coerceAtLeast(.001f); b.size(i, k, if (i < 8) a.floor.x else 1f, k); if (i > 7 && now.cast[i - 8].step == 1) { b.copy(i, 16); won = true } } else b.size(i, 0f) }; if (!won) risers.bones.size(16, 0f)
         spots.fill(0f); for (i in 0 until cast.size) { val a = cast[i]; spots[i * 4] = a.x.x; spots[i * 4 + 1] = a.z.x + .05f; spots[i * 4 + 2] = .80f; spots[i * 4 + 3] = if (a.floor.x > .1f) 0f else .72f / (1 + a.height * 2.5f) * a.here.x.coerceIn(0f, 1f) }
         count = 0; drawn++; if (drawn in 6..8) { if (drawn == 6) cloth() else if (drawn == 7) bits() else sparks() }
         val l = LEVELS[level]; val shut = rail.x < .004f && hem.x < .02f && !cutout
@@ -330,7 +336,7 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
         into(null); gl.useProgram(last.id); texture(last, "uPic", 0, big.color); texture(last, "uGlow", 1, rise?.get(0)?.color ?: big.color); texture(last, "uNoise", 2, noise); texture(last, "uFar", 3, if (hazy) blur!![1].color else noise); texture(last, "uDeep", 4, if (hazy) big.depth else noise)
         val sharp = focus[3]; if (!hazy) focus[3] = 0f; gl.uniform4fv(last.at.getValue("uFocus"), 1, focus); focus[3] = sharp
         px(last, 1f / big.w, 1f / big.h, if (soft != null && !cutout) .055f else 0f, if (cutout) 1f else 0f)
-        px[0] = 1f; px[1] = if (cutout) 1f else mood[20] * (1 + .8f * flash); px[2] = time; px[3] = 0f; gl.uniform4fv(last.at.getValue("uTint"), 1, px); cover(); gl.bindVertexArray(0)
+        px[0] = 1f; px[1] = if (cutout) 1f else mood[20] * (1 + 1.9f * flash) * maxOf(.02f, dawn * dawn); px[2] = time; px[3] = 0f; gl.uniform4fv(last.at.getValue("uTint"), 1, px); cover(); gl.bindVertexArray(0)
     }
     private val none = IntArray(0)
 
@@ -342,7 +348,7 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
             gl.cullFace(G.GL_FRONT); start(solid, flip); puppets(solid, true, few = true); put(solid, risers, risers.bones, risers.paints, few = true)
             start(room, flip); for (i in 0..5) { val r = rooms[i]; if (r != null && near(i)) { gl.uniform4fv(room.at.getValue("uAir"), 8, r.air); for (t in r.body) if (t.twin) put(room, t, t.bones, t.paints, few = true) } }; gl.cullFace(G.GL_BACK)
         }
-        start(solid, see); puppets(solid, true); if (cutout) return
+        start(solid, see); puppets(solid, true, few = cast.size > 5); if (cutout) return // more than five are small enough for the coarser cover
         put(solid, risers, risers.bones, risers.paints); start(room, see)
         for (i in 0..5) { val r = rooms[i]; if (r == null || !near(i)) continue; gl.uniform4fv(room.at.getValue("uAir"), 8, r.air); for (t in r.body) put(room, t, t.bones, t.paints)
             if (mirror) { gl.enable(G.GL_BLEND); gl.blendFunc(G.GL_SRC_ALPHA, G.GL_ONE_MINUS_SRC_ALPHA) }; put(room, r.floor, r.floor.bones, r.floor.paints); gl.disable(G.GL_BLEND) }
@@ -363,13 +369,13 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
         for (i in 0..5) { val r = rooms[i]; if (r != null && near(i)) for (b in 0 until r.beams.size / 12) { System.arraycopy(r.beams, b * 12, one4, 0, 12); gl.uniform4fv(beam.at.getValue("uBeam"), 3, one4); count += 2; gl.drawArrays(G.GL_TRIANGLE_STRIP, 0, 4) } }
         if (l.dust > 0) { gl.useProgram(dust.id); gl.uniformMatrix4fv(dust.at.getValue("uSee"), see); System.arraycopy(lamps.v, 0, sixteen, 0, 16); sixteen[7] = h / w.toFloat(); gl.uniform4fv(dust.at.getValue("uL"), 4, sixteen); px(dust, f.half(0f) * 1.1f, f.up.coerceIn(3f, 14f), .55f, 0f, "uBox"); px(dust, mood[0], mood[1], mood[2], 0f, "uTone"); quads(l.dust) }
         if (shots.any { it.kind != Burst.CONFETTI }) { val p = sparks(); gl.useProgram(p.id); gl.uniformMatrix4fv(p.at.getValue("uSee"), see)
-            for (s in shots) if (s.kind == Burst.FIREWORKS) { shot(p, s, 0f); quads(448) } else if (s.kind != Burst.CONFETTI) { shot(p, s, 1f); quads(if (s.kind == Burst.FLASH) 5 else 14) } }
+            for (s in shots) if (s.kind == Burst.FIREWORKS) { shot(p, s, 0f); quads(448) } else if (s.kind != Burst.CONFETTI) { shot(p, s, if (s.kind == Burst.FLASH) 2f else 1f); quads(if (s.kind == Burst.FLASH) 6 else 14) } }
         gl.depthMask(true); gl.disable(G.GL_BLEND); gl.enable(G.GL_CULL_FACE)
     }
     private val sixteen = FloatArray(16)
 
     private fun curtain() { val p = cloth(); gl.disable(G.GL_CULL_FACE); gl.useProgram(p.id); texture(p, "uNoise", 0, noise); val c = one4; c[0] = rail.x; c[1] = hem.x; c[2] = rail.v * .5f; c[3] = if (now.calm) 0f else time; c[4] = w / h.toFloat(); c[5] = 0f; c[6] = 0f; c[7] = 0f
-        for (i in 0..2) c[8 + i] = mix(LIGHT[0][i], tint[i].x * 2, .12f); c[11] = 0f; gl.uniform4fv(p.at.getValue("uCloth"), 3, c); quads(2 * 60 * 14) }
+        for (i in 0..2) c[8 + i] = mix(LIGHT[0][i], tint[i].x * 2, .12f); c[11] = 0f; gl.uniform4fv(p.at.getValue("uCloth"), 3, c); quads(2 * 104 * 14) }
 
     /** After [draw]: did anything reach the screen? A column through the middle that is all black means the phone only pretends. */
     fun blank(): Boolean {

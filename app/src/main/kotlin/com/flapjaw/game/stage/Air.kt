@@ -31,11 +31,11 @@ void main() {
 uniform mat4 uSee; uniform vec4 uL[4]; uniform vec4 uBox; out vec2 vUv; flat out float vK;
 void main() {
   vec4 h = hash(float(gl_VertexID/6) + 3.0), g = hash(float(gl_VertexID/6) + 71.0); vec2 q = corner(gl_VertexID%6); float t = uL[0].w;
-  vec3 p = vec3((h.x*2.0 - 1.0)*uBox.x, fract(h.y + t*(.006 + .012*g.x))*uBox.y, mix(-4.5, 6.5, h.z));
+  vec3 p = vec3((h.x*2.0 - 1.0)*uBox.x, fract(h.y + t*(.006 + .012*g.x))*uBox.y, mix(-4.5, 6.0, pow(h.z, 1.6)));
   p += vec3(sin(t*.31*(.5 + g.y) + g.z*6.3), sin(t*.23 + g.w*6.3)*.6, cos(t*.27 + h.w*6.3))*.45;
   float in_ = smoothstep(uL[3].w - .01, uL[2].w, dot(normalize(p - uL[1].xyz), uL[3].xyz)); vec4 c = uSee*vec4(p, 1.0);
-  float near = smoothstep(2.0, 6.5, p.z), r = mix(.016, .040, g.w*g.w) + near*.05; vUv = q;
-  vK = (.05 + in_)*uBox.z*(.35 + .65*pow(.5 + .5*sin(t*(.7 + g.x) + g.y*6.3), 2.0))*mix(1.0, .16, near);
+  float near = smoothstep(2.0, 6.5, p.z), r = mix(.014, .034, g.w*g.w) + near*.04; vUv = q;
+  vK = (.05 + in_)*uBox.z*(.35 + .65*pow(.5 + .5*sin(t*(.7 + g.x) + g.y*6.3), 2.0))*mix(1.0, .10, near);
   c.xy += q*r*vec2(uSee[0][0], uSee[0][0]/uL[1].w); gl_Position = c;
 }"""
     const val DUST_F = HEAD + Shaders.OPEN + """
@@ -56,7 +56,7 @@ void main() {
   vec3 p = a + v*w; p.y -= fall*(e - w); p.y = max(p.y, .02 + .02*h.w); float loose = smoothstep(.2, 1.2, e)*(1.0 - smoothstep(land - .35, land, t));
   p.xz += vec2(sin(e*(2.1 + g.z*1.7) + g.w*6.3), cos(e*1.7 + h.x*6.3))*.22*smoothstep(.2, 1.4, e);
   mat3 r = spin(g.xyz - .5 + vec3(0., 0., .01), e*(petal ? 3.0 : 7.0)*(.6 + h.y) + h.z*6.3); float flat_ = smoothstep(land - .25, land, t);
-  vec2 q = corner(gl_VertexID%6); vec2 s = petal ? vec2(.13, .17) : mix(vec2(.055, .10), vec2(.085, .085), step(.6, g.w)); s *= (t > 0.0 ? 1.0 : 0.0)*(1.0 - smoothstep(5.2, 6.6, uBurst[0].x + h.z*.5));
+  vec2 q = corner(gl_VertexID%6); vec2 s = petal ? vec2(.13, .17) : mix(vec2(.075, .13), vec2(.105, .105), step(.6, g.w)); s *= (t > 0.0 ? 1.0 : 0.0)*(1.0 - smoothstep(5.2, 6.6, uBurst[0].x + h.z*.5));
   vec3 u = mix(r*vec3(1., 0., 0.), vec3(cos(h.z*6.3), 0., sin(h.z*6.3)), flat_), f = mix(r*vec3(0., 1., 0.), vec3(-sin(h.z*6.3), .03, cos(h.z*6.3)), flat_);
   p += u*q.x*s.x + f*q.y*s.y; vN = normalize(cross(u, f)); vUv = q*vec2(1.0, petal ? 1.0 : 0.0); vC = petal ? mix(vec3(.75, .01, .03), vec3(1., .16, .26), g.x) : PAPER[int(g.x*6.99)];
   gl_Position = uSee*vec4(p, 1.0);
@@ -69,7 +69,7 @@ void main() {
   o = vec4(squeeze(vC*(uTone.rgb*(.12 + d*.85) + .10) + uTone.rgb*s*1.3), 1.0);
 }"""
 
-    /** Fireworks and glints. uBurst: 0 age, seed, kind (0 rockets, 1 flashing cameras), 0; 1 half width, height, 0, 0. Each of the 8 rockets owns 56 sparks. */
+    /** Fireworks and glints. uBurst: 0 age, seed, kind (0 rockets, 1 cameras flashing here and there, 2 all at once), 0; 1 half width, height, 0, 0. Each of the 8 rockets owns 56 sparks. */
     const val SPARK_V = HEAD + HASH + """
 uniform mat4 uSee; uniform vec4 uBurst[2]; out vec2 vUv; flat out vec3 vC; flat out float vStar;
 const float PER = 56.0;
@@ -77,16 +77,16 @@ vec3 where(vec4 h, vec4 g, vec3 c, float t) { float z = h.x*2.0 - 1.0, a = h.y*6
 void main() {
   float n = float(gl_VertexID/6); vec2 q = corner(gl_VertexID%6); vUv = q; vStar = uBurst[0].z;
   if (uBurst[0].z > .5) { /* cameras in the dark of the stalls */
-    vec4 h = hash(n + uBurst[0].y*97.0); float t = uBurst[0].x - h.x*2.4, k = t > 0.0 ? exp(-t*15.0) : 0.0; vec4 c = uSee*vec4((h.y*2.0 - 1.0)*uBurst[1].x*.72, .10 + h.z*.7, 5.0 + h.w*2.0, 1.0);
+    vec4 h = hash(n + uBurst[0].y*97.0); float t = uBurst[0].x - h.x*(uBurst[0].z > 1.5 ? .15 : 2.4), k = t > 0.0 ? exp(-t*15.0) : 0.0; vec4 c = uSee*vec4((h.y*2.0 - 1.0)*uBurst[1].x*.72, .10 + h.z*.7, 5.0 + h.w*2.0, 1.0);
     c.xy += q*k*(.5 + h.w*.6)*vec2(uSee[0][0], uSee[1][1]); vC = vec3(5.0, 5.4, 6.5)*k; gl_Position = c; return; }
   float shell = floor(n/PER), i = n - shell*PER; vec4 s = hash(shell + uBurst[0].y*53.0), h = hash(n + uBurst[0].y*911.0); float at = shell*.42 + s.x*.18, t = uBurst[0].x - at;
-  vec3 c = vec3((s.y*2.0 - 1.0)*uBurst[1].x*.72, uBurst[1].y*mix(.62, .96, s.z), -5.0 + s.w); vec3 p, b; float k, r = .034;
+  vec3 c = vec3((s.y*2.0 - 1.0)*uBurst[1].x*.72, uBurst[1].y*mix(.62, .96, s.z), -5.0 + s.w); vec3 p, b; float k, r = .042;
   if (t < 0.0 || t > 2.4) { p = b = c; k = 0.0; r = 0.0; }
   else if (t < .5) { float e = t/.5; float lag = i/PER*.32; vec3 from = vec3(c.x*.7, 0.0, c.z); p = mix(from, c, 1.0 - pow(1.0 - max(0.0, e - lag), 2.0)); b = p - vec3(0., .16, 0.); k = (1.0 - i/PER)*.7*(1.0 - smoothstep(.85, 1.0, e)); r = .022; }
   else { float e = t - .5; p = where(h, s, c, e); b = where(h, s, c, max(0.0, e - .055 - .05*exp(-e*2.0))); k = exp(-e*1.5)*1.9*(1.0 - smoothstep(1.2, 1.9, e))*(e > .7 ? .35 + 1.3*step(.45, fract(h.w*7.0 + e*9.0)) : 1.0) + 4.0*exp(-e*22.0); }
   vec4 A = uSee*vec4(p, 1.0), B = uSee*vec4(b, 1.0); vec2 asp = vec2(uSee[1][1]/uSee[0][0], 1.0), d = (A.xy/A.w - B.xy/B.w)*asp; d = dot(d, d) > 1e-10 ? normalize(d) : vec2(0., 1.); vec2 o = vec2(-d.y, d.x);
   vec4 c4 = q.y > 0.0 ? A : B; c4.xy += (o*q.x + d*q.y)*r*uSee[1][1]/asp; gl_Position = c4;
-  vC = (mix(PAPER[int(s.w*6.99)], vec3(1., .62, .22), t < .5 || h.w > .7 ? .8 : 0.0)*3.6 + .25)*k;
+  vC = (mix(PAPER[int(s.w*6.99)], vec3(1., .62, .22), t < .5 || h.w > .82 ? .8 : 0.0)*2.6 + .06)*k;
 }"""
     const val SPARK_F = HEAD + Shaders.OPEN + """
 in vec2 vUv; flat in vec3 vC; flat in float vStar; out vec4 o;
@@ -97,12 +97,12 @@ void main() {
 }"""
 
     /**
-     * The house curtain, two halves of 60 x 14 squares straight in front of the lens. uCloth: 0 how far open the rail is, how far the hem is, how fast it runs, time;
+     * The house curtain, two halves of 104 x 14 squares straight in front of the lens. uCloth: 0 how far open the rail is, how far the hem is, how fast it runs, time;
      * 1 picture's width by height, 0..; 2 colour of the light.
      */
     const val CLOTH_V = HEAD + """
-uniform vec4 uCloth[3]; out vec3 vN; out vec4 vAt;
-const vec2 GRID = vec2(60.0, 14.0);
+uniform vec4 uCloth[3]; out vec3 vN; out vec4 vAt; out float vDeep;
+const vec2 GRID = vec2(104.0, 14.0);
 vec3 cloth(vec2 g, float side) {
   float v = g.y, asp = uCloth[1].x, folds = floor(2.0 + asp*7.0), t = uCloth[0].w; float open = mix(uCloth[0].x, uCloth[0].y, v*v), w = asp*1.12*(1.0 - open) + .10*asp;
   float a = g.x*folds*6.2832, live = sin(t*.9 + g.x*5.0 + v*2.0)*.12;
@@ -113,15 +113,15 @@ vec3 cloth(vec2 g, float side) {
 void main() {
   int half_ = int(GRID.x*GRID.y)*6; float side = gl_VertexID >= half_ ? 1.0 : -1.0; int n = gl_VertexID%half_, c = n%6, s = n/6; vec2 q = vec2(c == 1 || c == 2 || c == 4 ? 1.0 : 0.0, c == 2 || c == 4 || c == 5 ? 1.0 : 0.0);
   vec2 g = (vec2(float(s%int(GRID.x)), float(s/int(GRID.x))) + q)/GRID; vec3 p = cloth(g, side), dx = cloth(g + vec2(.003, 0.), side) - p, dy = cloth(g + vec2(0., .02), side) - p;
-  vN = normalize(cross(dx, dy)*side); if (vN.z < 0.0) vN = -vN; vAt = vec4(g, p.x, p.y); float w = 1.0 - p.z*.55; gl_Position = vec4(p.x/uCloth[1].x, p.y, -p.z*.5 + g.x*.02*side, w);
+  vN = normalize(cross(dx, dy)*side); if (vN.z < 0.0) vN = -vN; vAt = vec4(g, p.x, p.y); vDeep = smoothstep(-1.0, .9, p.z/(.07 + .10*mix(uCloth[0].x, uCloth[0].y, g.y*g.y))); float w = 1.0 - p.z*.55; gl_Position = vec4(p.x/uCloth[1].x, p.y, -p.z*.5 + g.x*.02*side, w);
 }"""
     const val CLOTH_F = HEAD + Shaders.OPEN + """
-in vec3 vN; in vec4 vAt; uniform vec4 uCloth[3]; uniform highp sampler2D uNoise; out vec4 o;
+in vec3 vN; in vec4 vAt; in float vDeep; uniform vec4 uCloth[3]; uniform highp sampler2D uNoise; out vec4 o;
 void main() {
   vec3 N = normalize(vN); vec4 n = texture(uNoise, vec2(vAt.x*3.0, vAt.y*1.4)), m = texture(uNoise, vec2(vAt.x*17.0, vAt.y*9.0)); N = normalize(N + (m.rgb - .5)*.22);
-  vec3 red = mix(vec3(.21, .004, .012), vec3(.34, .010, .016), n.r); vec2 d = (vAt.zw - vec2(0., .12))*vec2(1.0/max(.75, uCloth[1].x*.9), .78); float spot = smoothstep(1.25, .12, length(d));
+  vec3 red = mix(vec3(.15, .002, .010), vec3(.24, .005, .012), n.r); vec2 d = (vAt.zw - vec2(0., .12))*vec2(1.0/max(.75, uCloth[1].x*.9), .78); float spot = smoothstep(1.05, .05, length(d));
   vec3 L = normalize(vec3(-vAt.z*.45 - .25, .75 - vAt.w*.35, .85)); float nl = max(0.0, dot(N, L)), edge = 1.0 - N.z;
-  vec3 light = uCloth[2].rgb*(.10 + spot*1.15); vec3 c = red*light*(nl*1.7 + .10) + vec3(1., .13, .10)*light*edge*edge*(.18 + .30*m.a)*(.3 + nl);
+  vec3 light = uCloth[2].rgb*(.07 + spot*1.2)*(.16 + .84*vDeep); vec3 c = red*light*(nl*1.7 + .10) + vec3(1., .13, .10)*light*edge*edge*(.18 + .30*m.a)*(.3 + nl);
   /* Two bands of gold braid and a fringe */
   float hem = vAt.y; float gold = smoothstep(.862, .868, hem)*smoothstep(.893, .887, hem) + smoothstep(.925, .931, hem), rope = .55 + .45*sin(vAt.x*900.0 + (hem < .92 ? hem*700.0 : 0.0));
   vec3 brass = vec3(1.0, .52, .12)*light*(.10 + nl*1.25*rope) + vec3(1.0, .75, .35)*light*pow(max(0.0, dot(N, normalize(L + vec3(0., 0., 1.)))), 18.0)*rope*.7; c = mix(c, brass, clamp(gold, 0.0, 1.0));

@@ -18,7 +18,7 @@ object Takes {
     private fun places(size: String, w: Int, h: Int) { for (p in Place.values()) list["${p.name.lowercase()}-$size"] = { r, n -> r.canvas(w, h); val e = engine(r); e.level = 1; e.resize(w, h); page(e, p, w, h); for (k in listOf(1, 3, 8)) { e.show(Show(p, tints[p.ordinal], cast(p, k))); run(e, 2.6f); shot(r, e, "$n$k") } } }
 
     private val list = linkedMapOf<String, (Recorder, String) -> Unit>(
-        "home" to { r, n -> r.canvas(540, 1170); val e = engine(r); e.level = 0; e.resize(540, 1170); e.aim(0f, -.1f, .8f, .42f); e.show(Show(Place.FOYER, C.MUSTARD, listOf(Doll(C.TOMATO, 1, Mood.WAVE)))); run(e, 2f); shot(r, e, n) },
+        "home" to { r, n -> r.canvas(1080, 2340); val e = engine(r); e.level = 1; e.resize(1080, 2340); e.aim(0f, .02f, .92f, .34f); e.show(Show(Place.FOYER, C.MUSTARD, listOf(Doll(C.TOMATO, 1, Mood.WAVE)))); run(e, 2f); shot(r, e, n) },
         "row" to { r, n -> r.canvas(1500, 1000); val e = engine(r); e.level = 0; e.resize(1500, 1000); for (h in 0..1) { e.aim(0f, 0f, .98f, .9f); e.show(Show(Place.DRESSING, C.SKY, List(4) { doll(it + h * 4) })); run(e, 1.6f); shot(r, e, "$n$h") } },
         "moods" to { r, n -> r.canvas(800, 800); val e = engine(r); e.level = 0; e.resize(800, 800); for (m in Mood.values()) { val k = intArrayOf(0, 3, 4, 2, 7, 5, 6)[m.ordinal]; e.aim(0f, 0f, .9f, .9f); e.show(Show(Place.STUDIO, C.PLAYERS[(k + 3) % 8], listOf(doll(k, m)))); run(e, 2.3f); shot(r, e, "$n-${m.name.lowercase()}") } },
         "eight" to { r, n -> r.canvas(540, 1170); val e = engine(r); e.level = 1; e.resize(540, 1170); e.aim(0f, -.05f, .96f, .62f); val s = Show(Place.JURY, C.LILAC, List(8) { doll(it, Mood.values()[it % 7]) }); e.show(s); run(e, 2f); shot(r, e, n) },

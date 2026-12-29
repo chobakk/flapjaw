@@ -13,6 +13,8 @@ class Frame {
     var d = 16f; var ey = 3f; var w = 2.5f; var m = 0f; var up = 7f; var down = -2f; var wide = 1.5f; var tall = 1.9f; var size = 1f; var t = 0f; var wall = 30f
     /** Where the winner stands: x, z. */
     var cup = 0f; var cupZ = 0f
+    /** Just behind the last row: light that is to be seen as a beam falls there, so that it doesn't fog the faces. */
+    var back = -1f
     /** Colour of the page, linear. */
     val tint = FloatArray(3)
     fun half(z: Float) = w * (d - z) / d
@@ -42,10 +44,10 @@ fun Bones.slide(x: Float) { for (i in 0 until n) m[i * 12 + 3] += x }
  * To change one: model with Clay (a part that moves or fits itself to the screen gets its own bone), give it paint(), place it in the room's fit.
  */
 object Rooms {
-    private const val VELVET = 0xFF8E1022.toInt(); private const val SHEEN = 0xFFF0363A.toInt(); private const val GOLD = 0xFFF2B143.toInt(); private const val BULB = 0xFFFFC773.toInt(); private const val WOOD = 0xFF7E401E.toInt(); private const val DARK = 0xFF1A1020.toInt()
+    private const val GOLD = 0xFFF2B143.toInt(); private const val BULB = 0xFFFFC773.toInt(); private const val WOOD = 0xFF7E401E.toInt(); private const val DARK = 0xFF1A1020.toInt()
 
     /** One paint: colour, roughness, second colour, pattern, felt, metal, bump, glow. */
-    private fun FloatArray.paint(i: Int, c: Int, rough: Float, second: Int = c, pattern: Float = 0f, felt: Float = 0f, metal: Float = 0f, bump: Float = .05f, glow: Float = 0f) = apply {
+    private fun FloatArray.paint(i: Int, c: Int, rough: Float, second: Int = c, pattern: Float = 0f, felt: Float = 0f, metal: Float = 0f, bump: Float = if (metal > 0) .008f else .05f, glow: Float = 0f) = apply {
         val o = i * 12; for (k in 0..2) { this[o + k] = light(c, 16 - k * 8); this[o + 4 + k] = light(second, 16 - k * 8) }
         this[o + 3] = rough; this[o + 7] = pattern; this[o + 8] = felt; this[o + 9] = metal; this[o + 10] = bump; this[o + 11] = glow
     }
@@ -59,7 +61,7 @@ object Rooms {
     private val cloth by lazy { Clay().apply { sheet(0, 0, 360, 10, round = false) { u, v, o ->
         val x = (u - .5f) * 44; val h = v * 26; val drop = 1 - v * .35f
         o[0] = x + .10f * sin(x * 5.3f + 1); o[1] = h; o[2] = (.55f * sin(x * 2.9f + .5f * sin(x * .8f)) + .20f * sin(x * 6.7f + 2)) * drop + .06f * abs(sin(x * 1.7f + h * .3f))
-    } }.fire() }
+    }; dim(0, 0) { _, _, z -> .30f + .70f * ease(-.6f, .45f, z) } }.fire() }
     private fun Clay.wall(bone: Int, paint: Int) { set(); sheet(bone, paint, 10, 6, round = false) { u, v, o -> o[0] = u - .5f; o[1] = v; o[2] = 0f } }
     private fun floor(c: Int, rough: Float = .24f, solid: Solid = boards) = Thing(solid, Bones(1), FloatArray(12).paint(0, c, rough, pattern = Pattern.WOOD, bump = .02f), shades = false, clear = true)
     private fun drapes(c: Int, sheen: Int, pattern: Float = Pattern.VELVET) = Thing(cloth, Bones(1), FloatArray(12).paint(0, c, .8f, sheen, pattern, felt = 1f, bump = .10f), shades = false)
@@ -87,7 +89,7 @@ object Rooms {
     private fun Clay.drape(bone: Int, paint: Int, s: Int) { set(); sheet(bone, paint, 72, 24, round = false) { u, v, o ->
         val a = if (s < 0) u else 1 - u; val w = if (v > .34f) .36f + .64f * ((v - .34f) / .66f).pow(1.7f) else .36f + .16f * (1 - v / .34f).pow(.7f)
         val f = a * 7 * TAU; o[0] = s * (1 - a * w); o[1] = v - .10f * a * exp2(-((v - .42f) / .12f)); o[2] = (sin(f) + .3f * sin(f * 2 + 1)) * (.07f + .10f * w) + .12f * sin(a * 3f)
-    } }
+    }; dim(bone, paint) { _, _, z -> .14f + .86f * ease(-.10f, .22f, z) } }
     private fun exp2(x: Float) = 2f.pow(-x * x)
 
     /** The brick between two rooms, with a bulkhead lamp. */
@@ -109,19 +111,19 @@ object Rooms {
         for (s in intArrayOf(-1, 1)) { c.set(s * r, .16f, 0f); c.box(0, 1, .46f, .16f, .34f, .05f) }
         c.set(0f, leg + r + .10f, .16f); c.star(0, 1, 5, .62f, .30f, .20f); c.set(0f, leg + r + .10f, .20f); c.star(0, 3, 5, .44f, .21f, .22f)
         for (i in 0..1) { val s = i * 2 - 1; c.drape(1 + i, 4, s)
-            c.set(rz = TAU / 4, ry = 0f).ring(3 + i, 1, .30f, .07f, 24, 8, 1.6f); c.set(s * -.30f, -.35f, .22f); c.lathe(3 + i, 1, floatArrayOf(0f, .30f, .10f, .26f, .13f, .16f, .06f, .08f, .13f, .02f, .17f, -.34f, 0f, -.36f), nu = 14, soft = 3) }
+            c.set(rx = TAU / 4).ring(3 + i, 1, .30f, .055f, 28, 8, 1.4f); c.set(0f, .10f, 0f, rx = TAU / 4).ring(3 + i, 1, .30f, .04f, 28, 8, 1.4f); c.set(s * -.12f, -.34f, .30f); c.lathe(3 + i, 1, floatArrayOf(0f, .30f, .10f, .26f, .13f, .16f, .06f, .08f, .13f, .02f, .17f, -.34f, 0f, -.36f), nu = 14, soft = 3) }
         c.set().sheet(5, 4, 180, 8, round = false) { u, v, o -> val q = (u * 5) % 1f; val sag = .50f + .50f * sin(q * PI.toFloat()); val fold = sin((1 - v) * TAU * 2.2f - .6f) * .07f * sin(q * PI.toFloat()); o[0] = u * 2 - 1; o[1] = -(1 - v) * sag; o[2] = fold + .10f * (1 - v) + if (q < .06f || q > .94f) .05f else 0f }
-        c.set().sheet(5, 5, 180, 2, round = false) { u, v, o -> val q = (u * 5) % 1f; val sag = .50f + .50f * sin(q * PI.toFloat()); o[0] = u * 2 - 1; o[1] = -sag - (1 - v) * .13f + .02f; o[2] = .12f + .012f * sin(u * 900) }
-        for (i in 0 until 5) { val x = (i - 2) * .92f; c.set(x, .02f, 0f); c.lathe(6, 1, floatArrayOf(0f, .30f, .13f, .285f, .24f, .20f, .285f, .06f, .30f, 0f), sz = .72f, nu = 16, soft = 2); c.set(x, .11f, -.21f); c.bulb(6, 2, .10f) }
-        val velvet = drapes(VELVET, SHEEN)
-        val p = FloatArray(72).paint(0, 0xFF6A0D22.toInt(), .3f).paint(1, GOLD, .26f, metal = 1f).paint(2, BULB, .3f, pattern = Pattern.GLOW, glow = 5.5f).paint(3, 0xFFFFE2A0.toInt(), .3f, glow = .9f).paint(4, VELVET, .8f, SHEEN, Pattern.VELVET, felt = 1f, bump = .12f).paint(5, GOLD, .5f, shade(GOLD, .5f), metal = .5f, felt = .6f)
+        c.set().sheet(5, 5, 180, 2, round = false) { u, v, o -> val q = (u * 5) % 1f; val sag = .50f + .50f * sin(q * PI.toFloat()); o[0] = u * 2 - 1; o[1] = -sag - (1 - v) * .13f + .02f; o[2] = .17f + .012f * sin(u * 900) }
+        for (i in 0 until 5) { val x = (i - 2) * .92f; c.set(x, .02f, 0f); c.sheet(6, 1, 44, 8) { u, v, o -> val a = u * TAU; val t = v * TAU / 4; val k = cos(t).coerceAtLeast(0f) * (1 + .05f * cos(a * 11) * (1 - v)); o[0] = .32f * k * cos(a); o[1] = .30f * sin(t); o[2] = .24f * k * sin(a) }; c.set(x, .11f, -.21f); c.bulb(6, 2, .10f) }
+        val velvet = drapes(0xFF1E1A60.toInt(), 0xFF5F56E8.toInt()) // blue behind the red puppet
+        val p = FloatArray(72).paint(0, 0xFF6A0D22.toInt(), .3f).paint(1, GOLD, .26f, metal = 1f).paint(2, BULB, .3f, pattern = Pattern.GLOW, glow = 5.5f).paint(3, 0xFFFFE2A0.toInt(), .3f, glow = .9f).paint(4, 0xFF66081A.toInt(), .8f, 0xFFB01A24.toInt(), Pattern.VELVET, felt = 1f, bump = .12f).paint(5, GOLD, .5f, shade(GOLD, .5f), metal = .5f, felt = .6f)
         return Room(floor(WOOD), listOf(Thing(c.fire(), Bones(7), p, shades = false, twin = true), velvet), 2) { f ->
-            hang(velvet, f); val s = minOf(f.size, (f.top(-2.4f) - .5f) / 5.7f).coerceAtLeast(.6f); b.put(0, 0f, 0f, -2.4f, s)
-            val z = 1.4f; val span = maxOf(1.5f, f.half(z) * .42f); val high = maxOf(8f, f.top(z) * 1.06f)
-            for (i in 0..1) { val e = i * 2 - 1; val x = f.mid(z) + e * (f.half(z) * 1.05f - span); b.put(1 + i, x, 0f, z, span, high, minOf(2.2f, span)); b.put(3 + i, x + e * span * .80f, high * .33f, z + .05f, span * .62f, .9f, span * .55f) }
-            b.put(5, f.mid(1.9f), f.top(1.9f) + .06f, 1.9f, f.half(1.9f) * 1.08f, maxOf(.9f, f.top(1.9f) * .13f), 1f); b.put(6, 0f, 0f, 2.7f + .5f * (f.size - 1), minOf(f.half(2.7f) / 2.5f, maxOf(1f, f.wide / 1.7f)), 1f, 1f)
-            set(0, 0f, .75f, .10f); set(1, .10f, .075f, .13f); set(2, .16f, .06f, .035f); set(3, 0f, 3.2f * s, -.9f, 3.2f * s); set(4, 1.5f, .80f, .30f); set(5, 0f, .35f, 1.9f, 1.6f); set(6, 1.1f, .62f, .25f)
-            val h = f.half(1f); val y = f.top(1f); beam(0, f.mid(1f) - h * .96f, y * 1.02f, 1f, .16f, .15f, .1f, -.9f, 1.5f * s, 1.05f, .74f, .40f); beam(1, f.mid(1f) + h * .96f, y * 1.02f, 1f, .14f, -.15f, .1f, -1.3f, 1.4f * s, .30f + f.tint[0] * .55f, .22f + f.tint[1] * .55f, .2f + f.tint[2] * .55f)
+            hang(velvet, f); val s = minOf(f.size, f.top(-2.4f) * .88f / 5.8f).coerceAtLeast(.6f); b.put(0, 0f, 0f, -2.4f, s)
+            val z = 1.4f; val span = (f.half(z) * .42f).coerceIn(1.5f, 3.2f); val high = maxOf(8f, f.top(z) * 1.06f)
+            for (i in 0..1) { val e = i * 2 - 1; val x = f.mid(z) + e * (f.half(z) * 1.05f - span); b.put(1 + i, x, 0f, z, span, high, minOf(2.2f, span)); b.put(3 + i, x + e * span * .81f, high * .33f, z + .08f, span * .66f, .9f, minOf(2.2f, span) * .78f) }
+            b.put(5, f.mid(1.9f), f.top(1.9f) + .06f, 1.9f, f.half(1.9f) * 1.08f, maxOf(.9f, f.top(1.9f) * .13f), 1f); b.put(6, 0f, 0f, 2.7f + .5f * (f.size - 1), minOf(f.half(2.7f) / 2.5f, maxOf(1f, f.wide / 1.7f)).coerceAtMost(1.35f), 1f, 1f)
+            set(0, 0f, .40f, .06f); set(1, .10f, .075f, .13f); set(2, .16f, .06f, .035f); set(3, 0f, 3.2f * s, -.9f, 3.2f * s); set(4, 1.5f, .80f, .30f); set(5, 0f, .35f, 1.7f, 1.3f); set(6, .5f, .28f, .11f)
+            val h = f.half(1f); val y = f.top(1f); beam(0, f.mid(1f) - h * .96f, y * 1.02f, f.back, .16f, .15f, .1f, f.back, 1.5f * s, .85f, .60f, .32f); beam(1, f.mid(1f) + h * .96f, y * 1.02f, f.back - .3f, .14f, -.15f, .1f, f.back - .3f, 1.4f * s, .30f + f.tint[0] * .55f, .22f + f.tint[1] * .55f, .2f + f.tint[2] * .55f)
         }
     }
 
@@ -143,7 +145,7 @@ object Rooms {
             c.lathe(3, intArrayOf(9, 10, 7, 11, 6, 12, 9)[k], floatArrayOf(0f, long, .62f, long, .56f, .5f + long, .34f, 1.55f, .46f, 2.2f, .42f, 2.52f, .10f, 2.72f, 0f, 2.74f), sz = .34f, nu = 20, soft = 3); c.set(x, 4.0f, .2f, ry = 1.2f).ring(3, 3, .13f, .018f, 12, 6) }
         // A shaded lamp on a cord
         c.set().rod(4, 13, .025f, 0f, .4f, 0f, 0f, 4f, 0f, 0f, 9f, 0f, nv = 6); c.set(); c.lathe(4, 13, floatArrayOf(.62f, 0f, .56f, .08f, .20f, .36f, .10f, .52f, 0f, .54f), nu = 24, soft = 3); c.set(0f, .10f, 0f); c.ball(4, 5, .19f, nu = 12, nv = 8)
-        val p = FloatArray(14 * 12).paint(0, 0xFF8A3E2C.toInt(), .85f, 0xFF4A322C.toInt(), Pattern.BRICK).paint(1, 0xFF6B3A24.toInt(), .35f, pattern = Pattern.PLANK).paint(2, 0xFF8A4C2C.toInt(), .3f, pattern = Pattern.PLANK).paint(3, GOLD, .28f, metal = 1f).paint(4, 0xFF9FB0C8.toInt(), .06f, metal = 1f).paint(5, 0xFFFFD08A.toInt(), .3f, pattern = Pattern.GLOW, glow = 5f)
+        val p = FloatArray(14 * 12).paint(0, 0xFF8A3E2C.toInt(), .85f, 0xFF4A322C.toInt(), Pattern.BRICK).paint(1, 0xFF6B3A24.toInt(), .35f, pattern = Pattern.PLANK).paint(2, 0xFF8A4C2C.toInt(), .3f, pattern = Pattern.PLANK).paint(3, GOLD, .28f, metal = 1f).paint(4, DARK, .6f, pattern = Pattern.MIRROR).paint(5, 0xFFFFD08A.toInt(), .3f, pattern = Pattern.GLOW, glow = 5f)
             .paint(6, C.TEAL, .3f).paint(7, C.TOMATO, .35f, felt = .3f).paint(8, 0xFFE7C39A.toInt(), .6f, felt = .4f).paint(9, 0xFF3B2A6A.toInt(), .8f, felt = 1f, bump = .2f).paint(10, C.PINK, .5f, C.WHITE, Pattern.STRIPES).paint(11, C.MUSTARD, .6f, C.TOMATO, Pattern.DOTS, felt = .5f).paint(12, C.SKY, .6f, 0xFF2A5FA8.toInt(), Pattern.STRIPES, felt = .5f).paint(13, 0xFF17382F.toInt(), .3f)
         return Room(floor(0xFF6A4226.toInt(), .4f), listOf(Thing(c.fire(), Bones(5), p, shades = false)), 1) { f ->
             val s = f.size.coerceAtMost(2.2f); b.put(0, 0f, 0f, -6.9f, f.wall, 26f, 1f); for (i in 1..3) b.put(i, 0f, 0f, -5.7f, s)
@@ -158,7 +160,7 @@ object Rooms {
     // ---- the studio: foam, the control room's window, tape, a big microphone ----
     private fun studio(): Room {
         val c = Clay(); c.wall(0, 0)
-        c.frame(1, 1, 0f, 0f, 0f, 2.3f, 1.05f, .16f, .20f, .05f); c.set(0f, 0f, -.1f).sheet(1, 2, 4, 4, round = false) { u, v, o -> o[0] = (u - .5f) * 4.6f; o[1] = (v - .5f) * 2.1f; o[2] = 0f }
+        c.frame(1, 1, 0f, 0f, 0f, 2.3f, 1.05f, .16f, .20f, .05f); c.set(0f, 0f, .02f).sheet(1, 2, 4, 4, round = false) { u, v, o -> o[0] = (u - .5f) * 4.6f; o[1] = (v - .5f) * 2.1f; o[2] = 0f }
         // Someone's desk in there, with its little lights
         c.set(0f, -.80f, .02f); c.box(1, 3, 2.1f, .25f, .05f, .03f); for (i in 0..15) { c.turn = 1 + i * 7; c.set(-1.9f + i * .25f, -.68f + (i % 3) * .07f, .10f); c.ball(1, 4 + i % 2, .035f, nu = 6, nv = 4) }; c.turn = 0
         c.set(-1.2f, .02f, 0f); c.ball(1, 3, .36f, .42f, .05f, 16, 10); c.set(-1.2f, -.55f, 0f); c.ball(1, 3, .62f, .35f, .05f, 16, 10); c.set(-1.2f, .08f, .03f).ring(1, 3, .43f, .05f, 20, 6)
@@ -175,16 +177,17 @@ object Rooms {
         c.set(0f, -.05f, -.02f).ring(6, 3, .56f, .045f, 32, 8); for (k in 0..3) { val a = (k + .5f) * TAU / 4; c.set().rod(6, 11, .016f, cos(a) * .30f, sin(a) * .30f - .05f, 0f, cos(a) * .56f, sin(a) * .56f - .05f, 0f, nv = 7) }
         c.set().tube(6, 3, floatArrayOf(.50f, -.28f, 0f, .75f, -.10f, -.1f, 1.2f, .75f, -.2f, 2.6f, 2.5f, -.4f, 5f, 5.4f, -.6f), 10, 26) { .055f }; c.set(.68f, -.12f, -.07f); c.ball(6, 7, .11f, nu = 12, nv = 8)
         c.set().sheet(7, 12, 40, 3) { u, v, o -> val a = u * TAU; val k = floatArrayOf(0f, .93f, 1f, 1f)[(v * 3 + .5f).toInt()]; o[0] = cos(a) * k; o[1] = floatArrayOf(.035f, .035f, .025f, 0f)[(v * 3 + .5f).toInt()]; o[2] = sin(a) * k }
-        val p = FloatArray(13 * 12).paint(0, 0xFF37406B.toInt(), .9f, pattern = Pattern.FOAM, felt = .7f).paint(1, 0xFF7A4326.toInt(), .35f, pattern = Pattern.PLANK).paint(2, 0xFFE58A34.toInt(), .1f, glow = .42f).paint(3, 0xFF15121F.toInt(), .4f).paint(4, C.LIME, .4f, glow = 2.6f).paint(5, 0xFFE8160E.toInt(), .2f, glow = 1.7f).paint(6, 0xFFFFE9D8.toInt(), .4f, glow = 2.2f).paint(7, 0xFFC9CCD6.toInt(), .24f, metal = 1f)
+        for ((i, r) in floatArrayOf(.90f, .62f, .30f).withIndex()) c.set(y = .036f + i * .001f, rx = -TAU / 4).sheet(7, if (i == 1) 12 else 13, 40, 1) { u, v, o -> val a = -u * TAU; val k = r - .05f * (1 - v); o[0] = cos(a) * k; o[1] = sin(a) * k; o[2] = 0f }
+        val p = FloatArray(14 * 12).paint(13, 0xFFF3DDB4.toInt(), .9f, felt = 1f, bump = .25f).paint(0, 0xFF37406B.toInt(), .9f, pattern = Pattern.FOAM, felt = .7f).paint(1, 0xFF7A4326.toInt(), .35f, pattern = Pattern.PLANK).paint(2, 0xFFE58A34.toInt(), .1f, glow = .42f).paint(3, 0xFF15121F.toInt(), .4f).paint(4, C.LIME, .4f, glow = 2.6f).paint(5, 0xFFE8160E.toInt(), .2f, glow = 1.7f).paint(6, 0xFFFFE9D8.toInt(), .4f, glow = 2.2f).paint(7, 0xFFC9CCD6.toInt(), .24f, metal = 1f)
             .paint(8, 0xFF8A4A28.toInt(), .3f, pattern = Pattern.PLANK).paint(9, 0xFFFFC866.toInt(), .4f, glow = 1.1f).paint(10, 0xFF6F7484.toInt(), .45f, 0xFF20222C.toInt(), Pattern.DOTS, metal = .7f).paint(11, C.TOMATO, .5f).paint(12, C.TEAL, .9f, felt = 1f, bump = .25f)
-        return Room(floor(0xFF4A3048.toInt(), .3f), listOf(Thing(c.fire(), Bones(8), p)), 1) { f ->
+        return Room(floor(0xFF4E2C3C.toInt(), .3f), listOf(Thing(c.fire(), Bones(8), p)), 1) { f ->
             val s = f.size.coerceAtMost(2.2f); val top = f.tall * 2; b.put(0, 0f, 0f, -6.4f, f.wall, 26f, 1f); val wy = maxOf(3.1f * s, top * .80f); b.put(1, .5f * s, wy, -6.2f, s * 1.05f)
             val ry = maxOf(top + .55f, minOf(top + 1.5f, f.top(-3.6f) * .84f)); b.put(2, 0f, ry, -3.6f, s.coerceAtMost(1.5f)); val lx = f.mid(-5f) - maxOf(f.half(-5f) - .75f * s, f.wide + 1.2f); b.put(3, lx, 0f, -5f, s)
             for (i in 0..1) { b.put(4 + i, lx + (i - .5f) * 1.02f * s, 2.0f * s, -5f + .58f * s, s); b.turnZ(4 + i, -f.t * 1.4f) }
             val mx = minOf(f.wide * .74f + .1f, f.half(1.5f) * .80f); b.put(6, mx, 1.42f + .02f * sin(f.t * .7f), 1.55f, .92f); b.turnY(6, -.45f); b.turnZ(6, .10f); b.put(7, 0f, .004f, -.2f, maxOf(1.9f, f.wide * 1.15f), 1f, maxOf(1.5f, f.wide * .8f))
-            body[0].paints.dye(12, f.tint, .55f); val on = 1.45f + .35f * sin(f.t * 2.4f); body[0].paints[5 * 12 + 11] = on
+            body[0].paints.dye(12, f.tint, .30f); val on = 1.45f + .35f * sin(f.t * 2.4f); body[0].paints[5 * 12 + 11] = on
             set(0, 0f, .55f, .12f); set(1, .075f, .085f, .17f); set(2, .05f, .035f, .06f); set(3, .5f * s, wy - .6f, -4.4f, 3.0f * s); set(4, 1.25f, .62f, .22f); set(5, 0f, ry - .2f, -3.0f, 3.4f); set(6, on * 1.15f, .06f, .04f)
-            beam(0, f.mid(0f) - f.half(0f) * .8f, f.top(0f) * 1.05f, -.6f, .2f, 0f, .2f, -.9f, 1.6f * s, .44f, .42f, .52f)
+            beam(0, f.mid(0f) - f.half(0f) * .8f, f.top(0f) * 1.05f, f.back, .2f, 0f, .2f, f.back, 1.6f * s, .34f, .33f, .42f)
         }
     }
 
@@ -207,20 +210,20 @@ object Rooms {
         // Fans of plaster light at the sides
         for (i in 0..1) { c.set(); c.lathe(15 + i, 1, floatArrayOf(0f, -.75f, .10f, -.7f, .20f, -.1f, .42f, .25f, .40f, .28f, .15f, .10f, 0f, .10f), sz = .55f, nu = 18, soft = 3); c.set(0f, .22f, 0f); c.ball(15 + i, 8, .24f, .12f, .14f, 10, 6) }
         val drape = drapes(0xFF3A1238.toInt(), 0xFFB0307A.toInt())
-        val p = FloatArray(9 * 12).paint(0, C.WHITE, .9f, pattern = Pattern.LEADER, glow = .85f).paint(1, GOLD, .3f, metal = 1f).paint(2, 0xFF5A0E24.toInt(), .4f).paint(3, 0xFF4A1426.toInt(), .4f, pattern = Pattern.PLANK).paint(4, 0xFF5A1026.toInt(), .8f, 0xFFD8405A.toInt(), Pattern.VELVET, felt = 1f, bump = .1f).paint(5, 0xFF1D1428.toInt(), .7f, felt = .6f).paint(6, 0xFF120C1C.toInt(), .7f, felt = .6f).paint(7, 0xFF2C2A3A.toInt(), .35f, metal = .5f).paint(8, 0xFFFFE3B0.toInt(), .3f, pattern = Pattern.GLOW, glow = 5f)
+        val p = FloatArray(9 * 12).paint(0, DARK, .9f, pattern = Pattern.LEADER, glow = .42f).paint(1, GOLD, .3f, metal = 1f).paint(2, 0xFF5A0E24.toInt(), .4f).paint(3, 0xFF4A1426.toInt(), .4f, pattern = Pattern.PLANK).paint(4, 0xFF5A1026.toInt(), .8f, 0xFFD8405A.toInt(), Pattern.VELVET, felt = 1f, bump = .1f).paint(5, 0xFF3A2A52.toInt(), .95f, 0xFFB08AE8.toInt(), Pattern.VELVET, felt = 1f).paint(6, 0xFF281C3E.toInt(), .95f, 0xFF9A78D8.toInt(), Pattern.VELVET, felt = 1f).paint(7, 0xFF2C2A3A.toInt(), .35f, metal = .5f).paint(8, 0xFFFFE3B0.toInt(), .3f, pattern = Pattern.GLOW, glow = 5f)
         return Room(floor(0xFF4E2030.toInt(), .22f, short), listOf(Thing(c.fire(), Bones(17), p, shades = false), drape), 1) { f ->
-            hang(drape, f, -7.0f); val z = -5.2f; val low = f.tall * 2 + .75f + .3f * (f.size - 1); val high = maxOf(low + 2.2f, f.top(z) - .35f); val hh = (high - low) / 2; val hw = minOf(f.half(z) * .93f, hh * 1.9f); val x = f.mid(z); val y = low + hh
+            hang(drape, f, -7.0f); val z = -5.2f; val low = f.tall * 2 + .75f + .3f * (f.size - 1); val high = maxOf(low + 2.2f, f.top(z) - .35f); val hh = (high - low) / 2; val hw = minOf(f.half(z) * .93f, hh * 2.3f); val x = f.mid(z); val y = low + hh
             b.put(0, x, y, z, hw, hh, 1f); body[0].paints[10] = hw / hh / 20; val g = .15f
             b.put(1, x, high, z, hw + g, g, 1f); b.put(2, x, low, z, hw + g, g, 1f); b.put(3, x - hw, y, z, g, hh, 1f); b.put(4, x + hw, y, z, g, hh, 1f); b.put(5, 0f, 0f, 2.5f, f.wall / 2, 1f, 1f)
             // The stalls lie below the stage, but whoever sits there still has to show at the lower edge, and below everyone's feet
-            val sz = 4.6f; val feet = f.ey * sz / f.d; val sy = maxOf(f.low(sz) + .25f, feet - 1.35f); val k = (f.half(sz) / 2.6f).coerceIn(.85f, 1.5f); b.put(6, f.mid(sz), sy, sz, k)
+            val sz = 4.6f; val feet = f.ey * sz / f.d; val k = (f.half(sz) / 2.6f).coerceIn(.85f, 1.3f); val sy = minOf(f.low(sz) + .30f, feet - 1.05f * k); b.put(6, f.mid(sz), sy, sz, k)
             for (i in 0..4) { val bob = sin(f.t * (1.1f + i * .23f) + i * 2) ; b.put(7 + i, f.mid(sz) + (i - 2) * 1.16f * k + .10f * sin(i * 5f), sy + .62f * k + .03f * bob, sz - .28f, k * .84f); b.turnZ(7 + i, .07f * sin(f.t * .7f + i * 1.7f)) }
             val pz = 1.6f; val px = f.mid(pz) + maxOf(f.half(pz) - .30f, f.wide + 1.1f); val py = 1.55f; b.put(12, px, py, pz, .62f); b.turnY(12, -.75f); b.turnZ(12, -.30f); for (i in 0..1) { b.copy(12, 13 + i); b.move(13 + i, -.42f + i * .92f, .80f, 0f); b.turnZ(13 + i, f.t * 2.2f) }
             for (i in 0..1) b.put(15 + i, f.mid(-6f) + (i * 2 - 1) * f.half(-6f) * .84f, f.tall * 1.25f, -6f, f.size.coerceAtMost(1.6f))
             // Light from a moving picture is never still
-            val q = .85f + .10f * sin(f.t * 7.3f) * sin(f.t * 3.1f) + .06f * sin(f.t * 1.3f); body[0].paints[11] = .80f * q
+            val q = .85f + .10f * sin(f.t * 7.3f) * sin(f.t * 3.1f) + .06f * sin(f.t * 1.3f); body[0].paints[11] = .42f * q
             set(0, 0f, .30f, .10f); set(1, .06f, .05f, .12f); set(2, .055f, .03f, .06f); set(3, x, low + hh * .3f, z + 2.2f, 4.2f); set(4, 1.15f * q, .95f * q, .72f * q); set(5, f.mid(-5f) + f.half(-6f) * .84f, f.tall * 1.3f + .5f, -5.2f, 1.7f); set(6, 1.5f, .75f, .3f)
-            beam(0, px - .5f, py + .25f, pz - .4f, .09f, x, y, z + .3f, hh * .95f, .85f * q, .74f * q, .56f * q, .35f)
+            beam(0, px - .5f, py + .25f, pz - .4f, .09f, x, y, z + .3f, hh * .95f, .42f * q, .34f * q, .24f * q, 1.3f)
         }
     }
 
@@ -240,13 +243,13 @@ object Rooms {
         c.set(-.62f, .98f, .35f, rz = TAU / 4, ry = .5f); c.lathe(6, 6, floatArrayOf(0f, -.17f, .10f, -.17f, .11f, -.12f, .085f, -.09f, .085f, .09f, .11f, .12f, .10f, .17f, 0f, .17f), nu = 16, soft = 2); c.set().rod(6, 6, .028f, -.62f, .98f, .35f, -.95f, .90f, .62f, nv = 7)
         val drape = drapes(0xFF2A1450.toInt(), 0xFF7A48D8.toInt())
         val p = FloatArray(10 * 12).paint(0, GOLD, .34f, metal = 1f).paint(1, 0xFFFFC95E.toInt(), .2f, metal = 1f).paint(2, BULB, .3f, pattern = Pattern.GLOW, glow = 5f).paint(3, 0xFF3A1458.toInt(), .25f).paint(4, 0xFF171226.toInt(), .25f).paint(5, C.TOMATO, .8f, C.PINK, Pattern.VELVET, felt = 1f, bump = .1f).paint(6, 0xFF6B3520.toInt(), .25f, pattern = Pattern.PLANK).paint(7, C.TEAL, .3f).paint(8, C.TOMATO, .3f).paint(9, 0xFF6EC4EA.toInt(), .3f)
-        return Room(floor(0xFF4A2A4A.toInt(), .20f), listOf(Thing(c.fire(), Bones(7), p, shades = false, twin = true), drape), 1) { f ->
+        return Room(floor(0xFF5A1C3C.toInt(), .20f), listOf(Thing(c.fire(), Bones(7), p, shades = false, twin = true), drape), 1) { f ->
             hang(drape, f, -7.4f); val s = f.size.coerceAtMost(2.3f); val y = maxOf(f.tall * 1.45f, 2.9f); for (i in 0..1) { b.put(i, 0f, y, -5.9f + i * .1f, s) }; b.turnZ(0, f.t * -.10f); b.turnZ(1, .06f * sin(f.t * .5f))
-            val ly = maxOf(f.tall * 2 + .5f, minOf(f.tall * 2 + 2.6f, f.top(-.5f) * .90f)); b.put(2, 0f, ly, -.5f, s.coerceAtMost(1.5f)); b.turnZ(2, .025f * sin(f.t * .9f))
+            val ly = maxOf(f.tall * 2 + .5f, minOf(f.tall * 2 + 2.6f, f.top(-.5f) * .90f)); b.put(2, 0f, ly, f.back, s.coerceAtMost(1.5f)); b.turnZ(2, .025f * sin(f.t * .9f))
             val w = maxOf(1.7f, minOf(f.wide * 1.02f, f.half(1.7f) * .96f)); b.put(3, 0f, 0f, 1.35f, w, 1f, .62f); b.put(4, 0f, 0f, 1.35f, 1f, 1f, .72f); b.put(5, -w + .30f, 0f, 1.2f, .92f); b.put(6, w - .52f, 0f, 1.2f, .92f)
             body[0].paints.dye(5, f.tint, .40f, .9f)
             set(0, 0f, .60f, .10f); set(1, .06f, .045f, .12f); set(2, .055f, .03f, .06f); set(3, 0f, y, -4.2f, 2.8f * s); set(4, 1.0f, .55f, .22f); set(5, 0f, ly - .5f, .2f, 3.0f * s); set(6, 1.5f, 1.15f, .75f)
-            beam(0, 0f, ly + .02f, -.5f, .95f * s.coerceAtMost(1.5f), 0f, -.4f, -.6f, maxOf(2.5f, f.wide * 1.25f), .95f, .80f, .56f, .75f)
+            beam(0, 0f, ly + .02f, f.back, .95f * s.coerceAtMost(1.5f), 0f, -.4f, f.back, maxOf(2.5f, f.wide * 1.25f), .52f, .42f, .28f, .7f)
         }
     }
 
@@ -263,14 +266,14 @@ object Rooms {
         for (i in 0..1) { c.set(); c.lathe(4 + i, 5, floatArrayOf(0f, -.42f, .20f, -.38f, .26f, -.1f, .30f, .28f, .26f, .28f, .20f, .10f, 0f, .10f), nu = 20, soft = 2); c.set(0f, .16f, 0f); c.ball(4 + i, 2, .19f, .08f, .19f, 12, 6) }
         val sky = drapes(0xFF17185A.toInt(), 0xFF3A46C8.toInt(), Pattern.STARS)
         val p = FloatArray(6 * 12).paint(0, 0xFF8A1238.toInt(), .3f).paint(1, 0xFFFFC04A.toInt(), .18f, metal = 1f).paint(2, BULB, .3f, pattern = Pattern.GLOW, glow = 5.5f).paint(3, 0xFF3A1A2E.toInt(), .25f).paint(4, 0xFFFFF0C0.toInt(), .3f, glow = .8f).paint(5, 0xFF1C1830.toInt(), .3f, metal = .5f)
-        return Room(floor(0xFF5A2A5A.toInt(), .18f), listOf(Thing(c.fire(), Bones(6), p, shades = false, twin = true), sky), 4) { f ->
+        return Room(floor(0xFF5E1A4C.toInt(), .18f), listOf(Thing(c.fire(), Bones(6), p, shades = false, twin = true), sky), 4) { f ->
             hang(sky, f); val s = f.size.coerceAtMost(1.9f); for (i in 0..1) { val e = i * 2 - 1; b.put(i, f.mid(-3.6f) + e * maxOf(f.half(-3.6f) - .55f * s, minOf(f.wide + .9f, f.half(-3.6f))), 0f, -3.6f, s) }
             // The cup comes down on two strings and turns over the winner's head
-            val y = f.tall * 2 + .25f + .06f * sin(f.t * 1.3f); val k = 1.12f * s.coerceAtMost(1.35f); b.put(2, f.cup, y, f.cupZ, k); b.turnZ(2, .06f * sin(f.t * 1.1f)); b.copy(2, 3); b.move(3, 0f, 1.3f, 0f); b.turnY(2, f.t * .9f)
+            val y = f.tall * 2 - .75f + .06f * sin(f.t * 1.3f); val k = 1.12f * s.coerceAtMost(1.35f); b.put(2, f.cup, y, f.cupZ, k); b.turnZ(2, .06f * sin(f.t * 1.1f)); b.copy(2, 3); b.move(3, 0f, 1.3f, 0f); b.turnY(2, f.t * .9f)
             set(0, 0f, .55f, .12f); set(1, .10f, .085f, .20f); set(2, .10f, .05f, .08f); set(3, f.cup, y + .5f, f.cupZ + 1.6f, 2.8f * s); set(4, 1.5f, .95f, .36f); set(5, 0f, 3.2f, -4.6f, 4.0f * s); set(6, .55f + f.tint[0] * .6f, .32f + f.tint[1] * .6f, .3f + f.tint[2] * .6f)
             for (i in 0..1) { val e = i * 2 - 1; val x = f.mid(-4.6f) + e * f.half(-4.6f) * .55f; val a = .34f * sin(f.t * .62f + i * 2.1f) - e * .16f; b.put(4 + i, x, .45f, -4.6f, s); b.turnZ(4 + i, -a); val l = maxOf(11f, f.top(-4.6f) * 1.15f)
-                beam(i, x + sin(a) * .3f, .45f + .3f, -4.6f, .20f, x + sin(a) * l, .45f + cos(a) * l, -4.9f, l * .15f, .35f + f.tint[0] * .9f, .30f + f.tint[1] * .9f, .35f + f.tint[2] * .9f, .8f)
-                val w = f.half(1f); val q = .10f * sin(f.t * .8f + i * 1.9f); beam(2 + i, f.mid(1f) + e * w * .98f, f.top(1f), 1f, .15f, f.cup - e * .2f + q * 8, .2f, -1.2f, 1.7f * s, .85f, .66f, .38f) }
+                beam(i, x + sin(a) * .3f, .45f + .3f, -4.6f, .20f, x + sin(a) * l, .45f + cos(a) * l, -4.9f, l * .15f, .16f + f.tint[0] * .5f, .14f + f.tint[1] * .5f, .18f + f.tint[2] * .5f, .9f)
+                val w = f.half(1f); val q = .10f * sin(f.t * .8f + i * 1.9f); beam(2 + i, f.mid(1f) + e * w * .98f, f.top(1f), f.back, .15f, f.cup - e * .2f + q * 8, .2f, f.back, 1.7f * s, .62f, .46f, .25f) }
         }
     }
 

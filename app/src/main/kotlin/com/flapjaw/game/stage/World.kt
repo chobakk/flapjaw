@@ -97,7 +97,7 @@ class World(private val act: MainActivity) {
         private val hz = act.windowManager.defaultDisplay.refreshRate.coerceIn(30f, 240f)
         /** 60 pictures a second are plenty: fast screens get every second or third of theirs. */
         private val beat = maxOf(1, (hz / 55).toInt()) / hz
-        private val pace = Pace(beat); private var last = 0L; private var frames = 0; @Volatile private var dead = false
+        private val pace = Pace(beat); private var last = 0L; private var frames = 0; private var lit = 0; @Volatile private var dead = false
 
         init {
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -144,7 +144,7 @@ class World(private val act: MainActivity) {
             val t = System.nanoTime(); val dt = ((t - last) / 1e9f).coerceIn(0f, .1f); last = t
             engine.step(dt, jaws); engine.draw(); frames++
             if (frames == 2) { val e = GLES30.glGetError(); check(e == 0) { "GL error $e" } }
-            if (frames == 12 && engine.blank()) error("the picture stays black")
+            if (engine.bright && ++lit == 12 && engine.blank()) error("the picture stays black")
             if (frames == 1) postDelayed({ if (!dead) prefs.edit().putInt("tries", 0).apply() }, 1500)
             if (!engine.still) { if (pace.frame(dt)) engine.level = pace.level; requestRender() }
         }

@@ -29,6 +29,34 @@ class StageTest {
         r.close()
     }
 
+    /** The recorder throws at a number that got lost; tools/glview shows what it wrote. */
+    @Test fun everyRoomWithNobodyToEightOnEveryScreen() {
+        val (r, e) = engine("rooms"); var most = 0
+        for ((w, h) in listOf(270 to 585, 180 to 320, 640 to 300)) { e.resize(w, h); e.aim(0f, -.1f, .9f, .4f)
+            for (p in Place.values()) for (n in if (w == 270) 0..8 else 0..8 step 4) { e.show(Show(p, C.PLAYERS[n % 8], List(n) { Takes.doll(it, Mood.values()[it % 7], if (p == Place.PODIUM && it < 4) it + 1 else 0) })); for (i in 0..5) e.step(.05f, null); e.draw(); most = maxOf(most, e.count) } }
+        r.close(); println("most triangles in a picture: $most"); assertTrue("$most", most < 500_000)
+    }
+
+    @Test fun everyBurstAndTheCurtainOnTheirWay() {
+        val (r, e) = engine("special"); e.show(Show(Place.PODIUM, C.PINK, List(3) { Takes.doll(it, Mood.CHEER, it + 1) })); e.aim(0f, 0f, .9f, .4f)
+        for (b in Burst.values()) { e.burst(b); for (i in 0..16) { e.step(.05f, null); if (i % 4 == 0) e.draw() } }
+        for (shut in listOf(true, false)) { e.curtain(shut, true); for (i in 0..60) { e.step(.05f, null); if (i % 12 == 0) e.draw() } }; r.close()
+    }
+
+    @Test fun calmShowTravelsThereAndThenStops() {
+        val (r, e) = engine("still"); e.show(Show(Place.FOYER, C.SKY, listOf(Takes.doll(1)))); e.aim(0f, 0f, .8f, .4f); for (i in 0..60) e.step(1 / 60f, null); assertFalse(e.still)
+        e.show(Show(Place.STUDIO, C.PINK, listOf(Takes.doll(1)), calm = true), moves = true); var n = 0; while (!e.still && n < 600) { e.step(1 / 60f, null); n++ }
+        assertTrue("$n frames", n in 60..100); val a = e.cast[0].bones.m.toList(); e.draw(); e.step(1 / 60f, null); e.draw(); val b = e.cast[0].bones.m.toList(); e.step(1 / 60f, null); e.draw(); assertEquals(b, e.cast[0].bones.m.toList()); assertEquals(a.size, b.size)
+        // The curtain still works over a page that stands still, and with animations off everything is there at once
+        e.curtain(true, true); assertFalse(e.still); n = 0; while (!e.still && n < 600) { e.step(1 / 60f, null); n++ }; assertTrue("$n frames", n in 20..90)
+        e.curtain(false, false); e.show(Show(Place.CINEMA, C.INK, emptyList(), calm = true), moves = false); assertTrue(e.still); r.close()
+    }
+
+    @Test fun theWinnerStandsHighestInTheMiddle() {
+        val (r, e) = engine("winner"); e.show(Show(Place.PODIUM, C.PINK, List(8) { Takes.doll(it, step = intArrayOf(0, 3, 0, 1, 0, 2, 0, 0)[it]) })); val c = e.cast
+        assertTrue(c[3].floor.to > c[5].floor.to && c[5].floor.to > c[1].floor.to && c[1].floor.to > c[0].floor.to); assertEquals(0f, c[3].x.to, 0f); r.close()
+    }
+
     @Test fun calmShowsStandStill() {
         val (r, e) = engine("calm"); e.show(Show(Place.STUDIO, C.PINK, List(4) { Takes.doll(it, Mood.values()[it + 1]) }, calm = true)); e.aim(0f, 0f, .8f, .4f)
         e.step(.016f, null); e.draw(); val a = e.cast.map { it.bones.m.toList() }; e.step(.016f, null); e.draw()

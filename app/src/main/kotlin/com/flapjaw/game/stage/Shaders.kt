@@ -7,7 +7,7 @@ const val PAINTS = 14
 /** Patterns a paint can carry, see albedo() below. */
 object Pattern { const val PLAIN = 0f; const val STRIPES = 1f; const val DOTS = 2f; const val EYE = 3f; const val MOUTH = 4f; const val WOOD = 5f; const val VELVET = 6f; const val KNIT = 7f; const val SWIRL = 8f; const val CHECK = 9f; const val GLOW = 10f; const val INNER = 11f
     /** For rooms only. */
-    const val BRICK = 12f; const val FOAM = 13f; const val STARS = 14f; const val LEADER = 15f; const val PLANK = 16f }
+    const val BRICK = 12f; const val FOAM = 13f; const val STARS = 14f; const val LEADER = 15f; const val PLANK = 16f; const val MIRROR = 17f }
 
 object Shaders {
     private const val HEAD = "#version 300 es\nprecision highp float;\nprecision highp int;\n"
@@ -186,14 +186,14 @@ void lamp(vec4 at, vec3 tint, vec3 N, vec3 V, float soft, float tight, inout vec
 void main() {
   vec3 N = normalize(vN), V = uL[0].xyz - vPos; float far = length(V); V /= far; if (dot(N, V) < 0.0) N = normalize(N - V*dot(N, V)*1.02);
   int pat = int(vB.w + .5); vec3 base = vA.rgb, extra = vec3(0.0); float rough = vA.a, felt = vC.x, metal = vC.y, ao = vSkin.x;
-  vec3 at = vec3(vPos.x - uAir[0].x, vPos.yz), w = abs(N); vec2 uv = pat == 6 || pat == 14 ? at.xy + at.z*.7 : w.y > .6 ? at.xz : w.x > .7 ? at.zy : at.xy;
+  vec3 at = vec3(vPos.x - uAir[0].x, vPos.yz), w = abs(N); vec2 uv = pat == 14 ? at.xy : pat == 6 ? at.xy + at.z*.7 : w.y > .6 ? at.xz : w.x > .7 ? at.zy : at.xy;
   vec4 n = texture(uNoise, uv*.21), f = texture(uNoise, uv*1.7);
 
   if (pat == 5) {
     float row = floor(at.x/.62), along = at.z*.42 + row*3.7, seam = abs(fract(at.x/.62) - .5)*2.0, cut = abs(fract(along*.35) - .5)*2.0;
     vec4 g = texture(uNoise, vec2(at.x*.9 + row*.31, at.z*.045 + row*.17)), h = texture(uNoise, vec2(at.x*3.1, at.z*.13 + row*.4));
     base *= .62 + .5*fract(sin(row*12.99 + floor(along*.35)*4.1)*43758.5); base = mix(base, base*.45, smoothstep(.45, .75, g.r)*.7)*(.8 + .4*h.a);
-    float gap = max(smoothstep(.955, .99, seam), smoothstep(.988, .997, cut)); base *= 1.0 - .8*gap; rough = mix(rough, .7, gap) + (h.g - .5)*.18;
+    float gap = max(smoothstep(.968, .995, seam), smoothstep(.990, .998, cut)); base *= (1.0 - .7*gap)*mix(1.0, .45, smoothstep(2.0, 13.0, at.z)); rough = mix(rough, .7, gap) + (h.g - .5)*.18;
     N = normalize(N + vec3((g.g - .5)*.10, 0.0, (h.b - .5)*.04));
     for (int i = 0; i < 8; i++) { vec2 d = (vPos.xz - uSpots[i].xy)/max(uSpots[i].z, .01); ao *= 1.0 - uSpots[i].w*exp(-dot(d, d)*1.6); }
   }
@@ -211,8 +211,11 @@ void main() {
   }
   else if (pat == 15) { /* the strip before a film: a hand going round */
     vec2 q = vAt.xy*vec2(vC.z*20.0, 1.0); float r = length(q), a = fract(atan(q.x, q.y)/6.2832 - uL[0].w*.45), t = floor(uL[0].w*12.0); float ring = smoothstep(.022, .010, abs(r - .74)) + smoothstep(.018, .008, abs(r - .62)) + smoothstep(.010, .004, min(abs(q.x), abs(q.y)));
-    vec3 c = mix(vec3(.95, .80, .56), vec3(.62, .50, .36), smoothstep(.0, .012, a)*a*step(r, 5.0)); c *= 1.0 - .75*min(1.0, ring); c *= .92 + .08*one(vec2(t, 3.0)); c *= 1.0 - step(.9965, one(vec2(floor(q.x*70.0), t)))*.5; extra = c*vC.w*smoothstep(1.02, .6, abs(vAt.y))*mix(.55, 1.0, exp(-dot(vAt.xy, vAt.xy)));
+    vec3 c = mix(vec3(1.0, .74, .42), vec3(.60, .42, .24), smoothstep(.0, .012, a)*a*step(r, 5.0)); c *= 1.0 - .75*min(1.0, ring); c *= .92 + .08*one(vec2(t, 3.0)); c *= 1.0 - step(.9965, one(vec2(floor(q.x*70.0), t)))*.5; extra = c*vC.w*smoothstep(1.02, .6, abs(vAt.y))*mix(.55, 1.0, exp(-dot(vAt.xy, vAt.xy)));
   }
+  else if (pat == 17) { /* a mirror: the dark of the room, two slanting streaks, warm along the bulbs */
+    vec2 q = vAt.xy - vec2(0., 3.45); float r = q.x*.8 + q.y; extra = mix(vec3(.020, .018, .040), vec3(.10, .085, .13), clamp(q.y*.3 + .5, 0.0, 1.0)) + vec3(.16, .14, .15)*(smoothstep(.0, .05, r - .5)*smoothstep(.75, .7, r - .5)*.6 + smoothstep(.0, .04, r - 1.5)*smoothstep(.25, .21, r - 1.5)*.4);
+    vec2 e = smoothstep(vec2(.9, .7), vec2(1.95, 1.65), abs(q)); extra += uAir[4].rgb*.22*max(e.x, e.y*step(0.0, q.y))*(.8 + .4*n.r); }
   else if (pat == 16) { vec2 g = uv.yx; vec4 h = texture(uNoise, vec2(g.x*.10, g.y*1.6)), k = texture(uNoise, vec2(g.x*.4, g.y*5.0)); base *= .55 + .55*h.r + .35*k.g; }
   else if (pat == 1) base = mix(base, vB.rgb, smoothstep(-.12, .12, sin(vAt.y*18.0)));
   else if (pat == 2) { vec2 g = vec2(atan(vAt.x, vAt.z)*2.55 + floor(vAt.y*4.6)*.5, vAt.y*4.6); g = fract(g) - .5; base = mix(base, vB.rgb, smoothstep(.27, .22, length(g))); }
@@ -229,7 +232,7 @@ void main() {
   vec3 c = base*d*mix(1.0, .10, metal);
   if (pat == 6) { float e = edge*edge; c = c*(.40 + .45*NV) + vB.rgb*(key*1.1 + d*.35)*(e*e*1.5 + e*.22)*(.7 + .6*f.a); }
   c += s*mix(vec3(shine), base*2.2, metal)*ao;
-  if (metal > .1 || rough < .3) { vec3 R = reflect(-V, N); float win = smoothstep(.55, .95, dot(R, normalize(L + vec3(-.1, .1, .3)))); vec3 m = mix(uAir[2].rgb, uAir[1].rgb, smoothstep(-.4, .7, R.y))*1.6 + uL[2].rgb*win*.7*mix(.25, 1.0, cone) + uAir[4].rgb*smoothstep(.7, 1.0, dot(R, normalize(uAir[3].xyz - vPos)))*.6 + uAir[7].rgb*smoothstep(.6, .1, abs(R.x + .85))*.35;
+  if (metal > .1 || vA.a < .5) { vec3 R = reflect(-V, N); float win = smoothstep(.55, .95, dot(R, normalize(L + vec3(-.1, .1, .3)))); vec3 m = mix(uAir[2].rgb, uAir[1].rgb, smoothstep(-.4, .7, R.y))*1.6 + uL[2].rgb*win*(pat == 5 ? .05 : .7)*mix(.25, 1.0, cone) + uAir[4].rgb*smoothstep(.7, 1.0, dot(R, normalize(uAir[3].xyz - vPos)))*(pat == 5 ? .06 : .6) + uAir[7].rgb*smoothstep(.6, .1, abs(R.x + .85))*.35;
     c += m*mix(vec3(.05 + .75*pow(edge, 5.0))*(1.0 - rough), base*1.5, metal)*ao; }
   c += vA.rgb*(pat == 15 ? 0.0 : vC.w)*vSkin.z*(pat == 10 ? .45 + .55*NV*NV : 1.0) + extra;
   c = mix(c, uAir[7].rgb*.10 + uAir[1].rgb*.18, uAir[0].z*smoothstep(0.0, 11.0, -at.z));
