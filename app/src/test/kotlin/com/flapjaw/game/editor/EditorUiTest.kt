@@ -102,12 +102,12 @@ class EditorUiTest {
             act.go(ClipScreen(act, c.id)); shot("rtl_clip"); check("rtl clip"); act.home(); act.go(ClipsScreen(act)); shot("rtl_clips"); check("rtl clips"); act.home()
             act.go(EditorScreen(act, "abc")); shot("rtl_lines"); check("rtl lines")
             for (n in listOf("voices", "story", "sound")) { tap(T("editor.$n")); shot("rtl_$n"); check("rtl $n") }
-            act.home(); act.go(PartScreen(act, Uri.parse("content://x/y"), VideoInfo(900_000, 1920, 1080, 0, "video/avc", true))); shot("rtl_part"); check("rtl part")
+            act.home(); act.go(PartScreen(act, Uri.parse("content://x/y"), VideoInfo(900_000, 1920, 1080, 0, "video/avc", true)) { _, _ -> }); shot("rtl_part"); check("rtl part")
         } finally { act.prefs.language = "en"; T.load(act, "en") }
     }
 
     @Test fun choosingAPart() {
-        act.go(PartScreen(act, Uri.parse("content://x/y"), VideoInfo(200_000, 1920, 1080, 0, "video/avc", true))); settle()
+        act.go(PartScreen(act, Uri.parse("content://x/y"), VideoInfo(200_000, 1920, 1080, 0, "video/avc", true)) { _, _ -> }); settle()
         val s = views().filterIsInstance<PartStrip>().single()
         s.peaks = FloatArray(10_001) { (0.5f + 0.5f * sin(it / 90f)) * (0.5f + 0.5f * sin(it / 7f)) }
         for (i in s.pics.indices) s.pics[i] = Bitmap.createBitmap(160, 90, Bitmap.Config.ARGB_8888).apply { eraseColor(C.PLAYERS[i]) }
@@ -127,6 +127,8 @@ class EditorUiTest {
         pane.show(9990, true); settle(); assertFalse("must hold the last frame", mp!!.isPlaying)
         // Surface lost in the background, then back
         assertTrue(pane.onSurfaceTextureDestroyed(SurfaceTexture(0))); pane.show(3000, false); pane.onSurfaceTextureAvailable(SurfaceTexture(0), 100, 100); settle(); assertEquals(3000, mp!!.currentPosition)
+        // No decoder free: tried twice more before it says so
+        repeat(2) { val was = mp; Shadows.shadowOf(was!!).invokeErrorListener(1, 0); ShadowLooper.idleMainLooper(3, java.util.concurrent.TimeUnit.SECONDS); assertNotSame(was, mp); pane.show(3000, false); settle(); assertEquals(3000, mp!!.currentPosition); assertTrue(pane.settled) }
         Shadows.shadowOf(mp!!).invokeErrorListener(1, 0); settle(); pane.show(3100, true); shot("video_bad"); assertEquals("This phone can't show this video.", (pane.getChildAt(0) as TextView).text)
         val broken = MoviePane(act, 0f) { throw java.io.IOException() }; broken.onSurfaceTextureAvailable(SurfaceTexture(0), 1, 1); broken.show(0, true); broken.release()
     }

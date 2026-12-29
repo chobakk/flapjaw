@@ -29,16 +29,19 @@ class VideoPicture(ctx: Context, private val clip: Clip) : Picture {
         typeface = Fonts.display(ctx); setTextColor(C.INK); setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f); includeFontPadding = false; maxLines = 1
         setPadding(ctx.dp(12), ctx.dp(5), ctx.dp(15), ctx.dp(8)); visibility = View.GONE
     }
-    private var tagged = -1
+    private var tagged = ""
     override val view: View = FrameLayout(ctx).apply {
         addView(pane, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        addView(label, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START).apply { setMargins(ctx.dp(8), ctx.dp(8), ctx.dp(8), 0) })
+        addView(label, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.END).apply { setMargins(ctx.dp(8), ctx.dp(8), ctx.dp(8), 0) })
     }
     override fun show(tMs: Int, running: Boolean, mouths: FloatArray?, focusRole: Int) {
         pane.show(tMs + offset, running)
-        val role = clip.roles.getOrNull(focusRole)?.takeIf { r -> r.cues.any { tMs in it.startMs until it.endMs } }
-        if (role != null && tagged != focusRole) { tagged = focusRole; label.text = role.name; label.background = Ticket(role.color, label.context.dp(1).toFloat(), 2f, 5f) }
-        label.visibility = if (role != null) View.VISIBLE else View.GONE
+        // Nobody is marked in a real picture, so it says whose turn it is: the name, with the seconds to go before a line
+        val role = clip.roles.getOrNull(focusRole); val cue = role?.cues?.firstOrNull { it.endMs > tMs }
+        label.visibility = if (cue != null) View.VISIBLE else View.GONE
+        if (role == null || cue == null) return
+        val left = (cue.startMs - tMs + 999) / 1000; val s = if (left in 1..9) "${role.name}  ${T.count(left)}" else role.name; val key = "$s$left"
+        if (tagged != key) { tagged = key; label.text = s; label.background = Ticket(if (left > 0) C.WHITE else role.color, label.context.dp(1).toFloat(), 2f, 5f) }
     }
     override fun release() = pane.release()
 }
@@ -63,6 +66,9 @@ class MoviePane(ctx: Context, private val volume: Float, private val open: (Medi
     private var want = 0; private var run = false; private var shown = -1; private var length = 0; private var speed = 1f
     private var seekAt = 0L; private var lead = 120; private var checkAt = 0L
     private var vw = 4; private var vh = 3
+    private var film: SurfaceTexture? = null; private var tries = 0
+    /** The picture [show] asked for while not running is there. */
+    val settled get() = ready && !seeking && !run && shown == want
 
     init { setBackgroundColor(C.INK); tex.isOpaque = false; tex.surfaceTextureListener = this; addView(tex, LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
 
@@ -100,7 +106,10 @@ class MoviePane(ctx: Context, private val volume: Float, private val open: (Medi
     }
 
     private fun fail() {
-        close(); gone = true; removeAllViews()
+        close(); if (gone) return
+        // Old phones have a decoder or two, which can be busy for a moment
+        if (tries < 2) { tries++; postDelayed({ film?.let { if (mp == null) begin(it) } }, 1000L * tries); return }
+        gone = true; removeAllViews()
         addView(TextView(context).apply {
             text = T("editor.video_bad"); typeface = Fonts.body(context); setTextColor(C.INK); setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f); gravity = Gravity.CENTER
             background = Ticket(C.PINK, context.dp(1).toFloat()); setPadding(context.dp(18), context.dp(14), context.dp(20), context.dp(18))
@@ -113,7 +122,8 @@ class MoviePane(ctx: Context, private val volume: Float, private val open: (Medi
     }
     fun release() { gone = true; close() }
 
-    override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
+    override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) { film = st; begin(st) }
+    private fun begin(st: SurfaceTexture) {
         if (gone) return
         val s = Surface(st); val p = MediaPlayer(); surface = s; mp = p
         p.setOnErrorListener { _, _, _ -> fail(); true }
@@ -129,7 +139,7 @@ class MoviePane(ctx: Context, private val volume: Float, private val open: (Medi
         p.setOnCompletionListener { playing = false; primed = false; if (run) length = min(length, want) }
         try { open(p); p.setSurface(s); p.prepareAsync() } catch (e: Exception) { fail() }
     }
-    override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean { close(); return true }
+    override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean { film = null; close(); return true }
     override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {}
     override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
 

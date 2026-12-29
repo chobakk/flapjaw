@@ -30,9 +30,9 @@ class Fft(val n: Int) {
 class Cancelled : RuntimeException()
 
 /**
- * Guesses the voices in a film's sound. Stereo: keep what sits in the middle (dialogue nearly always does). Then, for
- * both stereo and mono, take away what also sounds at similar moments elsewhere (REPET-SIM: music and noise repeat,
- * sentences don't). Works between 100 Hz and 9 kHz.
+ * Guesses the voices in a film's sound by taking away what also sounds at similar moments elsewhere (REPET-SIM: music and
+ * noise repeat, sentences don't). Works on left and right together, between 100 Hz and 9 kHz: keeping only what sits in the
+ * middle of the stereo picture leaves the room's echo of every word in the bed, and that is enough to understand it.
  */
 object VoiceSplit {
     private const val N = 4096
@@ -43,27 +43,31 @@ object VoiceSplit {
     /** Similar moments looked at per frame, and how far around it to look: about 55 s each way. */
     private const val K = 12
     private const val REACH = 2600
-    // K, OVER and the centre exponent come from trying them on synthetic speech over music and noise, see DspTest
+    // How far above the background still counts as background. Chosen on read speech over music and noise: with 1.1 the bed is as
+    // hard to understand as the music alone. Without the talk times more has to be left alone
     private const val OVER = 1.5f
+    private const val OVER_TALK = 1.1f
 
-    /** The voices, mono, as long as [l]. (l+r)/2 minus this is the bed. Slow; [step] gets 0..1 and may throw [Cancelled]. */
-    fun voice(l: ShortArray, r: ShortArray?, step: (Float) -> Unit = {}): ShortArray {
-        val frames = l.size / HOP + 1
-        val mix = if (r == null) l else ShortArray(l.size) { ((l[it] + r[it]) / 2).toShort() }
+    /**
+     * The voices in [mix]; [mix] minus this is the bed. With [talk], the times in ms when somebody talks, it is quicker and
+     * surer; without, a first rough look has to find them. Slow; [step] gets 0..1 and may throw [Cancelled].
+     */
+    fun voice(mix: ShortArray, talk: List<IntRange>? = null, step: (Float) -> Unit = {}): ShortArray {
+        val frames = mix.size / HOP + 1; val over = if (talk == null) OVER else OVER_TALK
         val mag = Array(frames) { FloatArray(BINS) }
-        val stft = Stft(l, r)
+        val stft = Stft(mix)
         for (f in 0 until frames) {
             if (f and 63 == 0) step(0.35f * f / frames)
             stft.load(f); val m = mag[f]
-            for (b in LO until BINS) m[b] = hypot(stft.cr[b], stft.ci[b])
+            for (b in LO until BINS) m[b] = hypot(stft.re[b], stft.im[b])
         }
-        val first = render(stft, mag, background(mag, null) { step(0.35f + 0.2f * it) }, l.size) { step(0.55f + 0.1f * it) }
-        val speech = SpeechFinder.find(first, mix, 0f) // too much rather than too little here
-        // Second look: learn the background from the moments without speech
+        // Too much rather than too little here
+        val speech = talk ?: SpeechFinder.find(render(stft, mag, background(mag, null) { step(0.35f + 0.2f * it) }, over, mix.size) { step(0.55f + 0.1f * it) }, mix, 0f)
+        // Learn the background from the moments without speech
         val busy = BooleanArray(frames)
         for (s in speech) for (f in (s.first.toLong() * RATE / 1000 / HOP).toInt() - 3..(s.last.toLong() * RATE / 1000 / HOP).toInt() + 3) if (f in 0 until frames) busy[f] = true
-        val v = render(stft, mag, background(mag, busy) { step(0.65f + 0.2f * it) }, l.size) { step(0.85f + 0.15f * it) }
-        gate(v, SpeechFinder.find(v, mix, 0.12f))
+        val v = render(stft, mag, background(mag, busy) { step(0.65f + 0.2f * it) }, over, mix.size) { step(0.85f + 0.15f * it) }
+        gate(v, talk ?: SpeechFinder.find(v, mix, 0.12f))
         return v
     }
 
@@ -73,27 +77,13 @@ object VoiceSplit {
         for (i in v.indices) v[i] = (v[i] * (1f - g(i))).toInt().toShort()
     }
 
-    private class Stft(val l: ShortArray, val r: ShortArray?) {
+    private class Stft(val x: ShortArray) {
         val fft = Fft(N); val win = FloatArray(N) { (0.5 - 0.5 * cos(2 * PI * it / N)).toFloat() }
         val re = FloatArray(N); val im = FloatArray(N)
-        /** Spectrum of the middle of the stereo picture (or of the mono sound). */
-        val cr = FloatArray(N / 2 + 1); val ci = FloatArray(N / 2 + 1)
         fun load(f: Int) {
             val at = f * HOP - N / 2
-            for (i in 0 until N) { val p = at + i; val ok = p >= 0 && p < l.size; re[i] = if (ok) l[p] * win[i] else 0f; im[i] = if (ok && r != null) r[p] * win[i] else 0f }
+            for (i in 0 until N) { val p = at + i; re[i] = if (p >= 0 && p < x.size) x[p] * win[i] else 0f; im[i] = 0f }
             fft.run(re, im)
-            for (b in 1 until BINS) {
-                if (r == null) { cr[b] = re[b]; ci[b] = im[b]; continue }
-                // One FFT carried left as real and right as imaginary; pull them apart
-                val m = N - b
-                val lr = (re[b] + re[m]) / 2; val li = (im[b] - im[m]) / 2; val rr = (im[b] + im[m]) / 2; val ri = (re[m] - re[b]) / 2
-                val sr = lr + rr; val si = li + ri; val dr = lr - rr; val di = li - ri
-                val sum = sr * sr + si * si
-                // How much of this tone sits in the middle: 1 when left and right are the same, 0 when they share nothing.
-                // The square root goes easy on it, because rooms smear voices to the sides a little
-                val a = if (sum < 1e-6f) 0f else 0.5f * sqrt((1 - sqrt((dr * dr + di * di) / sum)).coerceAtLeast(0f))
-                cr[b] = sr * a; ci[b] = si * a
-            }
         }
     }
 
@@ -129,20 +119,19 @@ object VoiceSplit {
         }
     }
 
-    private fun render(s: Stft, mag: Array<FloatArray>, back: Array<FloatArray>, size: Int, step: (Float) -> Unit): ShortArray {
+    private fun render(s: Stft, mag: Array<FloatArray>, back: Array<FloatArray>, over: Float, size: Int, step: (Float) -> Unit): ShortArray {
         val res = ShortArray(size); val acc = FloatArray(N)
         val k = 1f / (N * 1.5f) // Hann squared at 3/4 overlap adds up to 1.5
         for (f in 0 until mag.size + N / HOP) {
             if (f and 63 == 0) step(min(1f, f.toFloat() / mag.size))
             if (f < mag.size) {
                 s.load(f)
-                java.util.Arrays.fill(s.re, 0f); java.util.Arrays.fill(s.im, 0f)
-                for (b in LO until BINS) {
-                    val v = mag[f][b]; if (v <= 0f) continue
-                    val w = min(v, back[f][b] * OVER)
-                    val e = (v - w) * (v - w); val m = e / (e + w * w + 1e-9f)
-                    // conjugate in, conjugate out: inverse transform with the forward one
-                    s.re[b] = s.cr[b] * m; s.im[b] = -s.ci[b] * m; s.re[N - b] = s.re[b]; s.im[N - b] = -s.im[b]
+                // Half the spectrum is enough: its real part is the sound. Conjugate in, conjugate out: back with the forward transform
+                for (b in 0 until N) {
+                    val v = if (b in LO until BINS) mag[f][b] else 0f; if (v <= 0f) { s.re[b] = 0f; s.im[b] = 0f; continue }
+                    val w = min(v, back[f][b] * over)
+                    val e = (v - w) * (v - w); val m = 2 * e / (e + w * w + 1e-9f)
+                    s.re[b] *= m; s.im[b] *= -m
                 }
                 s.fft.run(s.re, s.im)
                 for (i in 0 until N) acc[i] += s.re[i] * s.win[i]

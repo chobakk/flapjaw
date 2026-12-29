@@ -1,7 +1,8 @@
 // Replays what the Recorder in the tests wrote with WebGL 2, and saves its pictures: node view.js calls.txt outdir
+// With a third folder: lays the page of the same name from there over each picture (see pages.sh).
 // The numbers and shaders are the app's own; nothing here changes how a frame looks.
 const fs = require('fs'), path = require('path'), { chromium } = require('playwright')
-const [file, out] = process.argv.slice(2)
+const [file, out, pages] = process.argv.slice(2)
 
 function replay(text) {
   const c = document.createElement('canvas'), g = c.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, preserveDrawingBuffer: true })
@@ -43,6 +44,9 @@ function replay(text) {
   const { shots, bad } = await p.evaluate(`(${replay})(${JSON.stringify(fs.readFileSync(file, 'utf8'))})`)
   fs.mkdirSync(out, { recursive: true })
   for (const [name, url] of shots) fs.writeFileSync(path.join(out, name + '.png'), Buffer.from(url.split(',')[1], 'base64'))
+  if (pages) for (const [name] of shots) { const f = path.join(pages, name + '.png'), url = p => 'data:image/png;base64,' + fs.readFileSync(p, 'base64'); if (!fs.existsSync(f)) continue
+    const both = await p.evaluate(async two => { const c = document.createElement('canvas'), g = c.getContext('2d'); for (const u of two) { const i = new Image(); i.src = u; await i.decode(); if (u === two[0]) { c.width = i.width; c.height = i.height } g.drawImage(i, 0, 0) } return c.toDataURL('image/png') }, [url(path.join(out, name + '.png')), url(f)])
+    fs.writeFileSync(path.join(out, name + '.png'), Buffer.from(both.split(',')[1], 'base64')) }
   await b.close(); for (const e of bad) console.error(e)
   console.log(shots.length + ' pictures in ' + out); process.exit(bad.length ? 1 : 0)
 })()

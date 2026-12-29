@@ -28,7 +28,7 @@ const val MAX_PACK_BYTES = MAX_VIDEO_BYTES + MAX_BED_BYTES + (1L shl 20)
  *
  * Besides clip.json, video.mp4 and bed.m4a a folder may hold draft.json (edits not saved yet; a folder with only that is
  * a clip still being made), mix.pcm and voice.pcm (the sound before and the voices found in it), voices.bin (see [Heard];
- * these three only on the maker's phone) and still.jpg.
+ * these three only on the maker's phone), still.jpg and try (see [isTry]).
  */
 object ClipStore {
     private val packed = listOf("clip.json", "video.mp4", "bed.m4a")
@@ -38,7 +38,8 @@ object ClipStore {
 
     fun root(ctx: Context) = File(ctx.filesDir, "clips").apply { mkdirs() }
 
-    fun all(ctx: Context): List<Clip> = SceneBook.scenes.map { it.clip } + videos(ctx)
+    /** What a game can choose from. */
+    fun all(ctx: Context): List<Clip> = SceneBook.scenes.map { it.clip } + videos(ctx).filter { !isTry(ctx, it.id) }
     fun get(ctx: Context, id: String): Clip? = SceneBook.scenes.firstOrNull { it.clip.id == id }?.clip ?: load(ctx, id)
 
     /** Player-made clips, newest first. */
@@ -63,22 +64,32 @@ object ClipStore {
         return listOf("draft.json", "clip.json").firstNotNullOfOrNull { n -> File(dir, n).takeIf { it.exists() }?.let { f -> runCatching { ClipJson.read(f.readText()).second }.getOrNull() } }
     }
 
-    @Synchronized fun keepDraft(ctx: Context, id: String, d: Draft) {
-        val dir = File(root(ctx), id); if (dir.isDirectory) writeWhole(File(dir, "draft.json"), ClipJson.write(d, id).toByteArray())
+    /** [sure] waits until it would survive a power cut too; not for the main thread. */
+    @Synchronized fun keepDraft(ctx: Context, id: String, d: Draft, sure: Boolean = true) {
+        val dir = File(root(ctx), id); if (dir.isDirectory) writeWhole(File(dir, "draft.json"), ClipJson.write(d, id).toByteArray(), sure)
     }
+    /** What was last saved, without the edits since. */
+    fun saved(ctx: Context, id: String): Draft? = runCatching { ClipJson.read(File(root(ctx), "$id/clip.json").readText()).second }.getOrNull()
+
+    /** A film the game made just to try a scene out: no game picks it by itself, and it goes when nobody plays or changes it. */
+    fun isTry(ctx: Context, id: String) = File(root(ctx), "$id/try").exists()
+    fun setTry(ctx: Context, id: String, on: Boolean) { File(root(ctx), "$id/try").let { if (on) it.createNewFile() else it.delete() } }
     @Synchronized fun dropDraft(ctx: Context, id: String) { File(File(root(ctx), id), "draft.json").delete() }
 
     /** Saves edits. [bed] is the new sound, a file in the clip's folder that gets moved; null to keep the old one. Returns the clip under its new id. */
-    @Synchronized fun save(ctx: Context, id: String, d: Draft, bed: File?): Clip {
+    fun save(ctx: Context, id: String, d: Draft, bed: File?): Clip {
+        if (bed != null) RandomAccessFile(bed, "rw").use { it.fd.sync() } // can take long, and the pages wait for the lock
+        return write(ctx, id, d, bed)
+    }
+    @Synchronized private fun write(ctx: Context, id: String, d: Draft, bed: File?): Clip {
         val dir = File(root(ctx), id); val fresh = newClipId()
         if (bed != null) {
-            RandomAccessFile(bed, "rw").use { it.fd.sync() }
             if (!bed.renameTo(File(dir, "bed.m4a.new"))) throw IOException("rename sound")
         } else File(dir, "bed.m4a.new").delete()
         if (bed == null && !File(dir, "bed.m4a").exists()) throw IOException("no sound")
         writeWhole(File(dir, "clip.json.new"), ClipJson.write(d, fresh).toByteArray())
         finish(dir)
-        File(dir, "draft.json").delete()
+        File(dir, "draft.json").delete(); File(dir, "try").delete()
         File(ctx.cacheDir, "packs/$id.flap").delete()
         read.remove(dir)
         val to = File(root(ctx), fresh)
@@ -92,9 +103,9 @@ object ClipStore {
         json.renameTo(File(dir, "clip.json")); read.remove(dir)
     }
 
-    private fun writeWhole(f: File, bytes: ByteArray) {
+    private fun writeWhole(f: File, bytes: ByteArray, sure: Boolean = true) {
         val tmp = File(f.path + ".part")
-        FileOutputStream(tmp).use { it.write(bytes); it.fd.sync() }
+        FileOutputStream(tmp).use { it.write(bytes); if (sure) it.fd.sync() }
         if (!tmp.renameTo(f)) throw IOException("rename ${f.name}")
     }
 

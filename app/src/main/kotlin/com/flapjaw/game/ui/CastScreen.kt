@@ -7,10 +7,12 @@ import android.widget.FrameLayout
 import com.flapjaw.game.T
 import com.flapjaw.game.model.*
 import com.flapjaw.game.play.localPlayers
+import com.flapjaw.game.stage.*
 
 /** Who voices whom this round. */
 class CastScreen(g: Game) : GameScreen(g) {
     override val color = C.TOMATO
+    override val show get() = Show(Place.DRESSING, color, st.players.map { p -> Doll(p.color, p.kind, if (p.id == session.localPlayers.singleOrNull()?.id) Mood.CHEER else Mood.IDLE) })
     private val swaps get() = session.isHost && st.rules.casting == Casting.HOST
 
     override fun body(): View {
@@ -19,14 +21,14 @@ class CastScreen(g: Game) : GameScreen(g) {
             val me = session.localPlayers.singleOrNull()
             val roles = st.films.flatMap { f -> f.parts.filter { it.playerId == me?.id }.mapNotNull { session.clip(f.clipId)?.roles?.getOrNull(it.role)?.name } }
             if (g.shared || me == null || roles.isEmpty()) null
-            else row(face(me, chatter = true).size(96, 96), column(text(T("cast.you"), 18, bold = true), Poster(act, roles.joinToString(" + "), 44, me.color, 2), pad = 0, gap = 0).stretch())
+            else panel(row(face(me, chatter = true, spot = true).size(96, 96), column(text(T("cast.you"), 18, bold = true), Poster(act, roles.joinToString(" + "), 44, me.color, 2), pad = 0, gap = 0).stretch()), fill = C.VELVET)
         }
         val films = st.films.map { f ->
             // The still stays put while the host swaps people below it
             val top = slot({ session.clip(f.clipId) != null }) {
                 val c = session.clip(f.clipId)
                 if (c == null) busy(T("film.coming")) else column(
-                    FrameLayout(act).apply { addView(StageView(act).apply { load(c); still(c.lengthMs / 3) }, FrameLayout.LayoutParams(-1, act.dp(if (st.films.size > 1 || !tall) 150 else 236), Gravity.CENTER)) },
+                    FrameLayout(act).apply { addView(still(c, c.lengthMs / 3), FrameLayout.LayoutParams(-1, act.dp(if (st.films.size > 1 || !tall) 150 else 236), Gravity.CENTER)) },
                     title(if (st.films.size > 1) T("film.n", f.index + 1, c.title) else c.title, 28), *(if (f.index == 0) arrayOf(text(c.premise, 15)) else emptyArray()), pad = 0, gap = 6)
             }
             val parts = slot({ Triple(st.films.getOrNull(f.index), st.players, session.clip(f.clipId) != null) }) {
@@ -41,7 +43,8 @@ class CastScreen(g: Game) : GameScreen(g) {
             else panel(title(T("cast.duel", names[0], names[1]), 28), text(T("cast.duel.more", session.clip(f.clipId)?.roles?.getOrNull(f.duelRole)?.name ?: "…")), fill = C.MUSTARD, gap = 2)
         }
         return page(head(T("cast.title", maxOf(1, st.round), st.rules.rounds)),
-            column(mine, duel, *(if (swaps) arrayOf(text(T("cast.swap"), bold = true)) else emptyArray()), *films.toTypedArray(), pad = 0, gap = 14),
+            column(mine, duel, *(if (swaps) arrayOf(text(T("cast.swap"), bold = true)) else emptyArray()), *films.toTypedArray(),
+                *(if (tall && films.size == 1) crowd() else emptyArray()), pad = 0, gap = 14),
             slot({ session.isHost to hostName }) { hostButton(T("cast.go"), "cast.wait") { session.startRecording() } })
     }
 

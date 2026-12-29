@@ -24,59 +24,92 @@ class VideoInfo(val durationMs: Int, val width: Int, val height: Int, val rotati
 
 /** The video part cannot be brought under [MAX_VIDEO_BYTES]. */
 class TooBig : IOException()
+/** The app a video comes from stopped handing it over, or never began. */
+class NotFetched : IOException()
+/** This phone has nothing that can decode the picture. */
+class NoDecoder : IOException()
 
 /** Everything that touches the phone's codecs, kept thin because it can only run on a real phone. Blocking; not for the main thread. */
 object MediaKit {
+    /** Of uptime, which stands still while the phone sleeps. */
     private const val STALL_MS = 10_000L
 
     /** Null when there is no picture track, or one of a size no phone should be asked to play. */
     fun probe(f: File): VideoInfo? = probe { it.setDataSource(f.path) }
     fun probe(ctx: Context, uri: Uri): VideoInfo? = probe { it.setDataSource(ctx, uri, null) }
 
-    /** [uri], or a copy of it when the app it comes from only streams it (cloud storage): a pipe can't be read twice or jumped around in. */
-    fun local(ctx: Context, uri: Uri, step: () -> Unit): Uri {
-        val copy = File(ctx.cacheDir, "picked"); copy.delete()
-        val fd = ctx.contentResolver.openAssetFileDescriptor(uri, "r") ?: throw IOException("no file")
+    /** [uri], or a copy of it when the app it comes from only streams it (cloud storage): a pipe can't be read twice or jumped around in. [step] gets the bytes copied so far. */
+    fun local(ctx: Context, uri: Uri, step: (Long) -> Unit): Uri {
+        copies(ctx).forEach { it.delete() }
+        val fd = ctx.contentResolver.openAssetFileDescriptor(uri, "r") ?: throw NotFetched()
         if (fd.parcelFileDescriptor.statSize >= 0) { fd.close(); return uri }
-        val from = object : java.io.FilterInputStream(fd.createInputStream()) { override fun read(b: ByteArray, at: Int, n: Int): Int { step(); return super.read(b, at, n) } }
-        var ok = false
-        try { ok = from.use { ClipStore.copy(it, copy, ctx.cacheDir.usableSpace - MAX_VIDEO_BYTES) } } finally { if (!ok) copy.delete() }
-        if (!ok) throw IOException("empty or too long")
-        return Uri.fromFile(copy)
+        return Uri.fromFile(fetch(ctx, { fd.createInputStream() }, step))
     }
+    internal fun fetch(ctx: Context, open: () -> java.io.InputStream, step: (Long) -> Unit): File {
+        // A name of its own: a cancelled copy that still hangs in a download may only ever delete itself
+        val copy = File.createTempFile(COPY, null, ctx.cacheDir); var bytes = 0L; var ok = false
+        try {
+            val from = object : java.io.FilterInputStream(open()) { override fun read(b: ByteArray, at: Int, n: Int): Int { step(bytes); return super.read(b, at, n).also { if (it > 0) bytes += it } } }
+            ok = from.use { ClipStore.copy(it, copy, ctx.cacheDir.usableSpace - MAX_VIDEO_BYTES) }
+        } catch (e: IOException) { android.util.Log.w("flapjaw", "fetching", e); throw if (ctx.cacheDir.usableSpace < 1 shl 20) NoRoom() else NotFetched()
+        } finally { if (!ok) copy.delete() }
+        if (!ok) throw if (bytes > 0) NoRoom() else NotFetched()
+        return copy
+    }
+    private const val COPY = "picked"
+    fun copies(ctx: Context) = ctx.cacheDir.listFiles().orEmpty().filter { it.name.startsWith(COPY) }
+
+    /** Only the missing kind counts: a busy decoder is free again later, and many phones decode larger pictures than they promise. */
+    fun canDecode(mime: String) = try { MediaCodec.createDecoderByType(mime).release(); true } catch (e: IllegalArgumentException) { false } catch (e: Exception) { true }
 
     private fun probe(open: (MediaExtractor) -> Unit): VideoInfo? {
         val ex = MediaExtractor()
         try {
             open(ex)
-            val f = pictures(ex, track(ex, "video/").also { if (it < 0) return null })
+            val t = track(ex, "video/"); if (t < 0) return null; val f = pictures(ex, t)
             val w = f.getInteger(MediaFormat.KEY_WIDTH); val h = f.getInteger(MediaFormat.KEY_HEIGHT)
             if (min(w, h) < 32 || max(w, h) > 4096) return null
-            val ms = if (f.containsKey(MediaFormat.KEY_DURATION)) f.getLong(MediaFormat.KEY_DURATION) / 1000 else return null
+            val ms = (if (f.containsKey(MediaFormat.KEY_DURATION)) f.getLong(MediaFormat.KEY_DURATION) / 1000 else 0).let { if (it > 0) it else end(ex, t) }
             return VideoInfo(ms.coerceIn(0, Int.MAX_VALUE.toLong()).toInt(), w, h, int(f, "rotation-degrees", 0), f.getString(MediaFormat.KEY_MIME)!!, track(ex, "audio/") >= 0)
         } catch (e: Exception) { return null // unreadable, protected or not a video at all
         } finally { ex.release() }
     }
 
+    /** The time of the last picture, for files that don't say how long they are, such as recordings from a browser. */
+    private fun end(ex: MediaExtractor, t: Int): Long {
+        ex.selectTrack(t); var last = 0L; val stop = SystemClock.elapsedRealtime() + 5000
+        while (ex.sampleTime >= 0 && SystemClock.elapsedRealtime() < stop) { last = max(last, ex.sampleTime); ex.advance() }
+        return last / 1000
+    }
+
     private fun track(ex: MediaExtractor, kind: String) = (0 until ex.trackCount).firstOrNull { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME).orEmpty().startsWith(kind) } ?: -1
     /** Few phones decode Dolby Vision, but what iPhones and others film is HEVC with extras, which plays as plain HEVC. */
     private fun pictures(ex: MediaExtractor, t: Int) = ex.getTrackFormat(t).apply { if (getString(MediaFormat.KEY_MIME) == "video/dolby-vision") setString(MediaFormat.KEY_MIME, "video/hevc") }
+    /** Opens a video with its picture track chosen. */
+    fun pictures(ex: MediaExtractor, ctx: Context, uri: Uri): MediaFormat { ex.setDataSource(ctx, uri, null); val t = track(ex, "video/"); if (t < 0) throw IOException("no picture"); ex.selectTrack(t); return pictures(ex, t) }
     /** Halves 50 and 60 pictures a second, which would double the file for nothing; leaves 30 and less alone. */
     fun keep(atUs: Long, lastUs: Long) = atUs - lastUs >= 25_000
     private fun int(f: MediaFormat, key: String, other: Int) = if (f.containsKey(key)) f.getInteger(key) else other
 
+    /** The size for a film that every phone in a room has to play: at most [side] x 16/9 [side], whole or on its side, in even numbers as encoders want them. */
+    fun fit(w: Int, h: Int, side: Int): Pair<Int, Int> {
+        val f = min(1.0, min(side.toDouble() / min(w, h), side * 16 / 9.0 / max(w, h))); fun even(x: Int) = Math.round(x * f / 2).toInt() * 2
+        return even(w) to even(h)
+    }
+
     /**
      * Writes the picture between the two times to [out], without sound. Returns where the part starts inside [out].
-     * Heavy or uncommon video is made smaller as H.264, which every phone plays. If this phone can't do that, and for
+     * Heavy, large or uncommon video is made smaller as H.264, which every phone plays. If this phone can't do that, and for
      * everything else, the frames are copied as they are, starting from the last frame that can be shown on its own.
      */
     fun picture(ctx: Context, uri: Uri, info: VideoInfo, startMs: Int, endMs: Int, out: File, step: (Float) -> Unit): Int {
         val total = ctx.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1
         val part = if (total > 0) total * (endMs - startMs) / max(1, info.durationMs) else Long.MAX_VALUE
-        if (info.mime != "video/avc" || part > (40L shl 20)) {
-            try { shrink(ctx, uri, info, startMs * 1000L, endMs * 1000L, out, step); return 0
+        val sizes = listOf(1080, 720).map { fit(info.width, info.height, it) }.distinct()
+        if (info.mime != "video/avc" || part > (40L shl 20) || sizes[0] != info.width to info.height) for (size in sizes) {
+            try { shrink(ctx, uri, info, startMs * 1000L, endMs * 1000L, out, step, size); return 0
             } catch (e: Cancelled) { throw e
-            } catch (e: Exception) { android.util.Log.w("flapjaw", "can't re-encode, copying", e); out.delete() }
+            } catch (e: Exception) { android.util.Log.w("flapjaw", "can't re-encode as $size", e); out.delete() }
         }
         return copy(ctx, uri, info, startMs * 1000L, endMs * 1000L, out, step)
     }
@@ -115,19 +148,19 @@ object MediaKit {
         } finally { ex.release(); runCatching { mux?.release() } }
     }
 
-    /** From the decoder through [Repaint] to the encoder: same size, far fewer bytes, a full frame every second. */
-    internal fun shrink(ctx: Context, uri: Uri, info: VideoInfo, startUs: Long, endUs: Long, out: File, step: (Float) -> Unit) {
+    /** From the decoder through [Repaint] to the encoder: far fewer bytes, a full frame every second. */
+    internal fun shrink(ctx: Context, uri: Uri, info: VideoInfo, startUs: Long, endUs: Long, out: File, step: (Float) -> Unit, size: Pair<Int, Int> = fit(info.width, info.height, 1080)) {
         val ex = MediaExtractor(); var dec: MediaCodec? = null; var enc: MediaCodec? = null; var mux: MediaMuxer? = null; var surface: Surface? = null; var paint: Repaint? = null
         try {
             ex.setDataSource(ctx, uri, null)
             val t = track(ex, "video/"); val fmt = pictures(ex, t)
             ex.selectTrack(t); ex.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             enc = MediaCodec.createEncoderByType("video/avc")
-            enc.configure(MediaFormat.createVideoFormat("video/avc", info.width, info.height).apply {
+            enc.configure(MediaFormat.createVideoFormat("video/avc", size.first, size.second).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
                 // Encoders overshoot, so aim for three quarters of the room there is
                 val room = (MAX_VIDEO_BYTES * 6 * 1_000_000 / (endUs - startUs)).coerceAtMost(7_000_000).toInt()
-                setInteger(MediaFormat.KEY_BIT_RATE, (info.width * info.height * 2).coerceIn(800_000, room))
+                setInteger(MediaFormat.KEY_BIT_RATE, (size.first * size.second * 2).coerceIn(800_000, room))
                 setInteger(MediaFormat.KEY_FRAME_RATE, 30); setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
             }, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             surface = enc.createInputSurface(); enc.start(); paint = Repaint(surface)
@@ -135,16 +168,16 @@ object MediaKit {
             fmt.setInteger("color-transfer-request", 3) // API 31, ignored before: turn HDR into ordinary colour
             dec = MediaCodec.createDecoderByType(info.mime); dec.configure(fmt, paint.input, null, 0); dec.start()
             mux = MediaMuxer(out.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4); if (info.rotation != 0) mux.setOrientationHint(info.rotation)
-            val b = MediaCodec.BufferInfo(); var to = -1; var fed = false; var drawn = false; var shownUs = -1_000_000L; var bytes = 0L; var done = 0f; var alive = SystemClock.elapsedRealtime()
+            val b = MediaCodec.BufferInfo(); var to = -1; var fed = false; var drawn = false; var shownUs = -1_000_000L; var bytes = 0L; var done = 0f; var alive = SystemClock.uptimeMillis()
             while (true) {
                 if (!fed) { val i = dec.dequeueInputBuffer(0); if (i >= 0) {
-                    alive = SystemClock.elapsedRealtime()
+                    alive = SystemClock.uptimeMillis()
                     val n = ex.readSampleData(dec.getInputBuffer(i)!!, 0)
                     if (n < 0 || ex.sampleTime > endUs + 1_000_000) { dec.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); fed = true }
                     else { dec.queueInputBuffer(i, 0, n, ex.sampleTime, 0); ex.advance() }
                 } }
                 if (!drawn) { val o = dec.dequeueOutputBuffer(b, 5_000); if (o >= 0) {
-                    alive = SystemClock.elapsedRealtime()
+                    alive = SystemClock.uptimeMillis()
                     val last = b.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0 || b.presentationTimeUs >= endUs
                     val at = b.presentationTimeUs - startUs
                     if (b.size > 0 && at in 0 until endUs - startUs && keep(at, shownUs)) { shownUs = at; dec.releaseOutputBuffer(o, true); paint.pass(at * 1000) } else dec.releaseOutputBuffer(o, false)
@@ -154,7 +187,7 @@ object MediaKit {
                     val o = enc.dequeueOutputBuffer(b, if (drawn) 5_000 else 0)
                     if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) { to = mux.addTrack(enc.outputFormat); mux.start(); continue }
                     if (o < 0) break
-                    alive = SystemClock.elapsedRealtime()
+                    alive = SystemClock.uptimeMillis()
                     if (b.size > 0 && b.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
                         bytes += b.size; if (bytes > MAX_VIDEO_BYTES - (1 shl 20)) throw TooBig()
                         mux.writeSampleData(to, enc.getOutputBuffer(o)!!.apply { position(b.offset); limit(b.offset + b.size) }, b)
@@ -164,7 +197,7 @@ object MediaKit {
                     if (b.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) { if (bytes == 0L) throw IOException("no frames"); mux.stop(); return }
                 }
                 step(done) // also the chance to cancel
-                if (SystemClock.elapsedRealtime() - alive > STALL_MS) throw IOException("codec stalled")
+                if (SystemClock.uptimeMillis() - alive > STALL_MS) throw IOException("codec stalled")
             }
         } finally {
             ex.release(); runCatching { dec?.release() }; runCatching { enc?.release() }; runCatching { paint?.release() }; runCatching { surface?.release() }; runCatching { mux?.release() }
@@ -184,7 +217,7 @@ object MediaKit {
             ex.selectTrack(t); if (startUs > 100_000) ex.seekTo(startUs - 100_000, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             val fmt = ex.getTrackFormat(t)
             dec = MediaCodec.createDecoderByType(fmt.getString(MediaFormat.KEY_MIME)!!); dec.configure(fmt, null, null, 0); dec.start()
-            var res: SoundTrack? = null; val b = MediaCodec.BufferInfo(); var fed = false; var alive = SystemClock.elapsedRealtime()
+            var res: SoundTrack? = null; val b = MediaCodec.BufferInfo(); var fed = false; var alive = SystemClock.uptimeMillis()
             // The rate in the file can be half the real one (HE-AAC), so trust only what the decoder says
             var rate = 0; var ch = 0; var float = false
             while (true) {
@@ -198,7 +231,7 @@ object MediaKit {
                     rate = f.getInteger(MediaFormat.KEY_SAMPLE_RATE); ch = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT); float = int(f, "pcm-encoding", 2) == 4
                 }
                 if (o >= 0) {
-                    alive = SystemClock.elapsedRealtime()
+                    alive = SystemClock.uptimeMillis()
                     if (b.size > 0) {
                         if (rate <= 0 || ch <= 0) throw IOException("no format")
                         val d = dec.getOutputBuffer(o)!!.apply { position(b.offset); limit(b.offset + b.size) }.order(ByteOrder.nativeOrder())
@@ -211,7 +244,7 @@ object MediaKit {
                     dec.releaseOutputBuffer(o, false)
                     if (b.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return res
                 }
-                if (SystemClock.elapsedRealtime() - alive > STALL_MS) throw IOException("codec stalled")
+                if (SystemClock.uptimeMillis() - alive > STALL_MS) throw IOException("codec stalled")
             }
         } finally { ex.release(); runCatching { dec?.release() } }
     }
@@ -238,7 +271,7 @@ object MediaKit {
                 setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC); setInteger(MediaFormat.KEY_BIT_RATE, 96_000)
             }, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             enc.start(); mux = MediaMuxer(out.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-            val b = MediaCodec.BufferInfo(); var at = 0; var to = -1; var fed = false; var alive = SystemClock.elapsedRealtime()
+            val b = MediaCodec.BufferInfo(); var at = 0; var to = -1; var fed = false; var alive = SystemClock.uptimeMillis()
             while (true) {
                 if (!fed) { val i = enc.dequeueInputBuffer(0); if (i >= 0) {
                     val buf = enc.getInputBuffer(i)!!.apply { clear() }; val n = min(buf.remaining() / 2, pcm.size - at); val s = buf.order(ByteOrder.nativeOrder()).asShortBuffer()
@@ -250,12 +283,12 @@ object MediaKit {
                 val o = enc.dequeueOutputBuffer(b, 5_000)
                 if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) { to = mux.addTrack(enc.outputFormat); mux.start() }
                 if (o >= 0) {
-                    alive = SystemClock.elapsedRealtime()
+                    alive = SystemClock.uptimeMillis()
                     if (b.size > 0 && b.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) mux.writeSampleData(to, enc.getOutputBuffer(o)!!.apply { position(b.offset); limit(b.offset + b.size) }, b)
                     enc.releaseOutputBuffer(o, false)
                     if (b.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) { mux.stop(); return }
                 }
-                if (SystemClock.elapsedRealtime() - alive > STALL_MS) throw IOException("codec stalled")
+                if (SystemClock.uptimeMillis() - alive > STALL_MS) throw IOException("codec stalled")
             }
         } finally { runCatching { enc?.release() }; runCatching { mux?.release() } }
     }
@@ -281,6 +314,9 @@ class SoundTrack(val rate: Int, lengthMs: Int, private val keep: Boolean) {
     var r: ShortArray? = null; private set
     val peaks = FloatArray(lengthMs / 20 + 1)
     private var next = Int.MIN_VALUE
+
+    /** Both channels together in [l]. */
+    fun mono() { r?.let { for (i in l.indices) l[i] = ((l[i] + it[i]) / 2).toShort() }; r = null }
 
     /** [atUs] is counted from the start of the stretch and may be negative. */
     fun add(atUs: Long, pcm: ShortArray, ch: Int) {
@@ -337,6 +373,13 @@ object Pcm {
             var s = 0f; for (k in 0 until half * 2) { val p = i - half + 1 + k; if (p >= 0 && p < x.size) s += x[p] * h[k] }
             Math.round(s).coerceIn(-32768, 32767).toShort()
         }
+    }
+
+    /** By how many dB taking out the voices makes the lines of [d] quieter. */
+    fun drop(mix: ShortArray, voice: ShortArray, d: Draft): Float {
+        var was = 1.0; var left = 1.0
+        for (q in d.roles.flatMap { it.cues }) for (i in msToSamples(q.startMs) until minOf(msToSamples(q.endMs), mix.size, voice.size)) { val v = mix[i] - voice[i] * d.strength; was += mix[i].toDouble() * mix[i]; left += v * v }
+        return (10 * Math.log10(was / left)).toFloat()
     }
 
     /** The film's sound with the voices turned down, and silent during lines when [Draft.hush] is on. */

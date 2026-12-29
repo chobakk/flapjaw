@@ -53,8 +53,28 @@ class SpeakersTest {
     }
     @Test fun linesAreReadyToDub() {
         val l = Speakers.lines(listOf(0..1000, 1300..2000, 2900..2950, 4000..4210, 9000..9990), 10_000).map { it.startMs to it.endMs }
-        assertEquals(listOf(0 to 2100, 3940 to 4310, 8940 to 10_000), l)
+        assertEquals(listOf(0 to 2100, 3940 to 4540, 8940 to 10_000), l)
         val many = Speakers.lines((0 until 200).map { it * 1000..it * 1000 + 400 }, 210_000); assertTrue("${many.size}", many.size in 1..MAX_CUES); assertTrue("the end isn't cut off", many.last().endMs > 190_000)
+    }
+    @Test fun longSpeechIsPartedAndShortCallsGetTime() {
+        assertEquals("at the longest breath", listOf(0 to 4100, 4340 to 9100), Speakers.lines(listOf(0..2000, 2100..4000, 4400..9000), 9100).map { it.startMs to it.endMs })
+        val cut = Speakers.lines(listOf(1000..13_000), 20_000, listOf(6500)).map { it.startMs to it.endMs }; assertEquals(2, cut.size); assertEquals(6500, cut[0].second, 0); assertEquals(6500, cut[1].first, 0)
+        assertEquals("nowhere to part it", 1, Speakers.lines(listOf(1000..13_000), 20_000).size)
+        for (c in Speakers.lines(listOf(100..350, 1000..1300, 5000..5250), 5300)) assertTrue("$c", c.endMs - c.startMs >= 560)
+        val l = Speakers.lines(listOf(0..700, 1160..1400, 1860..2500), 3000); assertTrue("$l", l.zipWithNext().all { (a, b) -> a.endMs <= b.startMs })
+    }
+    @Test fun quickBanterIsNotOnePerson() {
+        val h = heardOf(30_000, (0 until 24).map { Triple(it % 2, it * 1200, it * 1200 + 800) }); assertEquals(2, Speakers.sort(h).second)
+    }
+    @Test fun whoAListenToldApartStaysApart() {
+        // Voices so alike that the prints alone make them one
+        val a = FloatArray(VoiceNet.SIZE) { if (it == 0) 1f else 0f }; val b = FloatArray(VoiceNet.SIZE) { if (it == 0) 0.5f else if (it == 1) 0.866f else 0f }
+        fun h(told: Boolean) = Heard(ByteArray(2000), ShortArray(2000), IntArray(12) { it * 150 }, IntArray(12) { it * 150 + 120 }, IntArray(12) { it }, Array(12) { if (it % 2 == 0) a else b }, FloatArray(12), Array(12) { intArrayOf(it / 4 * 4 + (if (told) it % 2 else 0)) })
+        assertEquals(1, Speakers.sort(h(false)).second); assertEquals(2, Speakers.sort(h(true)).second)
+    }
+    @Test fun scenesOfOneFilmShareTheirPeople() {
+        val l = listOf(Triple(0, 0, 3000), Triple(1, 3500, 7000), Triple(0, 7500, 10_000), Triple(1, 12_000, 15_000)); val x = heardOf(20_000, l); val y = heardOf(20_000, l); val j = Heard.joined(listOf(x, y))
+        val (who, n) = Speakers.sort(j); assertEquals(2, n); assertArrayEquals(who.copyOfRange(0, x.size), who.copyOfRange(x.size, j.size)); assertTrue(j.from[x.size] >= j.to[x.size - 1])
     }
     @Test fun oneRoleBecomesTwo() {
         val h = heardOf(40_000, listOf(Triple(0, 1000, 4000), Triple(1, 5000, 8000), Triple(0, 9000, 12_000), Triple(1, 12_000, 15_000), Triple(2, 20_000, 26_000)))
@@ -70,7 +90,7 @@ class SpeakersTest {
     }
     @Test fun whatWasHeardIsKept() {
         val h = heardOf(20_000, chat(3, 5)) { 100f + it }; val f = File.createTempFile("heard", null); h.write(f); val g = Heard.read(f); f.delete()
-        assertArrayEquals(h.talk, g.talk); assertArrayEquals(h.look, g.look); assertArrayEquals(h.from, g.from); assertArrayEquals(h.to, g.to); assertArrayEquals(h.run, g.run); assertArrayEquals(h.pitch, g.pitch, 0f); assertTrue(h.print.contentDeepEquals(g.print))
+        assertArrayEquals(h.talk, g.talk); assertArrayEquals(h.look, g.look); assertArrayEquals(h.from, g.from); assertArrayEquals(h.to, g.to); assertArrayEquals(h.run, g.run); assertArrayEquals(h.pitch, g.pitch, 0f); assertTrue(h.print.contentDeepEquals(g.print)); assertTrue(h.local.contentDeepEquals(g.local))
     }
     @Test fun pitchAndSampling() {
         fun buzz(hz: Double) = FloatArray(NET_RATE) { t -> (1..8).sumOf { sin(2 * PI * hz * it * t / NET_RATE) / it }.toFloat() * 0.2f }

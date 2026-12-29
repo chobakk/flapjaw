@@ -25,10 +25,13 @@ object Voices {
         return h
     }
 
-    /** One role per person heard, in the order they first speak. Empty when nobody talks. [people] 0 means find out how many. */
-    fun roles(h: Heard, people: Int, lengthMs: Int): List<Role> {
-        val (who, n) = Speakers.sort(h, people)
-        val found = Speakers.turns(h, who, n).mapIndexed { k, t -> Speakers.lines(t, lengthMs) to pitch(h, who, k) }.filter { it.first.isNotEmpty() }.sortedBy { it.first[0].startMs }
+    /** One role per person heard, in the order they first speak. Empty when nobody talks. [people] 0 means find out how many; long lines are parted at [cuts]. */
+    fun roles(h: Heard, people: Int, lengthMs: Int, cuts: List<Int> = emptyList()): List<Role> {
+        val (who, n) = Speakers.sort(h, people); return roles(h, who, n, lengthMs, cuts)
+    }
+    /** The same when it is known whose each piece is. */
+    fun roles(h: Heard, who: IntArray, n: Int, lengthMs: Int, cuts: List<Int>): List<Role> {
+        val found = Speakers.turns(h, who, n).mapIndexed { k, t -> Speakers.lines(t, lengthMs, cuts) to pitch(h, who, k) }.filter { it.first.isNotEmpty() }.sortedBy { it.first[0].startMs }
         // High and low only help when there is a difference
         val pitches = found.map { if (it.second == 0f) 0 else if (it.second < 150) -1 else if (it.second > 180) 1 else 0 }
         val names = ArrayList<String>()
@@ -65,6 +68,14 @@ object Voices {
 }
 
 // ---- changes to a draft ----
+/** These people under the names they had before: whoever has most of an old one's lines is that one. The others get a name and a colour nobody has. */
+fun List<Role>.namedLike(old: List<Role>): List<Role> {
+    fun both(a: Role, b: Role) = a.cues.sumOf { p -> b.cues.sumOf { q -> max(0, min(p.endMs, q.endMs) - max(p.startMs, q.startMs)) } }
+    val was = HashMap<Int, Role>()
+    for ((i, o) in indices.flatMap { i -> old.map { i to it } }.sortedByDescending { (i, o) -> both(this[i], o) }) if (i !in was && o !in was.values && both(this[i], o) > 0) was[i] = o
+    val names = was.values.map { it.name }.toMutableList(); val colors = C.PLAYERS.filter { c -> was.values.none { it.color == c } }.iterator()
+    return mapIndexed { i, r -> was[i]?.let { r.copy(name = it.name, blurb = it.blurb, color = it.color) } ?: r.copy(name = if (r.name in names) Voices.free(names) else r.name, color = colors.next()).also { names += it.name } }
+}
 /** All lines of [from] go to [to]; where the two overlap they become one line. */
 fun Draft.mergeRoles(from: Int, to: Int): Draft {
     val all = ArrayList<Cue>()

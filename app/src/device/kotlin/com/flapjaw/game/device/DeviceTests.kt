@@ -54,10 +54,11 @@ class DeviceTests : Instrumentation() {
         check("importTurned") { import("turned.mp4", 2500, 9000) }
         check("importHevc") { import("hevc.mp4", 1000, 6000) }
         check("importSmall") { import("small.mp4", 0, 7000) }
+        check("own", ::own)
         check("video", ::video); check("movie", ::movie); check("pack", ::pack); check("sessions", ::sessions)
         check("frames.plain") { frames(null) }
         for (id in SceneBook.scenes.map { it.clip.id }) check("frames.$id") { frames(id) }
-        check("importLong", ::importLong); check("memory", ::memory); check("voices", ::voices)
+        check("importLong", ::importLong); check("memory", ::memory); check("voices", ::voices); check("scout", ::scout)
         say("RESULT passed $passed, failed ${failed.size} $failed")
         finish(if (failed.isEmpty()) Activity.RESULT_OK else 1, Bundle())
     }
@@ -229,6 +230,25 @@ class DeviceTests : Instrumentation() {
         say("  saved $name: sound written in $ts ms, beep at ${beep(got, max(0, first - 200))} ms, off by $off samples, likeness ${"%.3f".format(like)}")
         // The encoder swallows the first 42 ms of a file; what comes after stays in time
         near("$name: beep in the saved sound", beep(got, max(0, first - 200)), max(first, 42), if (first < 42) 42 else slack)
+    }
+
+    /** The short way: scenes, then a film that can be played as it is. The test videos only beep, so everyone takes turns. */
+    private fun own() {
+        for (name in listOf("talk.mp4", "turned.mp4", "hevc.mp4", "small.mp4", "long.mp4")) {
+            val (uri, info) = OwnVideo.open(app, Uri.fromFile(asset(name))) {}; val steps = LinkedHashSet<Int>()
+            val (r, t) = timed { peak { OwnVideo.scenes(app, uri, info) { k, f -> must(k in 0..2 && f in -0.01f..1.01f) { "step $k, $f" }; steps += k } } }; val (found, heap) = r
+            say("  own $name: ${found.size} scenes of ${info.durationMs} ms in $t ms, steps $steps, peak heap $heap MB: ${found.map { "${it.fromMs}..${it.toMs} ${it.people} people" }}")
+            val s = found.ifEmpty { OwnVideo.plain(info.durationMs) }.let { l -> (if (name == "talk.mp4") l.firstOrNull { it.fromMs > 0 } else null) ?: l[0] }; must(s.fromMs >= 0 && s.toMs <= info.durationMs && s.toMs - s.fromMs in MIN_PART_MS..MAX_CLIP_MS && s.stillMs in s.fromMs..s.toMs) { "$name: scene ${s.fromMs}..${s.toMs}, still ${s.stillMs}" }
+            var far = 0f; val (made, u) = timed { peak { OwnVideo.make(act, uri, info, s.fromMs..s.toMs, name) { must(it >= far - 0.01f) { "progress goes back from $far to $it" }; far = it } } }; val c = made.first
+            say("  own $name: film '${c.title}' in $u ms, peak heap ${made.second} MB, ${c.roles.map { "${it.name}: ${it.cues.size}" }}")
+            must(c.title.isNotEmpty() && c.roles.isNotEmpty() && c.roles.all { it.name.isNotEmpty() && it.cues.isNotEmpty() }) { "$name: can't be played" }; near("$name: length", c.lengthMs, s.toMs - s.fromMs, 0); near("$name: sound", Bed.of(app, c).size, msToSamples(c.lengthMs), 0)
+            if (name == "talk.mp4") { must(s.people > 0 && c.roles.size == s.people) { "$name: ${s.people} people, ${c.roles.size} roles" }; near("$name: start on the cut", s.fromMs, 10_000, 40) }
+            must(ClipStore.unfinished(app).isEmpty()) { "$name: leftovers" }; ClipStore.delete(app, c.id)
+        }
+        // Stopped halfway, nothing stays behind
+        val (uri, info) = OwnVideo.open(app, Uri.fromFile(asset("small.mp4"))) {}; val before = ClipStore.root(app).list()!!.toSet()
+        for (at in listOf(0.1f, 0.5f, 0.9f)) try { OwnVideo.make(act, uri, info, 0..7000, "x") { if (it >= at) throw Cancelled() }; must(false) { "did not stop at $at" } } catch (e: Cancelled) {}
+        must(ClipStore.root(app).list()!!.toSet() == before) { "leftovers of a stopped film" }
     }
 
     /** What the picture shows: tenths of a second, or -1 when it can't be read. */
@@ -414,6 +434,18 @@ class DeviceTests : Instrumentation() {
         val (clip, h2) = peak { val d = ClipStore.draft(app, id)!!.copy(title = "Long", roles = roles); val part = File(dir, "bed.part")
             MediaKit.writeSound(Pcm.bed(Pcm.read(File(dir, "mix.pcm")), Pcm.read(File(dir, "voice.pcm")), d), part, app.cacheDir); ClipStore.save(app, id, d, part) }
         say("  saving it: ${SystemClock.elapsedRealtime() - t2} ms, peak heap $h2 MB"); made["long.mp4"] = clip
+    }
+
+    /** Cuts and scenes, on every kind of video there is; nobody talks in them. */
+    private fun scout() {
+        val cuts = Uri.fromFile(asset("cuts.mp4")).let { u -> val i = MediaKit.probe(app, u)!!; val (c, t) = timed { Scout.cuts(app, u, i) {} }; say("  cuts at ${c.toList()} in $t ms"); c }
+        near("cuts", cuts.size, 3, 0); listOf(3000, 5000, 9000).forEachIndexed { i, t -> near("cut $i", cuts[i], t, 40) }
+        for (n in listOf("cuts.mp4", "turned.mp4", "hevc.mp4", "small.mp4", "long.mp4")) {
+            val u = Uri.fromFile(asset(n)); val i = MediaKit.probe(app, u)!!; val begin = LinkedHashMap<Int, Long>(); val t0 = SystemClock.elapsedRealtime()
+            val (l, heap) = peak { Scout.scenes(app, u, i) { s, _ -> begin.getOrPut(s) { SystemClock.elapsedRealtime() - t0 } } }
+            say("  scenes in $n: ${l.map { "${it.fromMs}..${it.toMs} people ${it.people}" }} in ${SystemClock.elapsedRealtime() - t0} ms, stages begin at ${begin.values}, peak heap $heap MB")
+            must(l.isNotEmpty() && l.all { it.fromMs in 0 until it.toMs && it.toMs <= i.durationMs }) { "$n: bad scenes" }
+        }
     }
 
     /** Telling people apart in the longest film: two made-up voices taking turns. Only for time and memory: to the networks a buzz is no person. */

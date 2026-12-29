@@ -78,7 +78,7 @@ class BigTextTest {
         }
         val d = Draft("A title that takes all forty letters ok", "Two neighbours argue about a ladder.", (0..2).map { Role("Character name $it", "Somebody", C.PLAYERS[it], listOf(Cue(1000 + it * 3000, 3000 + it * 3000, "hint"))) }, 20_000)
         File(ClipStore.root(act), "abc").mkdirs(); ClipStore.keepDraft(act, "abc", d); File(ClipStore.root(act), "abc/mix.pcm").writeBytes(ByteArray(960)); File(ClipStore.root(act), "abc/voice.pcm").writeBytes(ByteArray(960))
-        act.go(PartScreen(act, Uri.parse("content://x/y"), VideoInfo(900_000, 1920, 1080, 0, "video/avc", true))); look("part"); act.back()
+        act.go(PartScreen(act, Uri.parse("content://x/y"), VideoInfo(900_000, 1920, 1080, 0, "video/avc", true)) { _, _ -> }); look("part"); act.back()
         act.go(EditorScreen(act, "abc")); for (t in listOf("lines", "voices", "story", "sound")) { press(T("editor.$t")); look("edit-$t") }
         act.home()
         assertEquals(bad.joinToString("\n"), 0, bad.size)

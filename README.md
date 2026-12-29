@@ -2,6 +2,8 @@
 
 A dubbing party game for Android. Watch a short film with no sound, give the characters your worst voices, watch it together and vote for the best one. 1 to 8 players, on one phone or on several phones on the same Wi-Fi or hotspot. No internet, no account, no ads.
 
+Players can dub **their own videos** too: pick one, and the phone finds the best scenes, tells the people apart, takes out their voices and makes a film to play, all offline.
+
 **Install:** download the newest `.apk` from [Releases](../../releases/latest) and open it on a phone with Android 8.0 or newer. After that the game updates itself from **Settings > About**.
 
 ## Publish an update
@@ -22,7 +24,7 @@ It needs two repository secrets: `SIGNING_KEY` (the `.jks` file as base64) and `
 
 On Ubuntu 24.04 with Java 21: `tools/fetch-libs.sh ~/flapjaw-libs`, then `export FLAPJAW_LIB=~/flapjaw-libs` and `./build.sh test` or `./build.sh apk`. The code is plain Kotlin without AndroidX, and builds without the Android SDK.
 
-**The 3D theatre** is package `stage` (OpenGL ES 3.0, everything modelled in code). See it without a phone: `./build.sh check`, then `tools/glview/see.sh home moods` replays the app's own drawing calls in Chromium (needs Node with Playwright) and puts pictures in `build/glview`; the scenes are in `Takes.kt`. After changing a puppet, make the small faces again: `tools/glview/see.sh faces && NODE_PATH=$(npm root -g) node tools/glview/pack.js build/glview app/src/main/assets/puppets`.
+**The 3D theatre** is package `stage` (OpenGL ES 3.0, everything modelled in code). See it without a phone: `./build.sh check`, then `tools/glview/see.sh home moods` replays the app's own drawing calls in Chromium (needs Node with Playwright) and puts pictures in `build/glview`; the scenes are in `Takes.kt`: `foyer-tall`, `jury-wide`, `podium-small` and so on show each room with 1, 3 and 8 puppets, `travel`, `curtain` and `bursts` are strips of frames. Rooms are in `Rooms.kt`, their light on the cast in `Engine.LIGHT`, everything see-through or flying in `Air.kt`. `tools/glview/pages.sh [regex]` puts the real pages, in Persian and English on a tall and a small phone, over the theatre behind them and saves them in `build/pages`; `PagesTest.kt` walks through them. Don't run it beside `build.sh`: both use `build/main`. After changing a puppet, make the small faces again: `tools/glview/see.sh faces && NODE_PATH=$(npm root -g) node tools/glview/pack.js build/glview app/src/main/assets/puppets`.
 
 **Films acted in 3D** ("Nobody Lives Here", "After You", "The Terror of Fog Lane", "The Last Crispy Piece", "The Penalty", "The Perfect Heist") use the same puppets; how to make one is written at the top of `stage/Director.kt`. `tools/glview/see.sh nobody@3.9,12.6,20-21.5/8` shows moments of one. After changing a film, make the photos that lists and phones without OpenGL ES 3 show: `tools/glview/stills.sh nobody`.
 

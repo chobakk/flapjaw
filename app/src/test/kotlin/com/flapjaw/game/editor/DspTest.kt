@@ -47,10 +47,11 @@ class DspTest {
 
     private fun db(good: Double, bad: Double) = 10 * log10(good / bad)
     /** How close the bed is to the real background inside the lines, before and after. */
-    private fun tryOut(name: String, bl: FloatArray, br: FloatArray?, speechOverBedDb: Int): Pair<Double, Double> {
+    private fun tryOut(name: String, talk: List<IntRange>?, bl: FloatArray, br: FloatArray?, speechOverBedDb: Int): Pair<Double, Double> {
         val v = talk(); val g = 10.0.pow(-speechOverBedDb / 20.0).toFloat(); fun s(x: Float) = (x * 2500).roundToInt().coerceIn(-32768, 32767).toShort()
         val l = ShortArray(v.size) { s(v[it] + bl[it] * g) }; val r = br?.let { b -> ShortArray(v.size) { s(v[it] + b[it] * g) } }
-        val voice = VoiceSplit.voice(l, r); assertEquals(l.size, voice.size)
+        val mix = if (r == null) l else ShortArray(l.size) { ((l[it] + r[it]) / 2).toShort() }
+        val voice = VoiceSplit.voice(mix, talk); assertEquals(l.size, voice.size)
         var bed = 0.0; var before = 0.0; var after = 0.0; var left = 0.0; var all = 0.0
         for (c in said) for (i in c.first * 48 until c.last * 48) {
             val b = (bl[i] + (br?.get(i) ?: bl[i])) / 2 * g * 2500.0; val mix = (l[i] + (r?.get(i) ?: l[i])) / 2.0; val e = mix - voice[i] - b; val w = v[i] * 2500.0
@@ -60,26 +61,28 @@ class DspTest {
         for (t in 0 until len * 1000 step 10) { val a = said.any { t in it }; val b = found.any { t in it }; if (a && b) hit++ else if (a) miss++ else if (b) extra++ }
         println("$name: bed SDR inside lines %.1f -> %.1f dB, voice left %.1f dB, speech found %d%%, false %d%% of found, %d stretches of ${said.size}".format(db(bed, before), db(bed, after), 20 * log10(abs(left / all) + 1e-6), 100 * hit / (hit + miss), 100 * extra / max(1, hit + extra), found.size))
         assertTrue("$name finds speech", hit > 9 * miss)
+        if (talk != null) assertTrue("$name: silence between the lines is touched", (0 until 1600 * 48).all { voice[it].toInt() == 0 })
         return db(bed, before) to db(bed, after)
     }
 
     @Test fun takesVoicesOutOfMusicAndNoise() {
         val (a, b) = band(); val hiss = noise(); val mono = FloatArray(a.size) { (a[it] + b[it]) / 2 }
         for ((name, l, r) in listOf(Triple("stereo music", a, b), Triple("mono music", mono, null), Triple("mono noise", hiss, null))) for (over in listOf(3, 10)) {
-            val (was, now) = tryOut("$name, speech +$over dB", l, r, over)
+            val (was, now) = tryOut("$name, speech +$over dB", null, l, r, over)
             assertTrue("$name +$over: $was -> $now", now > was + 5)
+            val (_, told) = tryOut("$name, speech +$over dB, times known", said, l, r, over); assertTrue("$name +$over: $told", told > was + 5)
         }
     }
 
     @Test fun leavesSilenceAndShortInputAlone() {
-        assertTrue(VoiceSplit.voice(ShortArray(RATE), null).all { it.toInt() == 0 }); assertEquals(0, VoiceSplit.voice(ShortArray(0), null).size); assertEquals(100, VoiceSplit.voice(ShortArray(100) { 500 }, ShortArray(100)).size)
+        assertTrue(VoiceSplit.voice(ShortArray(RATE)).all { it.toInt() == 0 }); assertEquals(0, VoiceSplit.voice(ShortArray(0)).size); assertEquals(100, VoiceSplit.voice(ShortArray(100) { 500 }, listOf(0..2)).size)
         assertEquals(emptyList<IntRange>(), SpeechFinder.find(ShortArray(RATE * 3), ShortArray(RATE * 3)))
     }
     @Test fun musicWithoutSpeech() {
-        val (a, b) = band(); val m = ShortArray(a.size) { ((a[it] + b[it]) * 1200).toInt().toShort() }; val f = SpeechFinder.find(VoiceSplit.voice(m, null), m)
+        val (a, b) = band(); val m = ShortArray(a.size) { ((a[it] + b[it]) * 1200).toInt().toShort() }; val f = SpeechFinder.find(VoiceSplit.voice(m), m)
         println("music only: ${f.size} stretches suggested by mistake, ${f.sumOf { it.last - it.first }} of ${len * 1000} ms"); assertTrue(f.sumOf { it.last - it.first } < len * 1000 / 4)
     }
-    @Test(expected = Cancelled::class) fun stops() { VoiceSplit.voice(ShortArray(RATE * 2) { 100 }, null) { if (it > 0.1f) throw Cancelled() } }
+    @Test(expected = Cancelled::class) fun stops() { VoiceSplit.voice(ShortArray(RATE * 2) { 100 }) { if (it > 0.1f) throw Cancelled() } }
 
     @Test fun fftKnowsASine() {
         val f = Fft(64); val re = FloatArray(64) { cos(2 * PI * 5 * it / 64).toFloat() }; val im = FloatArray(64); f.run(re, im)
@@ -90,6 +93,11 @@ class DspTest {
         val d = Draft(lengthMs = 3000, strength = 0.5f, roles = listOf(Role("a", "", 0, listOf(Cue(1000, 1500))), Role("b", "", 0, listOf(Cue(1200, 2000)))))
         assertTrue(Pcm.bed(mix, voice, d).all { it.toInt() == 800 })
         val q = Pcm.bed(mix, voice, d.copy(hush = true)); assertEquals(800, q[RATE / 2].toInt()); assertTrue((RATE..2 * RATE).all { q[it].toInt() == 0 }); assertEquals(800, q[RATE * 5 / 2].toInt())
+    }
+    @Test fun knowsWhetherTheVoicesAreGone() {
+        val voice = ShortArray(RATE * 3) { (4000 * sin(it / 20.0)).toInt().toShort() }; val d = Draft(lengthMs = 3000, strength = 1f, roles = listOf(Role("a", "", 0, listOf(Cue(1000, 1500)))))
+        fun left(noise: Int) = ShortArray(RATE * 3) { (voice[it] + (if (it / RATE == 1) rnd.nextGaussian() * noise else 20_000.0)).toInt().toShort() }
+        assertTrue(Pcm.drop(left(200), voice, d) > 20); assertTrue(Pcm.drop(left(5000), voice, d) < 4); assertEquals(0f, Pcm.drop(voice, voice, d.copy(roles = emptyList())), 0f)
     }
     @Test fun resamplesCleanly() {
         val n = 44100; val x = ShortArray(n) { (10000 * sin(2 * PI * 5000 * it / 44100)).roundToInt().toShort() }; val y = Pcm.toAppRate(x, 44100, RATE); var e = 0.0; var s = 0.0

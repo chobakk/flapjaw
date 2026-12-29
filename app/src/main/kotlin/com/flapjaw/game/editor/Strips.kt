@@ -13,7 +13,9 @@ import android.view.View
 import android.view.ViewConfiguration
 import com.flapjaw.game.ui.C
 import com.flapjaw.game.ui.Fonts
+import com.flapjaw.game.ui.alpha
 import com.flapjaw.game.ui.dp
+import com.flapjaw.game.ui.trimmed
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -26,15 +28,16 @@ fun clockText(ms: Int, tenths: Boolean = false): String =
 /** Paints shared by the strips. Time always runs left to right, also in right-to-left languages, like in any video app. */
 abstract class Strip(ctx: Context) : View(ctx) {
     protected val u = resources.displayMetrics.density
-    protected val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C.INK; style = Paint.Style.STROKE; strokeWidth = 2.5f * u; strokeJoin = Paint.Join.ROUND }
+    protected val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFC9954A.toInt(); style = Paint.Style.STROKE; strokeWidth = 2.5f * u; strokeJoin = Paint.Join.ROUND }
     protected val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    protected val words = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = C.INK; textSize = 12f * resources.displayMetrics.scaledDensity; typeface = Fonts.bold(ctx) }
+    protected val words = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = C.PAPER; textSize = 12f * resources.displayMetrics.scaledDensity; typeface = Fonts.bold(ctx) }
     protected val slop = ViewConfiguration.get(ctx).scaledTouchSlop
+    init { trimmed(up = false) }
 
     /** Bars for the loudness between two x positions; [at] turns an x into a time. */
     protected fun wave(c: Canvas, peaks: FloatArray, x0: Float, x1: Float, mid: Float, half: Float, at: (Float) -> Int) {
         val w = 3 * u; var x = x0
-        fill.color = C.INK
+        fill.color = C.PAPER
         while (x < x1) {
             val a = at(x) / 20; val b = max(a, at(x + w) / 20 - 1); var p = 0f
             for (i in max(0, a)..b) if (i < peaks.size) p = max(p, peaks[i])
@@ -55,15 +58,20 @@ class PartStrip(ctx: Context) : Strip(ctx) {
     val pics = arrayOfNulls<Bitmap>(8)
     /** start, end, which handle moved (0 start, 1 end, 2 both) */
     var onChange: (Int, Int, Int) -> Unit = { _, _, _ -> }
+    /** Where the picture changes, in ms. */
+    var cuts = IntArray(0)
     private var grab = -1; private var lastX = 0f
     private val pad = 24 * u
+    private var loose = 0
+    /** The cut close to [t], or [t] itself. */
+    fun near(t: Int): Int { loose = t; return cuts.minByOrNull { abs(it - t) }?.takeIf { abs(it - t) < ms(7 * u) } ?: t }
     private fun x(ms: Int) = pad + (width - 2 * pad) * (ms - from) / (to - from).toFloat()
     private fun ms(dx: Float) = (dx / (width - 2 * pad) * (to - from)).toInt()
 
     override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), (132 * u).toInt())
     override fun onDraw(c: Canvas) {
         val l = pad; val r = width - pad; val top = 3 * u; val mid = 64 * u; val bottom = height - 3 * u
-        fill.color = C.WHITE; c.drawRect(l, top, r, bottom, fill)
+        fill.color = C.VELVET; c.drawRect(l, top, r, bottom, fill)
         val w = (r - l) / pics.size
         pics.forEachIndexed { i, b ->
             val box = RectF(l + i * w, top, l + (i + 1) * w, mid)
@@ -73,20 +81,18 @@ class PartStrip(ctx: Context) : Strip(ctx) {
             }
             if (i > 0) c.drawLine(box.left, top, box.left, mid, ink)
         }
+        for (t in cuts) if (t in from..to) { fill.color = C.TOMATO; c.drawRect(x(t) - u, mid - 9 * u, x(t) + u, mid, fill) }
         val a = x(start); val b = x(end)
-        fill.color = C.MUSTARD; c.drawRect(a, mid, b, bottom, fill)
+        fill.color = 0xFF8A4A1E.toInt(); c.drawRect(a, mid, b, bottom, fill)
         peaks?.let { p -> wave(c, p, l + u, r, (mid + bottom) / 2, (bottom - mid) / 2 - 5 * u) { x -> ms(x - l) } }
-        // What stays out is crossed off
-        c.save(); c.clipRect(l, top, r, bottom)
-        ink.strokeWidth = 1.5f * u
-        for (part in listOf(l to a, b to r)) { c.save(); c.clipRect(part.first, top, max(part.first, part.second), bottom); var k = l - height; while (k < r) { c.drawLine(k, bottom, k + height, top, ink); k += 9 * u }; c.restore() }
-        c.restore(); ink.strokeWidth = 2.5f * u
+        // What stays out lies in the dark
+        fill.color = C.NIGHT.alpha(0.72f); if (a > l) c.drawRect(l, top, a, bottom, fill); if (r > b) c.drawRect(b, top, r, bottom, fill)
         c.drawLine(l, mid, r, mid, ink); c.drawRect(l, top, r, bottom, ink)
         if (head in from..to) { fill.color = C.TOMATO; c.drawRect(x(head) - 1.5f * u, top, x(head) + 1.5f * u, bottom, fill) }
         for ((i, e) in listOf(a, b).withIndex()) {
             val g = if (i == 0) RectF(e - 20 * u, top, e, bottom) else RectF(e, top, e + 20 * u, bottom)
-            fill.color = C.TOMATO; c.drawRect(g, fill); c.drawRect(g, ink)
-            for (k in -1..1) c.drawLine(g.centerX() - 4 * u, g.centerY() + k * 6 * u, g.centerX() + 4 * u, g.centerY() + k * 6 * u, ink)
+            fill.color = C.MUSTARD; c.drawRoundRect(g, 5 * u, 5 * u, fill); fill.color = C.INK
+            for (k in -1..1) c.drawRect(g.centerX() - 5 * u, g.centerY() + k * 7 * u - u, g.centerX() + 5 * u, g.centerY() + k * 7 * u + u, fill)
         }
     }
     override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -95,11 +101,12 @@ class PartStrip(ctx: Context) : Strip(ctx) {
                 parent.requestDisallowInterceptTouchEvent(true); lastX = e.x
                 val da = abs(e.x - (x(start) - 10 * u)); val db = abs(e.x - (x(end) + 10 * u))
                 grab = if (minOf(da, db) <= 26 * u) (if (da <= db) 0 else 1) else if (e.x > x(start) && e.x < x(end)) 2 else -1
+                loose = if (grab == 1) end else start
             }
             MotionEvent.ACTION_MOVE -> if (grab >= 0) {
                 val d = ms(e.x - lastX); if (d == 0) return true
                 lastX = e.x
-                when (grab) { 0 -> onChange(start + d, end, 0); 1 -> onChange(start, end + d, 1); else -> onChange(start + d, end + d, 2) }
+                when (grab) { 0 -> onChange(loose + d, end, 0); 1 -> onChange(start, loose + d, 1); else -> onChange(start + d, end + d, 2) }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> grab = -1
         }
@@ -143,7 +150,7 @@ class Tracks(ctx: Context, private val edit: Editing) : Strip(ctx) {
 
     override fun onDraw(c: Canvas) {
         val d = edit.now; val end = x(d.lengthMs)
-        fill.color = C.WHITE; c.drawRect(names, 0f, width.toFloat(), height.toFloat(), fill)
+        fill.color = C.VELVET; c.drawRect(names, 0f, width.toFloat(), height.toFloat(), fill)
         c.save(); c.clipRect(names, 0f, width.toFloat(), height.toFloat())
         val every = listOf(500, 1000, 2000, 5000, 10_000, 30_000, 60_000).first { it * pxPerMs > 52 * u || it == 60_000 }
         ink.strokeWidth = 1.5f * u
@@ -156,25 +163,25 @@ class Tracks(ctx: Context, private val edit: Editing) : Strip(ctx) {
                 val chosen = pick == Pick(i, k); val r = RectF(x(q.startMs), top + 7 * u, x(q.endMs), top + trackH - 8 * u)
                 if (r.right < names - 30 * u || r.left > width + 30 * u) return@forEachIndexed
                 if (chosen) for (g in listOf(RectF(r.left - 20 * u, r.top, r.left, r.bottom), RectF(r.right, r.top, r.right + 20 * u, r.bottom))) {
-                    fill.color = C.INK; c.drawRect(g, fill)
-                    fill.color = C.WHITE; for (n in -1..1 step 2) c.drawRect(g.centerX() + n * 3 * u - u, g.top + 11 * u, g.centerX() + n * 3 * u + u, g.bottom - 11 * u, fill)
+                    fill.color = C.MUSTARD; c.drawRoundRect(g, 5 * u, 5 * u, fill)
+                    fill.color = C.INK; for (n in -1..1 step 2) c.drawRect(g.centerX() + n * 3 * u - u, g.top + 11 * u, g.centerX() + n * 3 * u + u, g.bottom - 11 * u, fill)
                 }
-                fill.color = d.roles[i].color; c.drawRect(r.left + 2 * u, r.top + 2 * u, r.right + 2 * u, r.bottom + 2 * u, fill)
-                ink.strokeWidth = (if (chosen) 3.5f else 2f) * u; c.drawRect(r, ink); ink.strokeWidth = 1.5f * u
-                val from = max(r.left, names); c.save(); c.clipRect(r); label(c, q.hint, from + 6 * u, r.centerY() + 5 * u, r.right - from - 10 * u); c.restore()
+                fill.color = d.roles[i].color; c.drawRoundRect(r, 5 * u, 5 * u, fill)
+                ink.strokeWidth = (if (chosen) 3.5f else 2f) * u; c.drawRoundRect(r, 5 * u, 5 * u, ink); ink.strokeWidth = 1.5f * u
+                val from = max(r.left, names); c.save(); c.clipRect(r); words.color = C.INK; label(c, q.hint, from + 6 * u, r.centerY() + 5 * u, r.right - from - 10 * u); words.color = C.PAPER; c.restore()
             }
         }
-        if (end < width) { c.drawLine(end, 0f, end, height.toFloat(), ink); fill.color = C.INK; c.drawRect(end, 0f, width.toFloat(), height.toFloat(), fill) }
+        if (end < width) { c.drawLine(end, 0f, end, height.toFloat(), ink); fill.color = C.NIGHT; c.drawRect(end, 0f, width.toFloat(), height.toFloat(), fill) }
         fill.color = C.TOMATO; val hx = x(head)
         c.drawRect(hx - 1.5f * u, 0f, hx + 1.5f * u, height.toFloat(), fill)
         c.drawPath(Path().apply { moveTo(hx - 8 * u, 0f); lineTo(hx + 8 * u, 0f); lineTo(hx, 12 * u); close() }, fill)
         c.restore()
-        fill.color = C.WHITE; c.drawRect(0f, 0f, names, rulerH + waveH, fill)
+        fill.color = C.VELVET; c.drawRect(0f, 0f, names, rulerH + waveH, fill)
         for (i in d.roles.indices) {
             val top = trackTop(i); val on = i == role
-            fill.color = if (on) C.INK else d.roles[i].color; c.drawRect(0f, top, names, top + trackH, fill)
+            fill.color = if (on) C.NIGHT else d.roles[i].color; c.drawRect(0f, top, names, top + trackH, fill)
             if (on) { fill.color = d.roles[i].color; c.drawRect(0f, top, 8 * u, top + trackH, fill) }
-            words.color = if (on) C.WHITE else C.INK; label(c, d.roles[i].name, 12 * u, top + trackH / 2 + 5 * u, names - 16 * u); words.color = C.INK
+            words.color = if (on) C.PAPER else C.INK; label(c, d.roles[i].name, 12 * u, top + trackH / 2 + 5 * u, names - 16 * u); words.color = C.PAPER
             c.drawLine(0f, top, names, top, ink)
         }
         ink.strokeWidth = 2.5f * u; c.drawLine(names, 0f, names, height.toFloat(), ink); c.drawLine(0f, u, width.toFloat(), u, ink); c.drawLine(0f, height - u, width.toFloat(), height - u, ink)

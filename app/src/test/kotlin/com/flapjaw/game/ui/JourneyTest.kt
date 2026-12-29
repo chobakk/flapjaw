@@ -121,7 +121,7 @@ class JourneyTest {
         Robolectric.setupContentProvider(Files::class.java, "files"); act = Shot.app()
         fun answer(uri: String?) = MainActivity::class.java.getDeclaredMethod("onActivityResult", Int::class.java, Int::class.java, Intent::class.java).apply { isAccessible = true }.invoke(act, 1, if (uri == null) 0 else Activity.RESULT_OK, uri?.let { Intent().setData(Uri.parse(it)) })
         answer(null); answer("content://files/words.json"); assertTrue(act.top is HomeScreen)
-        answer("content://files/a.mp4"); assertTrue("goes on with the video", act.top is ClipsScreen); settle()
+        answer("content://files/a.mp4"); assertTrue("goes on with the video", act.top is FindScreen); for (i in 1..200) if (!has(T("own.gone"))) settle(); assertTrue("says so when it can't be read", has(T("own.gone"))); 
     }
 
     @Test fun filmFromAFriend() {

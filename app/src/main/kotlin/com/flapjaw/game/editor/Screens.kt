@@ -13,7 +13,7 @@ import com.flapjaw.game.ui.*
 import java.io.File
 import java.io.IOException
 
-/** My clips: list, new from a phone video, edit, share, and import. */
+/** My clips: list, new from a video, edit, share, and import. */
 class ClipsScreen(act: MainActivity) : Layered(act) {
     override val color = C.LILAC
     override fun onShow() = ClipStore.sweep(act)
@@ -22,7 +22,7 @@ class ClipsScreen(act: MainActivity) : Layered(act) {
         val mine = ClipStore.videos(act); val all = mine + ClipStore.all(act).filter { it.dir == null }
         val list = column(
             bar(T("editor.clips")),
-            button(T("editor.new"), C.INK) { pickVideo() },
+            button(T("own.title"), C.INK, 26) { ownVideo() },
             button(T("editor.import"), sp = 19) { pickPack() },
         )
         fun add(v: View) = list.addView(v, LinearLayout.LayoutParams(-1, WRAP_CONTENT).apply { topMargin = act.dp(12) })
@@ -35,13 +35,6 @@ class ClipsScreen(act: MainActivity) : Layered(act) {
         return scroll(list)
     }
 
-    private fun pickVideo() = act.launch(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("video/*")) { i ->
-        i?.data?.let { cut(it) }
-    }
-    /** Goes on with a video the player picked. Call while this screen is showing. */
-    fun cut(picked: Uri) = task(T("editor.opening"), { step -> val uri = MediaKit.local(act, picked) { step(T("editor.opening"), 0f) }; uri to (MediaKit.probe(act, uri) ?: throw IOException("not a video")) }) { got, _ ->
-        if (got == null) toast(T("editor.not_video")) else if (got.second.durationMs < MIN_PART_MS) toast(T("editor.too_short")) else act.go(PartScreen(act, got.first, got.second))
-    }
     private fun pickPack() = act.launch(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")) { i -> i?.data?.let { open(it) } }
 
     /** Installs a .flap file the player picked or opened from another app. Call while this screen is showing. */
@@ -75,7 +68,7 @@ class ClipScreen(act: MainActivity, private val id: String) : Layered(act) {
         watch.setOnClickListener {
             if (r.playing) r.stop() else task(T("editor.mixing"), { _ -> trial(Bed.of(act, c), c) }) { pcm, _ -> if (pcm == null) toast(T("editor.no_play")) else { watch.text = T("editor.stop"); r.play(pcm, 0) } }
         }
-        val page = column(bar(c.title), stage, watch, text(c.premise), gap = 14)
+        val page = column(bar(c.title), stage, watch, button(T("own.play_film"), C.MUSTARD, 24) { OwnVideo.play(act, id) }, text(c.premise), gap = 14)
         for (x in c.roles) page.addView(panel(*listOfNotNull(text(x.name, 18, bold = true), if (x.blurb.isEmpty()) null else text(x.blurb, 15)).toTypedArray(), fill = x.color, gap = 0), LinearLayout.LayoutParams(-1, WRAP_CONTENT).apply { topMargin = act.dp(8) })
         if (c.dir != null) {
             fun add(v: View) = page.addView(v, LinearLayout.LayoutParams(-1, WRAP_CONTENT).apply { topMargin = act.dp(12) })

@@ -27,14 +27,14 @@ fun fitPart(start: Int, end: Int, moved: Int, was: Pair<Int, Int>, total: Int): 
     else -> { val len = was.second - was.first; val s = start.coerceIn(0, maxOf(0, total - len)); s to s + len }
 }
 
-/** Choose which part of a video becomes the clip. */
-class PartScreen(act: MainActivity, private val uri: Uri, private val info: VideoInfo) : Layered(act) {
+/** Choose by hand which part of a video becomes the clip; [use] gets its start and end. */
+class PartScreen(act: MainActivity, private val uri: Uri, private val info: VideoInfo, private val use: (Int, Int) -> Unit) : Layered(act) {
     override val color = C.TEAL
     private var part = 0 to minOf(info.durationMs, 45_000)
     private var from = 0
-    private var pane: MoviePane? = null
-    private var strip: PartStrip? = null
-    private var playing = false
+    @Volatile private var pane: MoviePane? = null
+    @Volatile private var strip: PartStrip? = null
+    @Volatile private var playing = false
     private var refreshTimes = {}
     private var play: Button? = null
     private var length: TextView? = null
@@ -44,7 +44,7 @@ class PartScreen(act: MainActivity, private val uri: Uri, private val info: Vide
     override fun page(): View {
         val p = MoviePane(act, 1f) { it.setDataSource(act, uri) }; pane = p; p.minimumHeight = act.dp(200)
         val s = PartStrip(act); strip = s
-        s.contentDescription = T("editor.part_strip"); s.onChange = { a, b, m -> move(a, b, m) }
+        s.contentDescription = T("editor.part_strip"); s.onChange = { a, b, m -> move(if (m == 0) s.near(a) else a, if (m == 1) s.near(b) else b, m) }
         val (row1, show1) = stepper(T("editor.start"), T("editor.start_less"), T("editor.start_more"), { clockText(part.first, true) }) { move(part.first + it, part.second, 0) }
         val (row2, show2) = stepper(T("editor.end"), T("editor.end_less"), T("editor.end_more"), { clockText(part.second, true) }) { move(part.first, part.second + it, 1) }
         val len = text("", 17, bold = true); length = len
@@ -52,8 +52,8 @@ class PartScreen(act: MainActivity, private val uri: Uri, private val info: Vide
         val b = icon(Glyph.PLAY, T("editor.play")) { if (playing) halt() else run() }; play = b
         val page = column(bar(T("editor.choose_part")), p.fill(), row(b, len.stretch(), gap = 12), s, gap = 10)
         if (info.durationMs > WINDOW_MS) page.addView(row(text(T("editor.along"), 15, bold = true), Slider(act, from.toFloat() / (info.durationMs - WINDOW_MS), T("editor.along")) { slide(it) }.stretch(), gap = 8))
-        for (v in listOf(row1, row2, button(T("editor.use_part"), C.INK) { use() })) page.addView(v, android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = act.dp(8) })
-        window(); refreshTimes(); p.show(part.first, false)
+        for (v in listOf(row1, row2, button(T("editor.use_part"), C.INK) { halt(); use(part.first, part.second) })) page.addView(v, android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = act.dp(8) })
+        known?.let { s.cuts = it }; window(); refreshTimes(); p.show(part.first, false)
         return scroll(page) // only moves on small screens
     }
 
@@ -72,7 +72,7 @@ class PartScreen(act: MainActivity, private val uri: Uri, private val info: Vide
     /** Pictures and loudness for the stretch on the strip, filled in as they are read. */
     private fun window() {
         val s = strip ?: return; val a = from; val len = minOf(info.durationMs - a, WINDOW_MS); val n = ++look
-        s.from = a; s.to = a + len; s.start = part.first; s.end = part.second; s.peaks = null; s.pics.fill(null); s.invalidate()
+        s.from = a; s.to = a + len; s.start = part.first; s.end = part.second; s.peaks = null; s.pics.fill(null); s.invalidate(); read = false
         fun still() { if (n != look) throw Cancelled() }
         thread(name = "strip") {
             Thread.sleep(250); if (n != look) return@thread // the slider is still moving
@@ -81,8 +81,22 @@ class PartScreen(act: MainActivity, private val uri: Uri, private val info: Vide
                 if (info.hasSound) MediaKit.sound(act, uri, a, len, { rate -> SoundTrack(rate, len, false).also { t -> s.post { if (n == look) s.peaks = t.peaks } } }) { still(); s.postInvalidate() }
             } catch (e: Cancelled) {
             } catch (e: Throwable) { android.util.Log.w("flapjaw", "strip", e) } // the strip works without; big frames can run out of memory
+            act.runOnUiThread { if (n == look) { read = true; cuts() } }
         }
     }
+
+    /** Marks on the strip where the picture changes; the handles stick to them. Can take a while, and the strip works without. Never while something else needs a decoder: old phones have only one or two. */
+    private fun cuts() {
+        if (known != null || searching || !read || playing || pane == null) return; searching = true
+        thread(name = "cuts", priority = Thread.NORM_PRIORITY - 1) {
+            var c: IntArray? = null
+            try { c = Scout.cuts(act, uri, info) { if (!read || playing || pane == null) throw Cancelled() } } catch (e: Cancelled) {} catch (e: Throwable) { android.util.Log.w("flapjaw", "cuts", e); c = IntArray(0) }
+            act.runOnUiThread { searching = false; known = c; if (c == null) cuts() else strip?.let { it.cuts = c; it.invalidate() } }
+        }
+    }
+    private var known: IntArray? = null; private var searching = false
+    /** The strip has its pictures and sound. */
+    @Volatile private var read = false
 
     private fun run() {
         val p = pane ?: return; val b = play ?: return; playing = true; b.foreground = Glyph(Glyph.PAUSE, C.INK, act.dp(1).toFloat()); b.contentDescription = T("editor.pause")
@@ -97,24 +111,11 @@ class PartScreen(act: MainActivity, private val uri: Uri, private val info: Vide
     private fun halt() {
         if (!playing) return; playing = false
         play?.apply { foreground = Glyph(Glyph.PLAY, C.INK, act.dp(1).toFloat()); contentDescription = T("editor.play") }
-        strip?.apply { head = -1; invalidate() }; pane?.show(part.first, false)
-    }
-
-    private fun use() {
-        halt(); look++
-        val (a, b) = part
-        task(T("editor.step_picture"), { step -> Importer.run(act, uri, info, a, b, step) }) { id, bad -> when {
-            id != null -> act.replace(EditorScreen(act, id))
-            bad is TooBig -> toast(T("editor.too_big"))
-            bad is OutOfMemoryError -> toast(T("editor.no_memory"))
-            bad is NoRoom -> toast(T("editor.no_room"))
-            else -> toast(T("editor.import_failed"))
-        } }
+        strip?.apply { head = -1; invalidate() }; pane?.show(part.first, false); cuts()
     }
 
     override fun onHide() { halt(); look++; pane?.release(); pane = null }
     override fun paused() = halt()
-    override fun closed() { super.closed(); if (uri.scheme == "file") File(uri.path).delete() } // our copy, see MediaKit.local
 }
 
 class NoRoom : IOException()
@@ -129,8 +130,16 @@ object Importer {
             val offset = MediaKit.picture(act, uri, info, startMs, endMs, File(tmp, "video.mp4")) { step(T("editor.step_picture"), it * 0.3f) }
             if (!ClipStore.canShow(File(tmp, "video.mp4"))) throw IOException("unreadable result")
             val raw = MediaKit.sound(act, uri, startMs, len, { SoundTrack(it, len, true) }) { step(T("editor.step_sound"), 0.3f + it * 0.05f) }
-            val cues = split(tmp, raw, len) { step(T("editor.step_voices"), 0.35f + it * 0.25f) }
-            val roles = (if (info.hasSound) people(act, tmp, len) { step(T("editor.step_who"), 0.6f + it * 0.4f) } else emptyList()).ifEmpty { listOf(Role(T("editor.voice_n", 1), "", C.PLAYERS[0], cues)) }
+            val mix = plain(tmp, raw, len)
+            // A scene that Scout found keeps the people it was shown with
+            val known = Scout.known(uri, startMs, endMs); if (known != null) known.heard.write(File(tmp, "voices.bin"))
+            var roles = if (known != null) Voices.roles(known.heard, known.who, known.count, len, known.cuts) else if (info.hasSound) people(act, tmp, len) { step(T("editor.step_who"), 0.35f + it * 0.4f) } else emptyList()
+            // A very long line is parted where the picture changes
+            val long = if (known != null) emptyList() else roles.flatMap { it.cues }.filter { it.endMs - it.startMs > 8000 }.map { it.startMs + offset..it.endMs + offset }
+            val clip = File(tmp, "video.mp4"); val seen = if (long.isEmpty()) null else MediaKit.probe(clip)
+            if (seen != null) Eye(act, Uri.fromFile(clip), seen).cuts(long, 10_000) { step(T("editor.step_who"), 0.75f) }.let { c -> if (c.isNotEmpty()) roles = people(act, tmp, len, c.map { it - offset }) {} }
+            val cues = split(tmp, mix, len, roles.flatMap { it.cues }.map { it.startMs..it.endMs }) { step(T("editor.step_voices"), 0.75f + it * 0.25f) }
+            if (roles.isEmpty()) roles = listOf(Role(T("editor.voice_n", 1), "", C.PLAYERS[0], cues))
             val draft = Draft(roles = roles, lengthMs = len, offsetMs = offset, author = clean(act.prefs.name, NAME_LEN))
             File(tmp, "draft.json").writeText(ClipJson.write(draft, id))
             if (!tmp.renameTo(File(root, id))) throw IOException("rename")
@@ -139,17 +148,16 @@ object Importer {
     }
 
     /** One role per person heard. Empty when that fails, also for lack of memory: the import goes on without. */
-    fun people(act: MainActivity, dir: File, len: Int, step: (Float) -> Unit): List<Role> =
-        try { Voices.roles(Voices.heard(act, dir, step), 0, len) } catch (e: Cancelled) { throw e } catch (e: Throwable) { android.util.Log.w("flapjaw", "telling voices apart", e); emptyList() }
+    fun people(act: MainActivity, dir: File, len: Int, cuts: List<Int> = emptyList(), step: (Float) -> Unit): List<Role> =
+        try { Voices.roles(Voices.heard(act, dir, step), 0, len, cuts) } catch (e: Cancelled) { throw e } catch (e: Throwable) { android.util.Log.w("flapjaw", "telling voices apart", e); emptyList() }
 
-    /** Writes mix.pcm and voice.pcm and returns where somebody seems to talk. A video without sound gets silence. */
-    fun split(dir: File, raw: SoundTrack?, len: Int, step: (Float) -> Unit): List<Cue> {
-        val size = msToSamples(len)
-        val l = if (raw == null) ShortArray(size) else Pcm.toAppRate(raw.l, raw.rate, size)
-        val r = raw?.r?.let { Pcm.toAppRate(it, raw.rate, size) }
-        val voice = if (raw == null) ShortArray(size) else VoiceSplit.voice(l, r, step)
-        if (r != null) for (i in l.indices) l[i] = ((l[i] + r[i]) / 2).toShort()
-        Pcm.write(File(dir, "mix.pcm"), l); Pcm.write(File(dir, "voice.pcm"), voice)
-        return tidy(SpeechFinder.find(voice, l).map { Cue(it.first, it.last) }, len)
+    /** Writes mix.pcm: left and right together at the app's rate. A video without sound gets silence. */
+    private fun plain(dir: File, raw: SoundTrack?, len: Int): ShortArray {
+        raw?.mono(); val x = if (raw == null) ShortArray(msToSamples(len)) else Pcm.toAppRate(raw.l, raw.rate, msToSamples(len)); Pcm.write(File(dir, "mix.pcm"), x); return x
+    }
+    /** Writes voice.pcm and returns where somebody seems to talk. [talk] is what is known about that, if anything. */
+    private fun split(dir: File, mix: ShortArray, len: Int, talk: List<IntRange>, step: (Float) -> Unit): List<Cue> {
+        val voice = VoiceSplit.voice(mix, talk.ifEmpty { null }, step); Pcm.write(File(dir, "voice.pcm"), voice)
+        return if (talk.isNotEmpty()) emptyList() else tidy(SpeechFinder.find(voice, mix).map { Cue(it.first, it.last) }, len)
     }
 }

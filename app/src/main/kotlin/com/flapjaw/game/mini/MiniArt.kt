@@ -4,17 +4,21 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.*
 import android.view.View
+import com.flapjaw.game.ui.BRASS
 import com.flapjaw.game.ui.C
 import com.flapjaw.game.ui.Fonts
+import com.flapjaw.game.ui.Ticket
+import com.flapjaw.game.ui.dim
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
-/** A picture that redraws itself for as long as paint() says it is still moving. */
+/** A picture that redraws itself for as long as paint() says it is still moving. The big ones lie on a table of green felt. */
 @SuppressLint("ViewConstructor")
 class Board(ctx: Context, minDp: Int, private val paint: (Canvas, Float, Float) -> Boolean) : View(ctx) {
-    init { minimumHeight = (minDp * resources.displayMetrics.density).toInt() }
-    override fun onDraw(c: Canvas) { if (paint(c, width.toFloat(), height.toFloat())) postInvalidateOnAnimation() }
+    private val u = resources.displayMetrics.density; private val edge = if (minDp >= 140) 9 * u else 0f
+    init { minimumHeight = (minDp * u).toInt(); if (edge > 0) background = Ticket(0xFF3DB795.toInt(), u, 4f, 12f) }
+    override fun onDraw(c: Canvas) { c.translate(edge, edge * 0.8f); if (paint(c, width - 2 * edge, height - 2 * edge)) postInvalidateOnAnimation() }
 }
 
 /** Cards, chips, dice, the wheel and the puppets. */
@@ -23,9 +27,10 @@ class Art(private val ctx: Context) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND }
     val kinds = intArrayOf(C.MUSTARD, C.SKY, C.PINK, C.TOMATO)
 
-    /** Colour printed slightly off its ink outline. line and off are in the canvas' own units. */
+    /** A flat piece with a dark side below it. line and off are in the canvas' own units. */
     private fun ink(c: Canvas, s: Path, fill: Int, line: Float = 2.2f * u, off: Float = 2f * u) {
-        flat(c, s, fill, off)
+        if (off > 0) { p.style = Paint.Style.FILL; p.color = dim(fill, 0.5f); c.save(); c.translate(0f, off * 1.5f); c.drawPath(s, p); p.style = Paint.Style.STROKE; p.strokeWidth = line; p.color = C.INK; c.drawPath(s, p); c.restore() }
+        flat(c, s, fill)
         p.style = Paint.Style.STROKE; p.strokeWidth = line; p.color = C.INK; c.drawPath(s, p)
     }
     private fun flat(c: Canvas, s: Path, fill: Int, off: Float = 0f) {
@@ -51,7 +56,10 @@ class Art(private val ctx: Context) {
         text(c, s, x, y, h * 0.62f, maxW = w - 10 * u - edge, display = false)
     }
 
-    fun panel(c: Canvas, l: Float, t: Float, r: Float, b: Float, fill: Int) = ink(c, box(l, t, r, b, 8 * u), fill)
+    fun panel(c: Canvas, l: Float, t: Float, r: Float, b: Float, fill: Int) {
+        ink(c, box(l, t, r, b, 8 * u), if (fill == C.INK) C.VELVET else fill)
+        if (fill == C.INK) { p.strokeWidth = 1.5f * u; p.color = BRASS[1]; c.drawPath(box(l + 2 * u, t + 2 * u, r - 2 * u, b - 2 * u, 6 * u), p) }
+    }
 
     fun chip(c: Canvas, x: Float, y: Float, r: Float, value: Int) {
         val fill = when { value >= 50 -> C.LILAC; value >= 25 -> C.LIME; value >= 10 -> C.SKY; else -> C.PINK }
