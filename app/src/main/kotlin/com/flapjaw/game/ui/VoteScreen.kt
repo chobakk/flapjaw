@@ -128,7 +128,7 @@ class ResultsScreen(g: Game) : GameScreen(g) {
             act.root.postDelayed({ revealed = true; cue(); if (visible && best.isNotEmpty()) { act.world.burst(Burst.CONFETTI); act.world.burst(Burst.APPLAUSE) } }, at(others) + 150)
         } else revealed = true
         val mine = g.reels.filter { it.key.startsWith("${st.round}-") }
-        return page(head(T("results.title", maxOf(1, st.round))), column(*crowd(150), *cards.toTypedArray(), more, *(if (mine.isEmpty()) emptyArray() else arrayOf<View>(button(T("results.watch"), C.VELVET, 19) { reels(mine) })), pad = 0, gap = 14),
+        return page(head(T("results.title", maxOf(1, st.round))), column(*crowd(150), *cards.toTypedArray(), more, *(if (mine.isEmpty()) emptyArray() else arrayOf<View>(button(T("results.watch"), C.VELVET, 19) { reels(mine) }, saves(mine)!!)), pad = 0, gap = 14),
             slot({ session.isHost to hostName }) { hostButton(T(if (st.round >= st.rules.rounds) "results.final" else "results.next"), "results.wait") { session.advance() } })
     }
 
@@ -170,7 +170,7 @@ class FinalScreen(g: Game) : GameScreen(g) {
         // Without 3D there is no curtain in front of the podium
         if (!crowned) for (v in listOfNotNull(name, points, crowd.takeIf { act.world.view == null })) { v.alpha = 0f; veiled += v }
         val page = page(head(""), column(name, crowd, points,
-            *(if (g.reels.isEmpty()) emptyArray() else arrayOf<View>(button(T("final.watch"), C.SKY, 20) { reels(g.reels) })), button(T("final.leave"), C.VELVET, 20) { leave() }, pad = 0, gap = 12),
+            *(if (g.reels.isEmpty()) emptyArray() else arrayOf<View>(button(T("final.watch"), C.SKY, 20) { reels(g.reels) }, saves(g.reels)!!)), button(T("final.leave"), C.VELVET, 20) { leave() }, pad = 0, gap = 12),
             slot({ session.isHost to hostName }) { hostButton(T("final.again"), "final.wait") { session.advance() } })
         return if (act.world.view != null) page else FrameLayout(act).apply { addView(Confetti(act)); addView(page) }
     }

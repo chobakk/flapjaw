@@ -116,7 +116,7 @@ object MediaKit {
     }
 
     /** From the decoder through [Repaint] to the encoder: same size, far fewer bytes, a full frame every second. */
-    private fun shrink(ctx: Context, uri: Uri, info: VideoInfo, startUs: Long, endUs: Long, out: File, step: (Float) -> Unit) {
+    internal fun shrink(ctx: Context, uri: Uri, info: VideoInfo, startUs: Long, endUs: Long, out: File, step: (Float) -> Unit) {
         val ex = MediaExtractor(); var dec: MediaCodec? = null; var enc: MediaCodec? = null; var mux: MediaMuxer? = null; var surface: Surface? = null; var paint: Repaint? = null
         try {
             ex.setDataSource(ctx, uri, null)

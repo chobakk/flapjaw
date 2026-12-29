@@ -145,7 +145,7 @@ class UiTest {
         s.startRecording(); val r = on<RecordScreen>(); assertEquals(RecordScreen.Step.CARD, r.step); shot("07-role")
         r.took(voice(24000)); settle(); tap("review.send"); assertEquals(RecordScreen.Step.WAIT, r.step); s.done(s.state.films[0].parts[0].id); shot("08-waiting")
         tap("wait.skip"); shot("09-skip"); tap("wait.skip.yes"); assertTrue("skip" in s.calls)
-        on<PremiereScreen>(); tap("premiere.go"); settle(3500); film(act.top as PremiereScreen); (act.top as PremiereScreen).finished(); shot("10-credits-two"); tap("premiere.next"); settle(3500)
+        on<PremiereScreen>(); tap("premiere.go"); settle(3500); film(act.top as PremiereScreen); (act.top as PremiereScreen).finished(); sees("save.do"); shot("10-credits-two"); tap("premiere.next"); settle(3500)
         (act.top as PremiereScreen).finished(); tap("premiere.vote"); on<VoteScreen>(); shot("11-vote-duel")
         s.problem = "app.cancel"; s.poke { it.copy(voted = listOf(3)) }; shot("12-vote-wait")
     }
@@ -287,7 +287,7 @@ class UiTest {
     }
 
     @Test fun everyTextExists() {
-        start("z-"); val used = File("app/src/main/kotlin/com/flapjaw/game/ui").listFiles()!!.flatMap { f -> Regex("\"((?:home|how|set|lang|mic|door|open|join|leave|lobby|chat|rules|cast|film|gate|card|tape|rec|busy|review|booth|wait|premiere|cinema|credits|reels|vote|results|final|app)\\.[a-z0-9.]+)\"").findAll(f.readText()).map { it.groupValues[1] } }.toSet()
+        start("z-"); val used = File("app/src/main/kotlin/com/flapjaw/game/ui").listFiles()!!.flatMap { f -> Regex("\"((?:home|how|set|lang|mic|door|open|join|leave|lobby|chat|rules|cast|film|gate|card|tape|rec|busy|review|booth|wait|premiere|cinema|credits|reels|save|vote|results|final|app)\\.[a-z0-9.]+)\"").findAll(f.readText()).map { it.groupValues[1] } }.toSet()
         assertTrue(used.size > 150); assertEquals(emptyList<String>(), used.filter { it !in T.english() && it != "lang.code" })
     }
 
