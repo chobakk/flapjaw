@@ -211,7 +211,6 @@
 "vote.duel": "{0}, who wins the duel?",
 "vote.more": "Tap a voice to choose it.",
 "vote.as": "as {0}",
-"vote.you": "That's you",
 "vote.hear": "Hear",
 "vote.stop": "Stop",
 "vote.pick": "Choose a voice",
@@ -238,5 +237,9 @@
 "final.leave": "Leave the game",
 "final.again": "Play again",
 "final.wait": "{0} can start another game",
-"tape.on": "Recording"
+"tape.on": "Recording",
+"vote.sits": "In the duel",
+"lobby.address": "Or this address: {0}",
+"premiere.voices": "Waiting for the last voices…",
+"vote.you": "That's you"
 }

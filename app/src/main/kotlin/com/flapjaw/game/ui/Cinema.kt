@@ -10,7 +10,7 @@ import android.widget.LinearLayout
 import com.flapjaw.game.T
 import com.flapjaw.game.audio.*
 import com.flapjaw.game.model.*
-import com.flapjaw.game.play.localPlayers
+import com.flapjaw.game.play.loading
 import java.io.File
 import java.io.IOException
 
@@ -85,6 +85,8 @@ class PremiereScreen(g: Game) : GameScreen(g) {
     private var titleAt = 0L
     private var run = 0
     private var note = ""
+    /** The host pressed play, but voices are still travelling between the phones. */
+    private var called = false
 
     private val film get() = st.films.getOrNull(index)
     private val clip get() = film?.let { session.clip(it.clipId) }
@@ -100,7 +102,7 @@ class PremiereScreen(g: Game) : GameScreen(g) {
     private fun to(s: Step) { quiet(); step = s; refresh() }
 
     private fun start() {
-        note = ""; titleAt = SystemClock.uptimeMillis(); to(Step.TITLE)
+        note = ""; called = false; titleAt = SystemClock.uptimeMillis(); to(Step.TITLE)
         if (loaded?.first == index) roll() else prepare(index)
     }
 
@@ -151,19 +153,21 @@ class PremiereScreen(g: Game) : GameScreen(g) {
         return when (step) {
             Step.STANDBY -> page(head(""), column(gap(), PuppetView(act, C.TOMATO, 1, true, spot = true).size(210, 210).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER },
                 Poster(act, T("premiere.title"), 62, C.MUSTARD, 2, true), text(T(if (g.shared) "premiere.more.one" else "premiere.more"), 18, C.WHITE, bold = true).centered(), gap(), pad = 0),
-                slot({ session.isHost to hostName }) { control(listOf(button(T("premiere.go"), C.MUSTARD, 28) { session.showFilm(st.filmOnScreen) })) })
+                slot({ Triple(session.isHost, hostName, called) }) { control(listOf(button(T("premiere.go"), C.MUSTARD, 28) { show(st.filmOnScreen) })) })
             Step.TITLE -> column(gap(), text(if (st.films.size > 1) T("premiere.n", index + 1, st.films.size) else T("premiere.one"), 20, C.PINK, bold = true).centered(),
                 Poster(act, c?.title ?: "…", 76, C.TOMATO, 3, true, C.WHITE), text(c?.premise ?: "", 18, C.WHITE).centered(), gap(),
                 text(T("premiere.busy"), 15, C.WHITE).centered(), pad = 26)
             Step.FILM -> if (c == null || f == null) View(act) else Cinema(this, c, f, cast(f)) { finished() }.also { cinema = it }.view
             Step.CREDITS -> page(head(""), column(*(if (note.isEmpty()) emptyArray() else arrayOf<View>(tag(note, C.PINK))), if (c != null && f != null) credits(c, f, cast(f)) else View(act), pad = 0),
-                slot({ Triple(session.isHost, hostName, st.films.size) }) { control(listOfNotNull(
-                    if (index + 1 < st.films.size) button(T("premiere.next"), C.MUSTARD, 28) { session.showFilm(index + 1) } else button(T("premiere.vote"), C.MUSTARD, 28) { session.openVoting() },
-                    if (st.films.size > 1) row(*st.films.filter { it.index <= index }.map { x -> button(T("premiere.again.n", x.index + 1), sp = 18) { session.showFilm(x.index) } }.toTypedArray(), gap = 8, even = true)
-                    else button(T("premiere.again"), sp = 19) { session.showFilm(index) })) })
+                slot({ listOf(session.isHost, hostName, st.films.size, called) }) { control(listOfNotNull(
+                    if (index + 1 < st.films.size) button(T("premiere.next"), C.MUSTARD, 28) { show(index + 1) } else button(T("premiere.vote"), C.MUSTARD, 28) { session.openVoting() },
+                    if (st.films.size > 1) row(*st.films.filter { it.index <= index }.map { x -> button(T("premiere.again.n", x.index + 1), sp = 18) { show(x.index) } }.toTypedArray(), gap = 8, even = true)
+                    else button(T("premiere.again"), sp = 19) { show(index) })) })
         }
     }
-    private fun control(host: List<View>): View = if (session.isHost) column(*host.toTypedArray(), pad = 0, gap = 8)
+    private fun show(i: Int) { called = true; session.showFilm(i); if (called) changed() }
+    private fun control(host: List<View>): View = if (called && session.loading) text(T("premiere.voices"), 18, C.WHITE, bold = true).centered()
+        else if (session.isHost) column(*host.toTypedArray(), pad = 0, gap = 8)
         else column(text(T("premiere.wait", hostName), 18, C.WHITE, bold = true).centered(), *(if (step == Step.CREDITS) arrayOf(button(T("premiere.here"), sp = 19) { start() }) else emptyArray()), pad = 0, gap = 8)
 
     override fun paused() { if (step == Step.TITLE || step == Step.FILM) to(Step.CREDITS) }

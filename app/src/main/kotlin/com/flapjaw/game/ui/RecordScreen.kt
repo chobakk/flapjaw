@@ -53,6 +53,7 @@ class RecordScreen(g: Game) : GameScreen(g) {
     var step = Step.WAIT; private set
     var part: Part? = null; private set
     private val sent = HashSet<Int>()
+    private var late = false
     private var seen = false
     private var note = ""
     private val recorder = Recorder(act); private val player = PcmPlayer()
@@ -113,7 +114,7 @@ class RecordScreen(g: Game) : GameScreen(g) {
         val still = StageView(act).apply { load(c); still(r.cues.firstOrNull()?.let { (it.startMs + it.endMs) / 2 } ?: 0, p.role) }
         return page(head(T("card.you", me?.name ?: "")), column(FrameLayout(act).apply { addView(still, FrameLayout.LayoutParams(-1, act.dp(if (tall) 220 else 130), Gravity.CENTER)) },
             Poster(act, r.name, 56, C.WHITE, 2),
-            *(if (p.note.isEmpty()) emptyArray() else arrayOf<View>(panel(title(T("card.note"), 22), text(p.note, 20, bold = true), text(T("card.note.more"), 14), fill = C.WHITE, gap = 4).apply { rotation = -1.2f })), text(r.blurb, 20, bold = true), text(c.premise),
+            *(if (p.note.isEmpty()) emptyArray() else arrayOf<View>(panel(title(T("card.note"), 22), text(T(p.note), 20, bold = true), text(T("card.note.more"), 14), fill = C.WHITE, gap = 4).apply { rotation = -1.2f })), text(r.blurb, 20, bold = true), text(c.premise),
             *(if (note.isEmpty()) emptyArray() else arrayOf<View>(tag(note))), pad = 0, gap = 10),
             column(button(T(if (seen) "card.record" else "card.watch"), C.INK, 28) { if (seen) roll() else to(Step.WATCH) },
                 button(T(if (seen) "card.watch.again" else "card.record.now"), sp = 19) { if (seen) to(Step.WATCH) else roll() }, pad = 0, gap = 8))
@@ -206,7 +207,8 @@ class RecordScreen(g: Game) : GameScreen(g) {
 
     private fun hand() {
         val p = part!!; val t = take!!
-        quiet(); sent += p.id
+        quiet(); sent += p.id; late = false
+        act.root.postDelayed({ late = true; if (visible) changed() }, 8000)
         session.submit(p.id, Performance(t.pcm, t.fx))
         // The session usually moved us on already; if it is still travelling, move on by ourselves
         if (part?.id == p.id) { pick(); refresh() }
@@ -247,7 +249,7 @@ class RecordScreen(g: Game) : GameScreen(g) {
             }.toTypedArray(), pad = 0, gap = 4)
         }
         // A voice can get lost with the connection; the take is still here, so offer it again
-        val again = slot({ sent.any { st.part(it)?.done == false } }) { if (sent.none { st.part(it)?.done == false }) null else button(T("wait.again"), sp = 19) {
+        val again = slot({ late && sent.any { st.part(it)?.done == false } }) { if (!late || sent.none { st.part(it)?.done == false }) null else button(T("wait.again"), sp = 19) {
             sent.filter { st.part(it)?.done == false }.forEach { id -> g.takes[id]?.let { session.submit(id, Performance(it.pcm, it.fx)) } }
         } }
         val foot = slot({ session.isHost to hostName }) { if (session.isHost) button(T("wait.skip"), sp = 20) { ask(T("wait.skip.ask"), T("wait.skip.more"), T("wait.skip.yes")) { session.skipWaiting() } } else null }

@@ -8,6 +8,7 @@ import com.flapjaw.game.T
 import com.flapjaw.game.audio.*
 import com.flapjaw.game.model.*
 import com.flapjaw.game.play.localPlayers
+import com.flapjaw.game.play.votesFor
 
 /** Parts that can get votes this round. */
 fun RoomState.ballot(): List<Part> = films.flatMap { f -> f.parts.filter { it.playerId >= 0 && (rules.mode != GameMode.VERSUS || it.role == f.duelRole) } }
@@ -35,12 +36,12 @@ class VoteScreen(g: Game) : GameScreen(g) {
 
     private fun pick() {
         hush(); chosen = -1
-        voter = session.localPlayers.firstOrNull { p -> p.id !in st.voted && p.id !in sent && st.ballot().any { it.playerId != p.id } }
+        voter = session.localPlayers.firstOrNull { p -> p.id !in st.voted && p.id !in sent && st.votesFor(p.id).isNotEmpty() }
         gate = voter != null && session.localPlayers.size > 1
     }
     private fun hush() { player.stop(); hearing = -1 }
 
-    override fun changed() { val v = voter; if (v != null && v.id in st.voted || v == null && session.localPlayers.any { it.id !in st.voted && it.id !in sent }) { shut(); pick(); refresh() } else super.changed() }
+    override fun changed() { val v = voter; if (v != null && v.id in st.voted || v == null && session.localPlayers.any { it.id !in st.voted && it.id !in sent && st.votesFor(it.id).isNotEmpty() }) { shut(); pick(); refresh() } else super.changed() }
 
     override fun body(): View {
         val v = voter ?: return waiting()
@@ -78,8 +79,8 @@ class VoteScreen(g: Game) : GameScreen(g) {
     }
 
     private fun waiting() = page(head(""), column(Poster(act, T("vote.wait"), 56, C.WHITE, 2),
-        slot({ st.voted to st.players }) { column(*st.players.map { p -> val done = p.id in st.voted
-            row(face(p).size(62, 62), title(p.name, 24).stretch(), tag(T(if (done) "vote.done" else if (p.connected) "vote.thinking" else "wait.away"), if (done) C.LIME else C.WHITE, 15)) }.toTypedArray(), pad = 0, gap = 4) }, pad = 0),
+        slot({ st.voted to st.players }) { column(*st.players.map { p -> val done = p.id in st.voted; val sits = !done && st.votesFor(p.id).isEmpty()
+            row(face(p).size(62, 62), title(p.name, 24).stretch(), tag(T(if (done) "vote.done" else if (sits) "vote.sits" else if (p.connected) "vote.thinking" else "wait.away"), if (done) C.LIME else C.WHITE, 15)) }.toTypedArray(), pad = 0, gap = 4) }, pad = 0),
         slot({ session.isHost }) { if (session.isHost) button(T("vote.skip"), sp = 20) { ask(T("vote.skip.ask"), T("vote.skip.more"), T("wait.skip.yes")) { session.skipWaiting() } } else null })
 
     override fun paused() { hush(); if (visible) super.changed() }
@@ -118,7 +119,7 @@ class ResultsScreen(g: Game) : GameScreen(g) {
             addView(Poster(act, "%d".format(T.locale, n), if (best) 72 else 40, if (best) C.WHITE else C.PINK)) }
         return panel(row(*listOfNotNull(who?.let { face(it, chatter = best).size(if (best) 104 else 60, if (best) 104 else 60) }, column(
             *(if (best) arrayOf(text(T("results.best"), 15, bold = true)) else emptyArray()), title(who?.name ?: T("nobody"), if (best) 36 else 24), text(T("vote.as", role), 15), pad = 0, gap = 0).stretch(), votes).toTypedArray(), gap = 8),
-            *(if (p.note.isEmpty()) emptyArray() else arrayOf<View>(text(T("results.note", p.note), 15, bold = true))), fill = if (best) C.TOMATO else C.WHITE, gap = 6)
+            *(if (p.note.isEmpty()) emptyArray() else arrayOf<View>(text(T("results.note", T(p.note)), 15, bold = true))), fill = if (best) C.TOMATO else C.WHITE, gap = 6)
     }
 }
 

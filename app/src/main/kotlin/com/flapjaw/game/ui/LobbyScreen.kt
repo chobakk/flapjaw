@@ -13,6 +13,7 @@ import com.flapjaw.game.editor.ClipStore
 import com.flapjaw.game.mini.MiniScreen
 import com.flapjaw.game.model.*
 import com.flapjaw.game.play.Session
+import com.flapjaw.game.play.address
 import com.flapjaw.game.play.localPlayers
 
 /** Before the game: names on a shared phone, or the waiting room of several. */
@@ -46,13 +47,14 @@ class LobbyScreen(g: Game) : GameScreen(g) {
             orientation = LinearLayout.VERTICAL; setGravity(Gravity.CENTER_HORIZONTAL); background = Ticket(C.TOMATO, act.dp(1).toFloat(), 4f, 14f)
             setPadding(act.dp(14), act.dp(10), act.dp(18), act.dp(14)); rotation = -1.5f
             addView(Poster(act, st.code.toList().joinToString(" "), 92, C.WHITE, center = true).apply { contentDescription = T("lobby.code", st.code.toList().joinToString(" ")) })
-            addView(text(T("lobby.code.more"), 16, bold = true).apply { textAlignment = View.TEXT_ALIGNMENT_CENTER })
+            addView(text(T("lobby.code.more"), 16, bold = true).centered())
+            addView(slot({ session.address }) { session.address.ifEmpty { null }?.let { text(T("lobby.address", it), 14).centered() } })
         }
         val chat = slot({ st.chat.lastOrNull() to st.chat.size }) {
             val last = st.chat.lastOrNull()
             ticketRow(T("lobby.chat"), if (last == null) T("lobby.chat.none") else "${last.name}: ${last.text}", C.LILAC, one = true) { act.go(ChatScreen(g)) }
         }
-        return page(head(T("lobby.room")), column(code, seats, row(chat, ticketRow(T("lobby.tables"), T("lobby.tables.more"), C.LIME) { act.go(MiniScreen(act, session)) }, gap = 8, even = true)
+        return page(head(T("lobby.room")), column(code, text(T("door.wifi") + ". " + T("door.wifi.more"), 15).centered(), seats, row(chat, ticketRow(T("lobby.tables"), T("lobby.tables.more"), C.LIME) { act.go(MiniScreen(act, session)) }, gap = 8, even = true)
             .apply { for (i in 0..1) getChildAt(i).layoutParams.height = ViewGroup.LayoutParams.MATCH_PARENT; (chat.getChildAt(0).layoutParams).height = ViewGroup.LayoutParams.MATCH_PARENT }, rules, pad = 0, gap = 14), foot)
     }
 

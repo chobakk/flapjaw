@@ -56,7 +56,7 @@ class CastScreen(g: Game) : GameScreen(g) {
     }
 
     private fun choose(p: Part, role: Role?) = sheet { close ->
-        panel(title(T("cast.who", role?.name ?: ""), 28), Flow(act, center = true).set(st.players.map { q ->
+        panel(title(T("cast.who", role?.name ?: ""), 28), Flow(act, center = true).set(st.players.filter { it.device.isNotEmpty() }.map { q ->
             who(q, 74, chatter = q.id == p.playerId).apply { layoutParams = ViewGroup.LayoutParams(act.dp(88), -2); isFocusable = true; setOnClickListener { close(); session.assign(p.id, q.id) } }
         }), button(T("app.cancel")) { close() }, gap = 14)
     }
