@@ -33,7 +33,7 @@ class VoiceTools(private val s: Layered, private val dir: File, private val edit
         val listen = button(T("editor.listen"), sp = 17) {}; listen.setOnClickListener { hear(i, listen) }
         val merge = button(T("editor.merge"), sp = 17, enabled = edit.now.roles.size > 1) { merge(i) }
         val split = button(T("editor.split"), sp = 17, enabled = edit.now.roles.size < MAX_ROLES) { split(i) }
-        listen.isEnabled = edit.now.roles[i].cues.isNotEmpty(); listen.alpha = if (listen.isEnabled) 1f else 0.45f
+        listen.isEnabled = edit.now.roles[i].cues.isNotEmpty()
         (if (hasSound) row(listen, merge, split, gap = 6, even = true) else row(merge, gap = 6, even = true)).snug()
     }
 

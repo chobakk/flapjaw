@@ -1,0 +1,234 @@
+package com.flapjaw.game.ui
+
+import android.content.Context
+import android.graphics.*
+import android.os.SystemClock
+import android.view.View
+import android.view.animation.AccelerateInterpolator
+import android.view.animation.OvershootInterpolator
+import android.widget.FrameLayout
+import com.flapjaw.game.T
+import com.flapjaw.game.model.Clip
+import com.flapjaw.game.model.Player
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.sin
+
+/** Darkens the 3D picture where a page keeps its words: at the top and the bottom, and everywhere on [calm] pages. */
+class Scrim(private val calm: Boolean) : Drawn() {
+    private val p = Paint()
+    override fun onBoundsChange(b: Rect) { p.shader = LinearGradient(0f, 0f, 0f, b.height().toFloat(), (if (calm) floatArrayOf(0.72f, 0.62f, 0.62f, 0.78f) else floatArrayOf(0.62f, 0.12f, 0.28f, 0.80f)).map { C.NIGHT.alpha(it) }.toIntArray(), floatArrayOf(0f, 0.24f, 0.55f, 1f), Shader.TileMode.CLAMP) }
+    override fun draw(c: Canvas) = c.drawRect(bounds, p)
+}
+
+/** The stage where there is no 3D: velvet curtains, three lamps, a wooden floor. Every page tints the light behind the one picture all share. */
+class Backdrop(private val ctx: Context, private val color: Int) : Drawn() {
+    companion object { private var set: Bitmap? = null; private var made = 0 to 0 }
+    private val p = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG); private var light: Shader? = null
+    override fun onBoundsChange(b: Rect) {
+        if (b.isEmpty) return
+        val w = b.width().toFloat(); val h = b.height().toFloat(); val glow = FloatArray(3); Color.colorToHSV(if (color == C.INK) 0xFF4A2F86.toInt() else color, glow)
+        // Deeper, not greyer: yellow goes to amber, lime to bottle green
+        fun tone(v: Float) = Color.HSVToColor(floatArrayOf(glow[0] - (if (glow[0] in 30f..70f) 9 else 0), minOf(1f, glow[1] * 0.75f + 0.38f), v))
+        light = RadialGradient(w / 2, h * 0.36f, maxOf(w, h) * 0.72f, intArrayOf(tone(0.60f), mix(tone(0.42f), 0xFF2A1145.toInt(), 0.35f), 0xFF1D0C33.toInt(), C.NIGHT), floatArrayOf(0f, 0.38f, 0.75f, 1f), Shader.TileMode.CLAMP)
+        // The keyboard and the sheets change the height of a page often; the picture can be stretched for that
+        val now = b.width() to (made.second.takeIf { made.first == b.width() && b.height() in it * 4 / 10..it * 11 / 10 } ?: b.height())
+        if (set == null || made != now) { made = now; set = paint(now.first / 2, now.second / 2) }
+    }
+    override fun draw(c: Canvas) {
+        p.shader = light; c.drawRect(bounds, p); p.shader = null
+        set?.let { c.drawBitmap(it, null, bounds, p) }
+    }
+
+    private fun paint(w: Int, h: Int): Bitmap {
+        val b = Bitmap.createBitmap(maxOf(1, w), maxOf(1, h), Bitmap.Config.ARGB_8888); val c = Canvas(b); val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG); val path = Path()
+        val fw = w.toFloat(); val fh = h.toFloat(); val u = ctx.resources.displayMetrics.density / 2
+        // Floor: boards running to the back
+        val floor = fh * 0.88f
+        p.shader = LinearGradient(0f, floor, 0f, fh, 0xFF7A4322.toInt(), 0xFF2E1420.toInt(), Shader.TileMode.CLAMP); c.drawRect(0f, floor, fw, fh, p); p.shader = null
+        p.color = 0x55180818; p.strokeWidth = 1.2f * u; for (i in -9..9) c.drawLine(fw / 2 + i * fw * 0.07f, floor, fw / 2 + i * fw * 0.19f, fh, p)
+        p.color = C.WHITE; p.shader = LinearGradient(0f, floor - 10 * u, 0f, floor + 8 * u, intArrayOf(0, 0xAA0C0418.toInt(), 0), null, Shader.TileMode.CLAMP); c.drawRect(0f, floor - 10 * u, fw, floor + 8 * u, p); p.shader = null
+        // Light: three beams and the pool they make
+        fun beam(x: Float, to: Float, wide: Float, a: Int) {
+            path.reset(); path.moveTo(x - 5 * u, 0f); path.lineTo(x + 5 * u, 0f); path.lineTo(to + wide, floor + 14 * u); path.lineTo(to - wide, floor + 14 * u); path.close()
+            p.color = C.WHITE; p.shader = LinearGradient(0f, 0f, 0f, floor, 0xFFFFE7A6.toInt().alpha(a / 255f), 0xFFFFD27A.toInt().alpha(a / 900f), Shader.TileMode.CLAMP); p.maskFilter = BlurMaskFilter(9 * u, BlurMaskFilter.Blur.NORMAL); c.drawPath(path, p); p.maskFilter = null; p.shader = null
+        }
+        beam(fw * 0.5f, fw * 0.5f, fw * 0.33f, 62); beam(fw * 0.14f, fw * 0.66f, fw * 0.17f, 50); beam(fw * 0.86f, fw * 0.34f, fw * 0.17f, 50)
+        p.color = 0x66FFD98A; p.maskFilter = BlurMaskFilter(14 * u, BlurMaskFilter.Blur.NORMAL); c.drawOval(fw * 0.2f, floor + 4 * u, fw * 0.8f, floor + 26 * u, p); p.maskFilter = null
+        val dust = java.util.Random(5); for (i in 0 until 70) { p.color = 0xFFFFF0C8.toInt().alpha(0.08f + 0.3f * dust.nextFloat()); c.drawCircle(fw * (0.15f + 0.7f * dust.nextFloat()), floor * dust.nextFloat(), u * (0.5f + 1.1f * dust.nextFloat()), p) }
+        // Side curtains, tied back with brass
+        for (left in booleanArrayOf(true, false)) {
+            c.save(); if (!left) c.scale(-1f, 1f, fw / 2, 0f)
+            val tie = fh * 0.60f; val foot = fh * 0.935f; val top = fw * 0.17f; val waist = fw * 0.055f; val hem = fw * 0.13f; val folds = 6
+            p.color = 0x88080212.toInt(); p.maskFilter = BlurMaskFilter(8 * u, BlurMaskFilter.Blur.NORMAL); path.reset(); path.moveTo(0f, 0f); path.lineTo(top + 6 * u, 0f); path.cubicTo(top + 6 * u, tie * 0.6f, waist + 10 * u, tie * 0.8f, waist + 5 * u, tie); path.cubicTo(waist + 5 * u, tie * 1.1f, hem + 5 * u, foot * 0.9f, hem + 6 * u, foot); path.lineTo(0f, foot); path.close(); c.drawPath(path, p); p.maskFilter = null
+            p.color = C.WHITE
+            for (i in folds - 1 downTo 0) {
+                val k = (i + 1f) / folds
+                path.reset(); path.moveTo(-2f, 0f); path.lineTo(top * k, 0f); path.cubicTo(top * k, tie * 0.6f, waist * k + 5 * u * k, tie * 0.8f, waist * k, tie); path.cubicTo(waist * k, tie * 1.1f, hem * k, foot * 0.9f, hem * k, foot + (if (i % 2 == 0) 3 else 0) * u); path.lineTo(-2f, foot); path.close()
+                val a = top * (k - 1f / folds); p.shader = LinearGradient(a, 0f, top * k, 0f, intArrayOf(0xFF5A0F22.toInt(), 0xFFC62A33.toInt(), 0xFF8A1828.toInt(), 0xFF430A1C.toInt()), floatArrayOf(0f, 0.42f, 0.75f, 1f), Shader.TileMode.CLAMP); c.drawPath(path, p); p.shader = null
+            }
+            p.shader = LinearGradient(0f, tie - 4 * u, 0f, tie + 4 * u, BRASS, null, Shader.TileMode.CLAMP); c.drawRoundRect(-6 * u, tie - 4 * u, waist + 4 * u, tie + 4 * u, 4 * u, 4 * u, p); p.shader = null
+            c.restore()
+        }
+        // Valance: swags with a gold fringe; page titles lie on it
+        val drop = 35 * u; val n = 5; val each = fw / n
+        for (i in 0 until n) {
+            val l = i * each; val deep = drop + 13 * u
+            path.reset(); path.moveTo(l - 1, 0f); path.lineTo(l + each + 1, 0f); path.lineTo(l + each + 1, drop); path.quadTo(l + each / 2, deep + 12 * u, l - 1, drop); path.close()
+            p.color = 0x99080212.toInt(); p.maskFilter = BlurMaskFilter(6 * u, BlurMaskFilter.Blur.NORMAL); c.save(); c.translate(0f, 5 * u); c.drawPath(path, p); c.restore(); p.maskFilter = null
+            p.color = C.WHITE; p.shader = LinearGradient(0f, 0f, 0f, deep + 6 * u, intArrayOf(0xFF4A0B1E.toInt(), 0xFF9A1B2B.toInt(), 0xFFC42C35.toInt(), 0xFF6E1222.toInt()), floatArrayOf(0f, 0.45f, 0.72f, 1f), Shader.TileMode.CLAMP); c.drawPath(path, p); p.shader = null
+            c.save(); c.clipPath(path); p.style = Paint.Style.STROKE; p.strokeWidth = 3.5f * u; p.color = 0x3A1A0410
+            for (q in 1..3) { path.reset(); path.moveTo(l - 1, drop * q / 4f); path.quadTo(l + each / 2, drop * q / 4f + 13 * u, l + each + 1, drop * q / 4f); c.drawPath(path, p) }
+            c.restore(); p.color = 0xFFE9B64E.toInt(); p.strokeWidth = 2.2f * u; path.reset(); path.moveTo(l, drop); path.quadTo(l + each / 2, deep + 12 * u, l + each, drop); c.drawPath(path, p)
+            p.strokeWidth = u; p.color = 0xFFB87722.toInt(); for (q in 1 until 16) { val s = q / 16f; val y = drop + 2 * s * (1 - s) * (deep + 12 * u - drop); c.drawLine(l + each * s, y, l + each * s, y + 4 * u, p) }
+            p.style = Paint.Style.FILL
+        }
+        p.color = C.WHITE; p.shader = RadialGradient(fw / 2, fh * 0.45f, fh * 0.72f, intArrayOf(0, 0, 0xB0080212.toInt()), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP); c.drawRect(0f, 0f, fw, fh, p)
+        return b
+    }
+}
+
+/** A film still in a brass frame. */
+fun Screen.still(c: Clip, atMs: Int, focus: Int = -1) = StageView(act).apply { load(c); still(atMs, focus); framed() }
+fun StageView.framed() = apply { foreground = object : Drawn() {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }; private val u = resources.displayMetrics.density; private var brass: Shader? = null
+    override fun onBoundsChange(b: Rect) { brass = LinearGradient(0f, 0f, b.width().toFloat(), b.height().toFloat(), BRASS, null, Shader.TileMode.CLAMP) }
+    override fun draw(c: Canvas) {
+        val w = bounds.width().toFloat(); val h = bounds.height().toFloat()
+        p.shader = null; p.color = C.NIGHT.alpha(0.5f); p.strokeWidth = 8 * u; c.drawRect(0f, 0f, w, h, p)
+        p.color = C.WHITE; p.shader = brass; p.strokeWidth = 5 * u; c.drawRect(0f, 0f, w, h, p)
+    }
+} }
+
+/** Two sides of one card. It lies face down, then turns over by itself. */
+class Flip(ctx: Context, back: View, front: View, turned: Boolean, onTurn: () -> Unit) : FrameLayout(ctx) {
+    init {
+        clipChildren = false; addView(front, LayoutParams(-1, -2))
+        if (!turned && ctx.moves()) {
+            addView(back, LayoutParams(-1, -1)); front.visibility = INVISIBLE; cameraDistance = 9000 * resources.displayMetrics.density
+            postDelayed({ animate().rotationY(90f).setStartDelay(0).setDuration(170).setInterpolator(AccelerateInterpolator()).withEndAction {
+                removeView(back); front.visibility = VISIBLE; rotationY = -90f; onTurn(); animate().rotationY(0f).setDuration(320).setInterpolator(OvershootInterpolator(1.8f)) } }, 750)
+        }
+    }
+}
+
+/** The leader of an old film around the number that counts down. */
+class Leader(ctx: Context) : View(ctx) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val u = ctx.dp(1).toFloat(); private var from = SystemClock.uptimeMillis(); private val moves = ctx.moves()
+    init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), if (MeasureSpec.getMode(h) == MeasureSpec.EXACTLY) MeasureSpec.getSize(h) else MeasureSpec.getSize(w) * 3 / 4)
+    fun beat() { from = SystemClock.uptimeMillis(); invalidate() }
+    override fun onDraw(c: Canvas) {
+        val x = width / 2f; val y = height / 2f; val r = minOf(x, y) - 8 * u; val t = if (moves) ((SystemClock.uptimeMillis() - from) / 800f).coerceIn(0f, 1f) else 1f
+        p.style = Paint.Style.FILL; p.color = C.NIGHT.alpha(0.62f); c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), p)
+        p.color = 0x55FFE7A6; c.drawArc(x - r, y - r, x + r, y + r, -90f, 360 * t, true, p)
+        p.style = Paint.Style.STROKE; p.strokeWidth = u; p.color = 0x66FFF6E3; c.drawLine(0f, y, width.toFloat(), y, p); c.drawLine(x, 0f, x, height.toFloat(), p); c.drawCircle(x, y, r * 0.84f, p)
+        p.strokeWidth = 5 * u; p.color = 0x66FFF6E3; c.drawCircle(x, y, r, p); p.color = C.MUSTARD; p.strokeCap = Paint.Cap.ROUND; c.drawArc(x - r, y - r, x + r, y + r, -90f, 360 * t, false, p)
+        // A ring runs outwards on each beat
+        p.strokeWidth = 3 * u * (1 - t); p.color = C.PAPER.alpha(0.8f * (1 - t)); if (t < 1f) { c.drawCircle(x, y, r * (0.5f + 0.7f * t), p); postInvalidateOnAnimation() }
+    }
+}
+fun View.shake() { if (context.moves()) android.animation.ObjectAnimator.ofFloat(this, "translationX", 0f, -9f, 8f, -6f, 4f, -2f, 0f).apply { duration = 280 }.start() }
+
+/** The red lamp over the studio door, lit while the microphone listens. */
+class Lamp(ctx: Context) : Drawn() {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val u = ctx.dp(1).toFloat(); private val moves = ctx.moves(); private var glass: Shader? = null; private var brass: Shader? = null
+    override fun onBoundsChange(b: Rect) {
+        glass = LinearGradient(0f, b.top.toFloat(), 0f, b.bottom.toFloat(), intArrayOf(0xFFFF7A5C.toInt(), 0xFFE0241B.toInt(), 0xFF9A0F16.toInt()), null, Shader.TileMode.CLAMP); brass = LinearGradient(0f, b.top.toFloat(), 0f, b.bottom.toFloat(), BRASS, null, Shader.TileMode.CLAMP)
+    }
+    override fun draw(c: Canvas) {
+        val l = bounds.left.toFloat(); val t = bounds.top.toFloat(); val r = bounds.right.toFloat(); val b = bounds.bottom.toFloat()
+        val a = if (moves) 0.6f + 0.4f * sin(SystemClock.uptimeMillis() / 260f) else 1f
+        Soft.draw(c, l, t, r, b, 16 * u, 0xFFFF3B28.toInt().alpha(0.35f + 0.6f * a))
+        p.color = C.WHITE; p.shader = brass; c.drawRoundRect(l, t, r, b, 9 * u, 9 * u, p); p.shader = glass; c.drawRoundRect(l + 2 * u, t + 2 * u, r - 2 * u, b - 2 * u, 7 * u, 7 * u, p); p.shader = null
+        p.color = C.WHITE.alpha(0.22f); c.drawRoundRect(l + 5 * u, t + 4 * u, r - 5 * u, t + (b - t) * 0.42f, 5 * u, 5 * u, p)
+        p.color = C.WHITE; c.drawCircle(if (T.rtl) r - 15 * u else l + 15 * u, (t + b) / 2, 4 * u * (0.7f + 0.3f * a), p)
+        if (moves) (callback as? View)?.postInvalidateDelayed(40)
+    }
+}
+
+/** How loud the voice is right now, on a row of little lamps. The loudest moment stays a while. */
+class Meter(ctx: Context) : View(ctx) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val u = ctx.dp(1).toFloat(); private var peak = 0f
+    var level = 0f
+        set(v) { field = if (v > field) v else field + (v - field) * 0.25f; peak = maxOf(field, peak - 0.012f); invalidate() }
+    init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+    override fun onDraw(c: Canvas) {
+        val n = 26; val gap = 3 * u; val w = (width - 16 * u - gap * (n - 1)) / n; val h = height.toFloat(); val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        p.color = C.NIGHT.alpha(0.85f); c.drawRoundRect(0f, 0f, width.toFloat(), h, 6 * u, 6 * u, p)
+        val on = (level * n + 0.5f).toInt(); val top = (peak * n).toInt()
+        for (i in 0 until n) {
+            val x = 8 * u + (if (rtl) n - 1 - i else i) * (w + gap); val k = if (i < n * 0.6f) C.LIME else if (i < n * 0.84f) C.MUSTARD else C.TOMATO; val lit = i < on || i == top && top > 0
+            if (lit) Soft.draw(c, x, 6 * u, x + w, h - 6 * u, 4 * u, k.alpha(0.6f))
+            p.color = if (lit) lit(k, 0.15f) else k.alpha(0.18f); c.drawRoundRect(x, 6 * u, x + w, h - 6 * u, 1.5f * u, 1.5f * u, p)
+        }
+    }
+}
+
+/** A player's points as a bar that grows from [before] to the score, the number running along. */
+class ScoreBar(ctx: Context, private val who: Player, private val before: Int, private val top: Int, delay: Long) : View(ctx) {
+    private val u = ctx.dp(1).toFloat(); private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val words = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.display(ctx); textSize = 21 * resources.displayMetrics.scaledDensity; color = C.INK }
+    private val start = if (ctx.moves()) SystemClock.uptimeMillis() + delay else -1L; private var fill: Shader? = null; private var said = -1; private var number = ""
+    init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), maxOf(30 * u, words.textSize * 1.45f).toInt())
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { fill = LinearGradient(0f, 0f, 0f, h.toFloat(), intArrayOf(lit(who.color, 0.45f), who.color, dim(who.color, 0.18f)), null, Shader.TileMode.CLAMP) }
+    override fun onDraw(c: Canvas) {
+        val now = SystemClock.uptimeMillis()
+        val t = if (start < 0) 1f else 1 - (1 - ((now - start) / 900f).coerceIn(0f, 1f)).pow(3)
+        val value = before + (who.score - before) * t; val n = (value + 0.5f).toInt(); if (n != said) { said = n; number = "%d".format(T.locale, n) }
+        val w = width.toFloat(); val h = height.toFloat(); val rtl = layoutDirection == LAYOUT_DIRECTION_RTL; val r = 7 * u; val least = words.measureText(number) + 18 * u
+        val len = least + (w - least) * if (top == 0) 0f else (value / top).coerceIn(0f, 1f)
+        p.shader = null; p.color = C.NIGHT.alpha(0.16f); c.drawRoundRect(0f, 2 * u, w, h - 2 * u, r, r, p)
+        val a = if (rtl) w - len else 0f; val b = a + len
+        p.color = C.WHITE; p.shader = fill; c.drawRoundRect(a, 2 * u, b, h - 2 * u, r, r, p); p.shader = null
+        p.color = C.WHITE.alpha(0.35f); c.drawRoundRect(a + 5 * u, 5 * u, b - 5 * u, h * 0.38f, 4 * u, 4 * u, p)
+        c.drawText(number, if (rtl) a + 9 * u else b - 9 * u - words.measureText(number), h / 2 - (words.ascent() + words.descent()) / 2, words)
+        if (t < 1f) postInvalidateOnAnimation()
+    }
+}
+
+/** A rubber stamp with a star, slapped onto a chosen card. */
+class Stamp(ctx: Context, fresh: Boolean) : View(ctx) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeJoin = Paint.Join.ROUND }; private val star = Path()
+    init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO; rotation = -14f; if (fresh && ctx.moves()) { scaleX = 2.4f; scaleY = 2.4f; alpha = 0f; animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(170).setInterpolator(AccelerateInterpolator(1.5f)) } }
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { val r = minOf(w, h) * 0.30f; star.reset(); for (i in 0 until 10) { val a = -Math.PI / 2 + i * Math.PI / 5; val q = if (i % 2 == 0) r else r * 0.46f; val x = w / 2 + (cos(a) * q).toFloat(); val y = h / 2 + (sin(a) * q).toFloat(); if (i == 0) star.moveTo(x, y) else star.lineTo(x, y) }; star.close() }
+    override fun onDraw(c: Canvas) {
+        val r = minOf(width, height) / 2f; val x = width / 2f; val y = height / 2f; p.color = 0xFFC4161C.toInt()
+        p.style = Paint.Style.STROKE; p.strokeWidth = r * 0.12f; c.drawCircle(x, y, r * 0.88f, p); p.strokeWidth = r * 0.05f; c.drawCircle(x, y, r * 0.72f, p)
+        p.style = Paint.Style.FILL; c.drawPath(star, p)
+    }
+}
+
+/** Three wooden steps with their winners, for phones without 3D. [ranked] is best first: step 1..3 and who stands on it. */
+class Podium(ctx: Context, private val ranked: List<Pair<Int, Player>>) : View(ctx) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val u = ctx.dp(1).toFloat(); private val moves = ctx.moves(); private val from = SystemClock.uptimeMillis()
+    private val words = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.display(ctx); textAlign = Paint.Align.CENTER; color = 0xFF5A2A12.toInt() }
+    private val side = Path(); private var wood: Shader? = null; private var glow: Shader? = null
+    /** Second, first, third from left to right, as on any podium. */
+    private val order = listOf(1, 0, 2).filter { it < ranked.size }
+    init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        wood = LinearGradient(0f, h * 0.5f, 0f, h.toFloat(), 0xFFF2B661.toInt(), 0xFF9A5526.toInt(), Shader.TileMode.CLAMP)
+        glow = RadialGradient(w / 2f, h * 0.35f, maxOf(1f, h * 0.6f), 0x88FFE7A6.toInt(), 0x00FFE7A6, Shader.TileMode.CLAMP)
+    }
+    override fun onDraw(c: Canvas) {
+        val t = if (moves) (SystemClock.uptimeMillis() - from) / 1000f else 9f; val h = height.toFloat(); val each = minOf(width / 3f, h * 0.52f); val left = (width - each * order.size) / 2
+        p.color = C.WHITE; p.shader = glow; c.drawRect(0f, 0f, width.toFloat(), h, p); p.shader = null
+        order.forEachIndexed { i, k ->
+            val (step, who) = ranked[k]; val x = left + each * (i + 0.5f); val w = each * 0.94f
+            // Third rises first, the winner last
+            val up = ((t - 0.25f - (3 - step) * 0.35f) / 0.5f).coerceIn(0f, 1f).let { 1 - (1 - it).pow(3) + 0.12f * sin(it * 3.1416f) }; val high = h * (0.44f - 0.10f * step) * up; val y = h - high - 4 * u; val d = 9 * u
+            Soft.draw(c, x - w / 2, h - 10 * u, x + w / 2, h - 4 * u, 9 * u, C.NIGHT.alpha(0.8f))
+            p.color = C.WHITE; p.shader = wood; c.drawRect(x - w / 2, y, x + w / 2, h - 4 * u, p); p.shader = null
+            side.reset(); side.moveTo(x - w / 2, y); side.lineTo(x - w / 2 + d, y - d); side.lineTo(x + w / 2 - d, y - d); side.lineTo(x + w / 2, y); side.close(); p.color = 0xFFFFDC9A.toInt(); c.drawPath(side, p)
+            p.color = BRASS[1]; c.drawRect(x - w / 2, y, x + w / 2, y + 3 * u, p); p.color = 0x33401408; c.drawRect(x - w / 2, h - 12 * u, x + w / 2, h - 4 * u, p)
+            words.textSize = minOf(high * 0.62f, each * 0.5f); if (up > 0.3f) c.drawText("%d".format(T.locale, step), x, y + (high) / 2 - (words.ascent() + words.descent()) / 2, words)
+            val s = each * (if (step == 1) 0.98f else 0.78f); val joy = if (step == 1 && moves) abs(sin(t * 4.2f)) * 7 * u else 0f
+            Soft.draw(c, x - s * 0.24f, y - d * 0.7f, x + s * 0.24f, y - d * 0.4f, s * 0.12f, 0xFF2A0A1E.toInt().alpha(0.6f))
+            Puppet.draw(c, x - s / 2, y - s * 0.98f - joy, s, who.color, who.kind, if (step == 1) abs(sin(t * 6f)) * 0.9f else 0.15f, 0f, t % 3.1f < 0.12f)
+        }
+        if (moves) postInvalidateOnAnimation()
+    }
+}

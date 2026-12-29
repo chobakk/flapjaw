@@ -12,13 +12,17 @@ import com.flapjaw.game.audio.*
 import com.flapjaw.game.model.*
 import com.flapjaw.game.play.loading
 import com.flapjaw.game.play.votesFor
+import com.flapjaw.game.stage.*
 import java.io.File
 
 /** The screen, with the cast below it moving their jaws to their own voices. */
 class Cinema(private val s: Screen, private val clip: Clip, private val film: Film, cast: Map<Int, Player>, private val onSkip: () -> Unit) {
     private val player = PcmPlayer(s.act)
-    private val stage = StageView(s.act).apply { load(clip) }
+    private val stage = StageView(s.act).apply { load(clip); framed() }
     private val faces = film.parts.mapNotNull { cast[it.playerId] }.distinct().associateWith { s.face(it) }
+    /** The cast sits below the screen in 3D, unless a video needs the phone's power. */
+    val live = s.act.world.view != null && clip.kind == ClipKind.DRAWN
+    val dolls = if (!live) emptyList() else faces.map { (p, f) -> Doll(p.color, p.kind, Mood.IDLE) { f.jaw } }
     private val rest: List<View>
     private val exit: View
     val view: FrameLayout
@@ -27,9 +31,9 @@ class Cinema(private val s: Screen, private val clip: Clip, private val film: Fi
     init {
         val act = s.act
         val title = s.title(clip.title, 26, C.WHITE).centered()
-        val crew = Flow(act, act.dp(6), center = true).set(faces.map { (p, f) -> s.who(p, if (faces.size > 3 || !s.tall) 72 else 108, face = f).apply { layoutParams = ViewGroup.LayoutParams(act.dp(if (faces.size > 3 || !s.tall) 76 else 116), -2) } })
-        val controls = s.row(s.button(T("cinema.full"), C.MUSTARD, 19) { full(true) }, s.button(T("cinema.skip"), sp = 19) { onSkip() }, even = true, gap = 8)
-        rest = listOf(title, crew, controls).map { v -> FrameLayout(act).apply { val p = act.dp(16); setPadding(p, act.dp(8), p, act.dp(8)); addView(v, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER)) } }
+        val crew: View = if (live) s.column(s.onStage { View(act) }.apply { layoutParams = LinearLayout.LayoutParams(-1, 0, 1f) }, Flow(act, act.dp(6), center = true).set(faces.keys.map { s.tag(it.name, it.color, 15) }), pad = 0) else Flow(act, act.dp(6), center = true).set(faces.map { (p, f) -> s.who(p, if (faces.size > 3 || !s.tall) 72 else 108, face = f).apply { layoutParams = ViewGroup.LayoutParams(act.dp(if (faces.size > 3 || !s.tall) 76 else 116), -2) } })
+        val controls = s.row(s.button(T("cinema.full"), C.MUSTARD, 19) { full(true) }, s.button(T("cinema.skip"), C.VELVET, 19) { onSkip() }, even = true, gap = 8)
+        rest = listOf(title, crew, controls).map { v -> FrameLayout(act).apply { val p = act.dp(16); setPadding(p, act.dp(8), p, act.dp(8)); clipChildren = false; clipToPadding = false; addView(v, FrameLayout.LayoutParams(-1, if (v === crew && live) -1 else -2, Gravity.CENTER)) } }
         exit = s.square("×", T("cinema.exit"), C.MUSTARD) { full(false) }.apply { visibility = View.GONE }
         val col = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL; setGravity(Gravity.CENTER)
@@ -57,10 +61,14 @@ class Cinema(private val s: Screen, private val clip: Clip, private val film: Fi
     }
 }
 
-fun Screen.credits(clip: Clip, film: Film, cast: Map<Int, Player>): View = column(Poster(act, clip.title, 46, C.MUSTARD, 2, true), *film.parts.map { p ->
+fun Screen.credits(clip: Clip, film: Film, cast: Map<Int, Player>): View = column(Poster(act, clip.title, 50, C.WHITE, 2, true), panel(*film.parts.map { p ->
     val who = cast[p.playerId]
-    row(title(clip.roles.getOrNull(p.role)?.name ?: "", 22, C.WHITE).stretch(), *(if (who == null) arrayOf<View>(text(T("credits.nobody"), 15, C.WHITE)) else arrayOf(tag(who.name, who.color), face(who).size(48, 48))), gap = 6)
-}.toTypedArray(), pad = 0, gap = 4)
+    val role = title(clip.roles.getOrNull(p.role)?.name ?: "", 22); val by = if (who == null) arrayOf<View>(text(T("credits.nobody"), 15)) else arrayOf(tag(who.name, who.color).apply { if (wordy) stretch() }, face(who).size(48, 48))
+    if (wordy) column(role, row(*by, gap = 6), pad = 0, gap = 2) else row(role.stretch(), *by, gap = 6)
+}.toTypedArray(), fill = C.VELVET, gap = 4), pad = 0, gap = 14)
+
+/** The cast takes a bow in what room is left. */
+private fun Screen.bow(cast: Collection<Player>): View = onStage { row(*cast.map { face(it, chatter = true, spot = false).apply { layoutParams = LinearLayout.LayoutParams(0, -1, 1f) } }.toTypedArray(), gap = 0) }.apply { minimumHeight = act.dp(130) }.fill()
 
 /** The mixed film: the bed, every voice with its effects, and a mumble where nobody recorded. Off the main thread. */
 fun mixFilm(clip: Clip, film: Film, voices: Map<Int, Performance>, bed: () -> ShortArray): Pair<ShortArray, List<FloatArray>> {
@@ -78,6 +86,10 @@ class PremiereScreen(g: Game) : GameScreen(g) {
     enum class Step { STANDBY, TITLE, FILM, CREDITS }
     override val color = C.INK
     override val music get() = false
+    override val show get() = Show(Place.CINEMA, color, when (step) {
+        Step.STANDBY -> listOf(Doll(C.TOMATO, 1, Mood.WAVE)); Step.TITLE -> emptyList(); Step.FILM -> cinema?.dolls.orEmpty()
+        Step.CREDITS -> film?.let { cast(it).values }.orEmpty().map { Doll(it.color, it.kind, Mood.CHEER) }
+    }, calm = step == Step.FILM && clip?.kind == ClipKind.VIDEO)
     var step = Step.STANDBY; private set
     private var shown = 0 to 0
     private var cinema: Cinema? = null
@@ -101,7 +113,7 @@ class PremiereScreen(g: Game) : GameScreen(g) {
     }
 
     private fun quiet() { run++; cinema?.stop(); cinema = null }
-    private fun to(s: Step) { quiet(); step = s; refresh() }
+    private fun to(s: Step) { quiet(); step = s; refresh(if (s == Step.CREDITS) 1 else 0) }
 
     private fun start() {
         note = ""; called = false; titleAt = SystemClock.uptimeMillis(); to(Step.TITLE); Sfx.play(Sfx.Kind.FANFARE)
@@ -158,28 +170,29 @@ class PremiereScreen(g: Game) : GameScreen(g) {
 
     override fun body(): View {
         val c = clip; val f = film
+        act.world.curtain(step == Step.TITLE)
         return when (step) {
-            Step.STANDBY -> page(head(""), column(gap(), PuppetView(act, C.TOMATO, 1, true, spot = true).size(210, 210).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER },
-                Poster(act, T("premiere.title"), 62, C.MUSTARD, 2, true), text(T(if (g.shared) "premiere.more.one" else "premiere.more"), 18, C.WHITE, bold = true).centered(), gap(), pad = 0),
-                slot({ Triple(session.isHost, hostName, called) }) { control(listOf(button(T("premiere.go"), C.MUSTARD, 28) { show(st.filmOnScreen) })) })
-            Step.TITLE -> column(gap(), text(if (st.films.size > 1) T("premiere.n", index + 1, st.films.size) else T("premiere.one"), 20, C.PINK, bold = true).centered(),
-                Poster(act, c?.title ?: "…", 76, C.TOMATO, 3, true, C.WHITE), text(c?.premise ?: "", 18, C.WHITE).centered(), gap(),
-                text(T("premiere.busy"), 15, C.WHITE).centered(), pad = 26)
+            Step.STANDBY -> page(head(""), column(gap(), onStage { PuppetView(act, C.TOMATO, 1, true, spot = true) }.size(210, 210).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER },
+                Poster(act, T("premiere.title"), 66, C.WHITE, 2, true), text(T(if (g.shared) "premiere.more.one" else "premiere.more"), 18, bold = true).centered(), gap(), pad = 0),
+                slot({ Triple(session.isHost, hostName, called) }) { control(listOf(button(T("premiere.go"), C.INK, 28) { show(st.filmOnScreen) })) })
+            Step.TITLE -> scroll(column(gap(), column(text(if (st.films.size > 1) T("premiere.n", index + 1, st.films.size) else T("premiere.one"), 20, 0xFFFFD98A.toInt(), bold = true).centered(),
+                Poster(act, c?.title ?: "…", 80, C.WHITE, 3, true), text(c?.premise ?: "", 18).centered(), pad = 30, gap = 18).apply { background = Ticket(C.VELVET, act.dp(1).toFloat(), 6f, 18f, true, act.moves()); drop() }, gap(),
+                text(T("premiere.busy"), 15).centered(), pad = 20))
             Step.FILM -> if (c == null || f == null) View(act) else Cinema(this, c, f, cast(f)) { finished() }.also { cinema = it }.view
-            Step.CREDITS -> page(head(""), column(*(if (note.isEmpty()) emptyArray() else arrayOf<View>(tag(note, C.PINK))), if (c != null && f != null) credits(c, f, cast(f)) else View(act), pad = 0),
+            Step.CREDITS -> page(head(""), column(*(if (note.isEmpty()) emptyArray() else arrayOf<View>(tag(note, C.PINK))), if (c != null && f != null) credits(c, f, cast(f)) else View(act), bow(f?.let { cast(it).values }.orEmpty()), pad = 0),
                 slot({ listOf(session.isHost, hostName, st.films.size, called) }) { control(listOfNotNull(
-                    if (index + 1 < st.films.size) button(T("premiere.next"), C.MUSTARD, 28) { show(index + 1) } else button(T(if (st.players.any { st.votesFor(it.id).isNotEmpty() }) "premiere.vote" else "premiere.on"), C.MUSTARD, 28) { session.openVoting() },
-                    if (st.films.size > 1) row(*st.films.filter { it.index <= index }.map { x -> button(T("premiere.again.n", x.index + 1), sp = 18) { show(x.index) } }.toTypedArray(), gap = 8, even = true)
-                    else button(T("premiere.again"), sp = 19) { show(index) })) })
+                    if (index + 1 < st.films.size) button(T("premiere.next"), C.INK, 28) { show(index + 1) } else button(T(if (st.players.any { st.votesFor(it.id).isNotEmpty() }) "premiere.vote" else "premiere.on"), C.INK, 28) { session.openVoting() },
+                    if (st.films.size > 1) row(*st.films.filter { it.index <= index }.map { x -> button(T("premiere.again.n", x.index + 1), C.VELVET, 18) { show(x.index) } }.toTypedArray(), gap = 8, even = true)
+                    else button(T("premiere.again"), C.VELVET, 19) { show(index) })) })
         }
     }
     private fun show(i: Int) { called = true; session.showFilm(i); if (called) changed() }
-    private fun control(host: List<View>): View = if (called && session.loading) text(T("premiere.voices"), 18, C.WHITE, bold = true).centered()
+    private fun control(host: List<View>): View = if (called && session.loading) text(T("premiere.voices"), 18, bold = true).centered()
         else if (session.isHost) column(*host.toTypedArray(), pad = 0, gap = 8)
-        else column(text(T("premiere.wait", hostName), 18, C.WHITE, bold = true).centered(), *(if (step == Step.CREDITS) arrayOf(button(T("premiere.here"), sp = 19) { start() }) else emptyArray()), pad = 0, gap = 8)
+        else column(waitForHost("premiere.wait"), *(if (step == Step.CREDITS) arrayOf(button(T("premiere.here"), sp = 19) { start() }) else emptyArray()), pad = 0, gap = 8)
 
     override fun paused() { if (step == Step.TITLE || step == Step.FILM) to(Step.CREDITS) }
-    override fun onHide() = quiet()
+    override fun onHide() { quiet(); act.world.curtain(false) }
     override fun backPressed(): Boolean { if (cinema?.full == true) { cinema?.full(false); return true }; return super.backPressed() }
 }
 
@@ -190,11 +203,12 @@ class ReplayScreen(act: com.flapjaw.game.MainActivity, private val reel: Reel) :
     private var cinema: Cinema? = null
     private var pcm: ShortArray? = null
     private var ended = false; private var failed = false
+    override val show get() = Show(Place.CINEMA, color, if (ended) reel.cast.values.map { Doll(it.color, it.kind, Mood.CHEER) } else cinema?.dolls.orEmpty(), calm = reel.clip.kind == ClipKind.VIDEO)
 
     override fun content(): View {
         val sound = pcm
-        return if (failed) page(bar(""), text(T("busy.fail"), 18, C.WHITE)) else if (sound == null) column(gap(), busy(T("busy.film"), C.WHITE), gap())
-        else if (ended) page(bar(""), credits(reel.clip, reel.film, reel.cast), button(T("premiere.again"), C.MUSTARD, 24) { play() })
+        return if (failed) page(bar(""), text(T("busy.fail"), 18)) else if (sound == null) column(gap(), busy(T("busy.film")), gap())
+        else if (ended) page(bar(""), column(credits(reel.clip, reel.film, reel.cast), bow(reel.cast.values), pad = 0), button(T("premiere.again"), C.INK, 24) { play() })
         else Cinema(this, reel.clip, reel.film, reel.cast) { end() }.also { cinema = it }.view
     }
     private fun play() { cinema?.stop(); ended = false; refresh(); pcm?.let { p -> val c = cinema; c?.play(p, reel.mouths) { if (cinema === c) end() } } }

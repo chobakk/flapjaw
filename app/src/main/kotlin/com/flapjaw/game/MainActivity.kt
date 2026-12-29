@@ -6,7 +6,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Bundle
+import android.view.TextureView
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -18,6 +20,8 @@ import com.flapjaw.game.play.Session
 import com.flapjaw.game.stage.World
 import com.flapjaw.game.ui.HomeScreen
 import com.flapjaw.game.ui.Screen
+import com.flapjaw.game.ui.dp
+import com.flapjaw.game.ui.moves
 import com.flapjaw.game.update.Updater
 
 class MainActivity : Activity() {
@@ -53,21 +57,33 @@ class MainActivity : Activity() {
     fun back() {
         if (stack.size <= 1) { finish(); return }
         stack.removeAt(stack.size - 1).let { it.hide(); it.closed() }
-        show(stack.last())
+        show(stack.last(), -1)
     }
 
     /** Close everything above Home. */
     fun home() {
         while (stack.size > 1) stack.removeAt(stack.size - 1).let { it.hide(); it.closed() }
-        show(stack.last())
+        show(stack.last(), -1)
     }
 
-    private fun show(s: Screen) {
+    private fun show(s: Screen, from: Int = 1) {
         hideKeyboard()
         root.layoutDirection = if (T.rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+        val old = root.getChildAt(0)
         root.removeAllViews()
-        root.addView(s.build())
+        root.addView(s.build(from))
+        old?.let { leave(it, -from) }
         s.shown(); tune()
+    }
+
+    /** Lets a view that was just taken out of [root] fade away above the new page. It is only a picture by then: no taps, and nobody finds it. */
+    fun leave(v: View, to: Int) {
+        root.overlay.clear()
+        // A film from a video lets go of its decoder when it goes, and must not come back for a moment
+        fun film(x: View): Boolean = x is TextureView || x is ViewGroup && (0 until x.childCount).any { film(x.getChildAt(it)) }
+        if (!moves() || film(v)) return
+        root.overlay.add(v)
+        v.animate().alpha(0f).translationX(dp(40f * to * if (T.rtl) -1 else 1).toFloat()).setStartDelay(0).setDuration(170).withLayer().withEndAction { root.overlay.remove(v) }
     }
 
     private var front = false

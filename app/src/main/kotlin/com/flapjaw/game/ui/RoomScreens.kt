@@ -12,6 +12,7 @@ import com.flapjaw.game.play.RoomAd
 import com.flapjaw.game.play.Session
 import com.flapjaw.game.play.Sessions
 import com.flapjaw.game.play.localPlayers
+import com.flapjaw.game.stage.*
 import java.io.Closeable
 
 /** What opening and joining share: your name, a busy state, and an answer that may come after you left. */
@@ -32,19 +33,21 @@ abstract class DoorScreen(act: MainActivity) : Screen(act) {
         }, { key -> working = ""; if (!gone) { refresh(); toast(T(key)) } })
     }
     protected fun waiting(): View = page(bar(""), column(gap(), busy(working), gap(), pad = 0))
-    protected fun sameWifi() = panel(title(T("door.wifi"), 24), text(T("door.wifi.more"), 16), fill = C.MUSTARD, gap = 2)
+    protected fun sameWifi() = panel(title(T("door.wifi"), 24), text(T("door.wifi.more"), 16), fill = C.VELVET, gap = 2)
     override fun closed() { gone = true }
 }
 
 class OpenRoomScreen(act: MainActivity) : DoorScreen(act) {
     override val color = C.TEAL
+    override val show get() = Show(Place.FOYER, color, listOf(Doll(C.PLAYERS[4], 4, if (working.isEmpty()) Mood.WAVE else Mood.NERVOUS)))
     override fun content(): View = if (working.isNotEmpty()) waiting() else page(bar(T("home.open")), column(
-        nameField(), PuppetView(act, C.PLAYERS[4], 4, chatter = true).size(220, 220).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER },
+        nameField(), onStage { PuppetView(act, C.PLAYERS[4], 4, chatter = true, spot = false) }.size(250, 250).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER },
         sameWifi(), pad = 0, gap = 14), button(T("open.go"), C.INK, 28) { enter(T("open.busy")) { ok, no -> Sessions.host(act, ok, no) } })
 }
 
 class JoinRoomScreen(act: MainActivity) : DoorScreen(act) {
     override val color = C.LIME
+    override val show get() = Show(Place.FOYER, color, calm = working.isEmpty())
     private var code = ""
     private var near: List<RoomAd> = emptyList()
     private var watch: Closeable? = null

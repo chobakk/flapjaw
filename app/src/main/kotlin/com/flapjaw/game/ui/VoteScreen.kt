@@ -9,6 +9,7 @@ import com.flapjaw.game.audio.*
 import com.flapjaw.game.model.*
 import com.flapjaw.game.play.localPlayers
 import com.flapjaw.game.play.votesFor
+import com.flapjaw.game.stage.*
 
 /** Parts that can get votes this round. */
 fun RoomState.ballot(): List<Part> = films.flatMap { f -> f.parts.filter { it.playerId >= 0 && (f.duelRole < 0 || it.role == f.duelRole) } }
@@ -34,6 +35,13 @@ class VoteScreen(g: Game) : GameScreen(g) {
     init { pick() }
     override val color get() = if (gate) voter!!.color else if (voter != null) C.LILAC else C.SKY
 
+    override val show get() = voter.let { v ->
+        if (gate) Show(Place.DRESSING, color, listOf(Doll(v!!.color, v.kind, Mood.WAVE)))
+        else if (v == null) Show(Place.JURY, color, st.players.map { Doll(it.color, it.kind, if (it.id in st.voted) Mood.IDLE else Mood.NERVOUS) })
+        else Show(Place.JURY, color, st.ballot().mapNotNull { p -> st.player(p.playerId)?.let { Doll(it.color, it.kind, if (hearing == p.id) Mood.TALK else if (hearing >= 0) Mood.LISTEN else Mood.NERVOUS) } })
+    }
+    private var stamped = -1
+
     private fun pick() {
         hush(); chosen = -1
         voter = session.localPlayers.firstOrNull { p -> p.id !in st.voted && p.id !in sent && st.votesFor(p.id).isNotEmpty() }
@@ -41,27 +49,28 @@ class VoteScreen(g: Game) : GameScreen(g) {
     }
     private fun hush() { player.stop(); hearing = -1 }
 
-    override fun changed() { val v = voter; if (v != null && v.id in st.voted || v == null && session.localPlayers.any { it.id !in st.voted && it.id !in sent && st.votesFor(it.id).isNotEmpty() }) { shut(); pick(); refresh() } else super.changed() }
+    override fun changed() { val v = voter; if (v != null && v.id in st.voted || v == null && session.localPlayers.any { it.id !in st.voted && it.id !in sent && st.votesFor(it.id).isNotEmpty() }) { shut(); pick(); refresh(1) } else { super.changed(); cue() } }
 
     override fun body(): View {
         val v = voter ?: return waiting()
-        if (gate) return handOver(v, T("vote.gate")) { gate = false; refresh() }
+        if (gate) return handOver(v, T("vote.gate")) { gate = false; refresh(1) }
         val cards = st.ballot().map { p -> slot({ (chosen == p.id) to (hearing == p.id) }) { card(p, v) } }
-        return page(head(""), column(Poster(act, T(if (st.rules.mode == GameMode.VERSUS) "vote.duel" else "vote.title", v.name), 50, C.WHITE, 3), text(T("vote.more")), *cards.toTypedArray(), pad = 0, gap = 10),
+        return page(head(""), column(Poster(act, T(if (st.rules.mode == GameMode.VERSUS) "vote.duel" else "vote.title", v.name), 50, C.WHITE, 3), text(T("vote.more")), *cards.toTypedArray(), *crowd(), pad = 0, gap = 10),
             slot({ chosen }) { button(if (chosen < 0) T("vote.pick") else T("vote.go", st.part(chosen)?.let { name(it.playerId) } ?: ""), C.INK, 28, enabled = chosen >= 0) { cast(v) } })
     }
 
     private fun card(p: Part, v: Player): View {
         val f = st.films.first { p in it.parts }; val role = session.clip(f.clipId)?.roles?.getOrNull(p.role); val own = p.playerId == v.id
-        val who = st.player(p.playerId)
-        return panel(row(*listOfNotNull(who?.let { face(it, chatter = hearing == p.id).size(68, 68) },
+        val who = st.player(p.playerId); val on = chosen == p.id; val fresh = on && stamped != p.id; if (on) stamped = p.id
+        val card = panel(row(*listOfNotNull(who?.let { (if (wordy) 44 else 68).let { s -> face(it, chatter = hearing == p.id).size(s, s) } },
             column(title(who?.name ?: "", if (who?.name.orEmpty().split(' ').any { it.length > 9 }) 19 else 25), text(T("vote.as", role?.name ?: ""), 15), pad = 0, gap = 0).stretch(),
             if (own) text(T("vote.you"), 15, bold = true).size(-2) else if (session.performance(p.id) == null || role == null) null
             else button(T(if (hearing == p.id) "vote.stop" else "vote.hear"), C.SKY, 17) { if (hearing == p.id) { hush(); changed() } else hear(p, role) }).toTypedArray(), gap = 8),
-            fill = if (chosen == p.id) C.MUSTARD else C.WHITE).apply {
-            setPadding(act.dp(10), act.dp(8), act.dp(14), act.dp(11)); isSelected = chosen == p.id
-            if (own) alpha = 0.55f else { isFocusable = true; setOnClickListener { chosen = p.id; changed() } }
+            fill = if (on) C.MUSTARD else C.WHITE).apply {
+            setPadding(act.dp(12), act.dp(8), act.dp(12), act.dp(12)); isSelected = on
+            if (own) alpha = 0.55f else { isFocusable = true; setOnClickListener { buzz(); Sfx.play(Sfx.Kind.TICK); chosen = p.id; changed() } }
         }
+        return if (!on) card else FrameLayout(act).apply { clipChildren = false; addView(card); addView(Stamp(act, fresh), FrameLayout.LayoutParams(act.dp(50), act.dp(50), Gravity.START or Gravity.BOTTOM).apply { marginStart = act.dp(36); bottomMargin = act.dp(3) }) }
     }
 
     private fun hear(p: Part, role: Role) {
@@ -75,69 +84,85 @@ class VoteScreen(g: Game) : GameScreen(g) {
     private fun cast(v: Player) {
         val c = chosen; hush(); sent += v.id
         session.vote(v.id, c)
-        if (voter?.id == v.id) { pick(); refresh() }
+        if (voter?.id == v.id) { pick(); refresh(1) }
     }
 
     private fun waiting() = page(head(""), column(Poster(act, T("vote.wait"), 56, C.WHITE, 2),
-        slot({ st.voted to st.players }) { column(*st.players.map { p -> val done = p.id in st.voted; val sits = !done && st.votesFor(p.id).isEmpty()
-            row(face(p).size(62, 62), title(p.name, 24).stretch(), tag(T(if (done) "vote.done" else if (sits) "vote.sits" else if (p.connected) "vote.thinking" else "wait.away"), if (done) C.LIME else C.WHITE, 15)) }.toTypedArray(), pad = 0, gap = 4) }, pad = 0),
+        slot({ st.voted to st.players }) { panel(*st.players.map { p -> val done = p.id in st.voted; val sits = !done && st.votesFor(p.id).isEmpty()
+            row(face(p).size(62, 62), title(p.name, 24).stretch(), tag(T(if (done) "vote.done" else if (sits) "vote.sits" else if (p.connected) "vote.thinking" else "wait.away"), if (done) C.LIME else C.WHITE, 15)) }.toTypedArray(), fill = C.VELVET, gap = 4) }, *crowd(), pad = 0),
         slot({ session.isHost }) { if (session.isHost) button(T("vote.skip"), sp = 20) { ask(T("vote.skip.ask"), T("vote.skip.more"), T("wait.skip.yes")) { session.skipWaiting() } } else null })
 
     override fun paused() { hush(); if (visible) super.changed() }
     override fun onHide() = hush()
 }
 
-private fun Screen.scores(players: List<Player>): View = column(*players.sortedByDescending { it.score }.map { p ->
-    row(face(p).size(58, 58), title(p.name, 25).stretch(), Poster(act, "%d".format(T.locale, p.score), 40, p.color)).apply { contentDescription = "${p.name}: ${p.score}" }
-}.toTypedArray(), pad = 0, gap = 2)
+/** Everybody's points. The bars grow from [before], after [delay] ms. */
+private fun Screen.scores(players: List<Player>, delay: Long = 0, before: (Player) -> Int = { it.score }): LinearLayout { val top = players.maxOfOrNull { it.score } ?: 0
+    return column(*players.sortedByDescending { it.score }.map { p ->
+        row(face(p).size(52, 52), column(text(p.name, 16, bold = true), ScoreBar(act, p, before(p), top, delay), pad = 0, gap = 0).stretch()).apply { contentDescription = "${p.name}: ${p.score}" }
+    }.toTypedArray(), pad = 0, gap = 6)
+}
 
-/** Votes turn over from last to first, then the secret notes and scores. */
+/** Votes turn over from last to first, the best one after a drum roll, then the scores grow. */
 class ResultsScreen(g: Game) : GameScreen(g) {
     override val color = C.MUSTARD
     private var revealed = false
+    private fun best() = (st.tally.values.maxOrNull() ?: 0).let { top -> st.ballot().filter { top > 0 && st.tally[it.id] == top } }
+    override val show get() = best().map { it.playerId }.let { won -> Show(Place.JURY, color, st.players.map { p -> Doll(p.color, p.kind, if (!revealed) Mood.NERVOUS else if (p.id in won) Mood.CHEER else Mood.IDLE) }) }
 
     override fun body(): View {
-        val parts = st.ballot().sortedByDescending { st.tally[it.id] ?: 0 }
-        val top = st.tally.values.maxOrNull() ?: 0
-        val cards = parts.map { p -> card(p, top > 0 && st.tally[p.id] == top) }
-        val more = column(title(T("results.scores"), 30), scores(st.players), pad = 0)
-        val wait = 550L
-        if (!revealed) for (i in cards.indices) act.root.postDelayed({ if (visible) Sfx.play(Sfx.Kind.TICK) }, 300 + i * wait)
-        if (!revealed && act.moves()) (cards.reversed() + more).forEachIndexed { i, v ->
-            v.alpha = 0f; v.scaleX = 0.7f; v.scaleY = 0.7f
-            v.animate().alpha(1f).scaleX(1f).scaleY(1f).setStartDelay(300 + i * wait).setDuration(260).setInterpolator(android.view.animation.OvershootInterpolator())
-        }
-        revealed = true
+        val parts = st.ballot().sortedByDescending { st.tally[it.id] ?: 0 }; val best = best()
+        val cards = parts.map { p -> card(p, p in best) }
+        val live = !revealed && act.moves(); val each = minOf(520L, 2200L / maxOf(1, parts.size)); val others = parts.size - best.size
+        /** When a card turns over, counted from the last one. The winners wait for the roll. */
+        fun at(i: Int) = 350 + i * each + if (i >= others && best.isNotEmpty()) 900 else 0
+        val done = at(cards.size)
+        val more = panel(title(T("results.scores"), 30), scores(st.players, if (live) done + 200 else 0) { p -> if (live) p.score - parts.filter { it.playerId == p.id }.sumOf { st.tally[it.id] ?: 0 } else p.score })
+        if (live) {
+            (cards.reversed() + more).forEachIndexed { i, v ->
+                v.alpha = 0f; v.scaleX = 0.7f; v.scaleY = 0.7f; v.rotationX = 50f
+                v.animate().alpha(1f).scaleX(1f).scaleY(1f).rotationX(0f).setStartDelay(at(i)).setDuration(340).setInterpolator(android.view.animation.OvershootInterpolator(1.8f)).withLayer()
+                if (i < cards.size) act.root.postDelayed({ if (visible) { Sfx.play(Sfx.Kind.TICK); if (i >= others) v.buzz() } }, at(i) + 60)
+            }
+            if (best.isNotEmpty()) for (k in 0 until 7) act.root.postDelayed({ if (visible) Sfx.play(Sfx.Kind.TICK) }, at(others) - 760 + (k * (190 - k * 11)))
+            act.root.postDelayed({ revealed = true; cue(); if (visible && best.isNotEmpty()) { act.world.burst(Burst.CONFETTI); act.world.burst(Burst.APPLAUSE) } }, at(others) + 150)
+        } else revealed = true
         val mine = g.reels.filter { it.key.startsWith("${st.round}-") }
-        return page(head(T("results.title", maxOf(1, st.round))), column(*cards.toTypedArray(), more, *(if (mine.isEmpty()) emptyArray() else arrayOf<View>(button(T("results.watch"), sp = 19) { reels(mine) })), pad = 0, gap = 12),
+        return page(head(T("results.title", maxOf(1, st.round))), column(*crowd(150), *cards.toTypedArray(), more, *(if (mine.isEmpty()) emptyArray() else arrayOf<View>(button(T("results.watch"), C.VELVET, 19) { reels(mine) })), pad = 0, gap = 14),
             slot({ session.isHost to hostName }) { hostButton(T(if (st.round >= st.rules.rounds) "results.final" else "results.next"), "results.wait") { session.advance() } })
     }
 
     private fun card(p: Part, best: Boolean): View {
         val f = st.films.first { p in it.parts }; val who = st.player(p.playerId); val n = st.tally[p.id] ?: 0
         val role = session.clip(f.clipId)?.roles?.getOrNull(p.role)?.name ?: ""
-        val votes = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setGravity(Gravity.CENTER); contentDescription = T("results.votes", n)
-            addView(Poster(act, "%d".format(T.locale, n), if (best) 72 else 40, if (best) C.WHITE else C.PINK)) }
-        return panel(row(*listOfNotNull(who?.let { face(it, chatter = best).size(if (best) 104 else 60, if (best) 104 else 60) }, column(
+        val votes = Poster(act, T.count(n), if (best) 74 else 42, if (best) C.WHITE else C.PINK).apply { contentDescription = T("results.votes", n) }.size(-2)
+        return panel(row(*listOfNotNull(who?.let { (if (wordy) 44 else if (best) 104 else 60).let { s -> face(it, chatter = best, spot = best).size(s, s) } }, column(
             *(if (best) arrayOf(text(T("results.best"), 15, bold = true)) else emptyArray()), title(who?.name ?: T("nobody"), if (best) 36 else 24), text(T("vote.as", role), 15), pad = 0, gap = 0).stretch(), votes).toTypedArray(), gap = 8),
-            *(if (p.note.isEmpty()) emptyArray() else arrayOf<View>(text(T("results.note", T(p.note)), 15, bold = true))), fill = if (best) C.TOMATO else C.WHITE, gap = 6)
+            *(if (p.note.isEmpty()) emptyArray() else arrayOf<View>(text(T("results.note", T(p.note)), 15, bold = true))), gap = 6).apply {
+            if (best) { background = Ticket(C.MUSTARD, act.dp(1).toFloat(), 5f, 12f, true, act.moves()); setPadding(act.dp(18), act.dp(16), act.dp(18), act.dp(22)) }
+        }
     }
 }
 
 class FinalScreen(g: Game) : GameScreen(g) {
     private val best = st.players.maxOfOrNull { it.score } ?: 0
     private val winners = st.players.filter { it.score == best && best > 0 }
+    /** The three steps, best first; a shared place is a shared step. */
+    private val ranked = st.players.filter { best > 0 }.sortedByDescending { it.score }.map { p -> 1 + st.players.count { it.score > p.score } to p }.filter { it.first <= 3 }
     override val color = winners.firstOrNull()?.color ?: C.LIME
+    override val show get() = Show(Place.PODIUM, color, st.players.map { p -> val step = ranked.firstOrNull { it.second.id == p.id }?.first ?: 0; Doll(p.color, p.kind, if (step == 1 || best == 0) Mood.CHEER else Mood.IDLE, step) })
     init { Sfx.play(Sfx.Kind.FANFARE) }
+    override fun onShow() { act.world.burst(Burst.CONFETTI); act.root.postDelayed({ if (visible) act.world.burst(Burst.FIREWORKS) }, 900) }
 
     override fun body(): View {
-        val stars = winners.ifEmpty { st.players }
+        val stars = winners.ifEmpty { st.players }; val steps = ranked.size in 1..3 && winners.isNotEmpty()
         val size = if (stars.size == 1) 210 else if (stars.size == 2) 150 else 92
-        val crowd = Flow(act, 0, center = true).set(stars.map { face(it, chatter = true, spot = stars.size == 1).apply { layoutParams = android.view.ViewGroup.LayoutParams(act.dp(size), act.dp(size)) } })
+        val crowd = onStage { if (steps) Podium(act, ranked) else Flow(act, 0, center = true).set(stars.map { face(it, chatter = true).apply { layoutParams = android.view.ViewGroup.LayoutParams(act.dp(size), act.dp(size)) } }) }
+        if (steps || act.world.view != null) crowd.size(h = if (tall) 290 else 220)
         val head = when { winners.size == 1 -> T("final.one", winners[0].name); winners.size > 1 -> T("final.many", winners.joinToString(" + ") { it.name }); else -> T("final.none") }
-        val page = page(head(""), column(crowd, Poster(act, head, 74, C.WHITE, 3, true), panel(scores(st.players)),
-            *(if (g.reels.isEmpty()) emptyArray() else arrayOf<View>(button(T("final.watch"), C.SKY, 20) { reels(g.reels) })), button(T("final.leave"), sp = 20) { leave() }, pad = 0, gap = 10),
+        val page = page(head(""), column(Poster(act, head, 78, C.WHITE, 3, true), crowd, panel(scores(st.players, 1300) { 0 }),
+            *(if (g.reels.isEmpty()) emptyArray() else arrayOf<View>(button(T("final.watch"), C.SKY, 20) { reels(g.reels) })), button(T("final.leave"), C.VELVET, 20) { leave() }, pad = 0, gap = 12),
             slot({ session.isHost to hostName }) { hostButton(T("final.again"), "final.wait") { session.advance() } })
-        return FrameLayout(act).apply { addView(Confetti(act)); addView(page) }
+        return if (act.world.view != null) page else FrameLayout(act).apply { addView(Confetti(act)); addView(page) }
     }
 }

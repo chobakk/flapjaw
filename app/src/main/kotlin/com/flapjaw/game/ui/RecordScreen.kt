@@ -5,9 +5,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RectF
+import android.graphics.Shader
 import android.net.Uri
 import android.os.SystemClock
 import android.text.TextPaint
@@ -20,6 +21,7 @@ import com.flapjaw.game.T
 import com.flapjaw.game.audio.*
 import com.flapjaw.game.model.*
 import com.flapjaw.game.play.localPlayers
+import com.flapjaw.game.stage.*
 import kotlin.math.abs
 
 /** Asks for the microphone when it is needed, and shows the way to the phone's settings when it was refused for good. */
@@ -56,6 +58,8 @@ class RecordScreen(g: Game) : GameScreen(g) {
     private var late = false
     private var seen = false
     private var note = ""
+    /** The secret note has been turned over. */
+    private var turned = false
     private val recorder = Recorder(act); private val player = PcmPlayer(act)
     private var job = 0
     /** Last person who held the phone; the next one gets the hand-over page. */
@@ -72,6 +76,14 @@ class RecordScreen(g: Game) : GameScreen(g) {
     init { pick() }
 
     override val color get() = part?.let { st.player(it.playerId)?.color } ?: C.SKY
+    /** How far the player's mouth is open right now. */
+    private var loud = 0f
+    override val show: Show get() {
+        val p = me
+        return if (step == Step.WAIT || p == null) Show(Place.DRESSING, color, st.players.map { q -> Doll(q.color, q.kind, if (st.films.any { f -> f.parts.any { it.playerId == q.id && !it.done } }) Mood.NERVOUS else Mood.CHEER) })
+        else if (step == Step.GATE) Show(Place.DRESSING, color, listOf(Doll(p.color, p.kind, Mood.WAVE)))
+        else Show(Place.STUDIO, color, listOf(Doll(p.color, p.kind, Mood.LISTEN) { loud }), calm = true)
+    }
     override val music get() = step == Step.GATE || step == Step.CARD || step == Step.WAIT
 
     /** The film as it sounds before anyone has recorded: its own noises, and everyone mumbling their lines but [without]. */
@@ -92,21 +104,21 @@ class RecordScreen(g: Game) : GameScreen(g) {
 
     private fun pick() {
         part = mine().let { all -> all.firstOrNull { it.playerId == holder } ?: all.firstOrNull() }
-        seen = false; note = ""
+        seen = false; note = ""; turned = false
         val p = part
         if (p != null) film = st.films.first { p in it.parts }
         step = when { p == null -> Step.WAIT; p.playerId != holder -> Step.GATE; else -> landing() }
     }
     private fun landing() = if (g.takes[part!!.id] != null) Step.REVIEW else Step.CARD
 
-    private fun to(s: Step) { quiet(); step = s; refresh() }
+    private fun to(s: Step) { quiet(); step = s; refresh(if (s == Step.WATCH || s == Step.COUNT || s == Step.TAPE) 0 else 1) }
     private fun quiet() { job++; recorder.cancel(); player.stop() }
 
     override fun changed() {
         val p = part
-        if (p == null) { if (mine().isNotEmpty()) { pick(); refresh() } else super.changed() }
+        if (p == null) { if (mine().isNotEmpty()) { pick(); refresh(1) } else { super.changed(); cue() } }
         // Skipped by the host, or the part went to someone else while this player was busy
-        else if (mine().none { it.id == p.id && it.playerId == p.playerId }) { quiet(); shut(); pick(); refresh() }
+        else if (mine().none { it.id == p.id && it.playerId == p.playerId }) { quiet(); shut(); pick(); refresh(1) }
         else if (clipLess && clip != null) refresh()
         else super.changed()
     }
@@ -127,13 +139,15 @@ class RecordScreen(g: Game) : GameScreen(g) {
     private fun card(): View {
         val c = clip!!; val r = role; val p = part!!; val ears = headphones()
         guide(c, if (seen && ears) p.role else -1) {}
-        val still = StageView(act).apply { load(c); still(r.cues.firstOrNull()?.let { (it.startMs + it.endMs) / 2 } ?: 0, p.role) }
+        val still = still(c, r.cues.firstOrNull()?.let { (it.startMs + it.endMs) / 2 } ?: 0, p.role)
         return page(head(T("card.you", me?.name ?: "")), column(FrameLayout(act).apply { addView(still, FrameLayout.LayoutParams(-1, act.dp(if (tall) 220 else 130), Gravity.CENTER)) },
             Poster(act, r.name, 56, C.WHITE, 2),
-            *(if (p.note.isEmpty()) emptyArray() else arrayOf<View>(panel(title(T("card.note"), 22), text(T(p.note), 20, bold = true), text(T("card.note.more"), 14), fill = C.WHITE, gap = 4).apply { rotation = -1.2f })), text(r.blurb, 20, bold = true), text(c.premise),
-            *(if (ears) emptyArray() else arrayOf<View>(text(T("card.ears"), 14))), *(if (note.isEmpty()) emptyArray() else arrayOf<View>(tag(note))), pad = 0, gap = 10),
+            *(if (p.note.isEmpty()) emptyArray() else arrayOf<View>(Flip(act, panel(title(T("card.note"), 26).centered(), fill = C.TOMATO).apply { setGravity(Gravity.CENTER); background = Ticket(C.TOMATO, act.dp(1).toFloat(), 5f, 12f, true, act.moves()) },
+                panel(title(T("card.note"), 22), text(T(p.note), 20, bold = true), text(T("card.note.more"), 14), gap = 4), turned) { turned = true }.apply { rotation = -1.2f })),
+            panel(*listOfNotNull(text(r.blurb, 19, bold = true), text(c.premise, 16), if (ears) null else text(T("card.ears"), 14)).toTypedArray(), fill = C.VELVET),
+             *(if (note.isEmpty()) emptyArray() else arrayOf<View>(tag(note))), pad = 0, gap = 10),
             column(button(T(if (seen) "card.record" else "card.watch"), C.INK, 28) { if (seen) roll() else to(Step.WATCH) },
-                button(T(if (seen) "card.watch.again" else "card.record.now"), sp = 19) { if (seen) to(Step.WATCH) else roll() }, pad = 0, gap = 8))
+                button(T(if (seen) "card.watch.again" else "card.record.now"), C.VELVET, 19) { if (seen) to(Step.WATCH) else roll() }, pad = 0, gap = 8))
     }
 
     private fun roll() { val p = part; if (!headphones()) guide = null /* a long film needs the memory */; withMic { if (p != null && p.id == part?.id) to(Step.COUNT) } }
@@ -147,7 +161,7 @@ class RecordScreen(g: Game) : GameScreen(g) {
         // A tall phone has room for a big face over the line; a short one gets them side by side
         val label = text("", 18, bold = true); val line = title("", 34).apply { minLines = 2; maxLines = 3 }
         if (tall) { label.centered(); line.centered() }
-        val meter = PuppetView(act, me?.color ?: C.MUSTARD, me?.kind ?: 0, spot = true)
+        val meter = PuppetView(act, me?.color ?: C.MUSTARD, me?.kind ?: 0, spot = true); val vu = Meter(act); val doll = onStage { meter }
         val recording = step != Step.WATCH
         // The label counts down in whole seconds, so text is only set when it differs
         fun say(t: Int) {
@@ -158,7 +172,7 @@ class RecordScreen(g: Game) : GameScreen(g) {
             if (label.text != a) label.text = a; if (line.text.toString() != b) line.text = b
         }
         say(0); follow = ::say
-        val picture = FrameLayout(act).apply { addView(stage, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER)) }
+        val picture = FrameLayout(act).apply { clipChildren = false; addView(stage.framed(), FrameLayout.LayoutParams(-1, -2, Gravity.CENTER)) }
         when (step) {
             Step.WATCH -> { val run = job; label.text = T("busy.sound"); line.text = ""
                 fun over() { if (run == job) { seen = true; to(Step.CARD) } }
@@ -167,22 +181,25 @@ class RecordScreen(g: Game) : GameScreen(g) {
                     stage.run(focus) { val t = if (pcm != null) player.positionMs else (SystemClock.uptimeMillis() - start).toInt().also { if (it >= c.lengthMs) stage.post { over() } }; say(minOf(t, c.lengthMs)); t } } }
             Step.COUNT -> {
                 Focus.take(act, recorder, true) {} // now already, so that music has faded out when the recording starts; quiet() lets go
-                val n = Poster(act, T.count(3), 190, me?.color ?: C.MUSTARD, center = true).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE }
-                picture.addView(n, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER)); val run = job
-                fun tick(i: Int) { if (run != job) return; if (i == 0) return to(Step.TAPE); n.text = T.count(i); Sfx.play(Sfx.Kind.TICK); n.scaleX = 1.3f; n.scaleY = 1.3f; n.animate().scaleX(1f).scaleY(1f).setDuration(250); n.postDelayed({ tick(i - 1) }, 800) }
+                val n = Poster(act, T.count(3), 170, center = true).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE }
+                val ring = Leader(act); picture.addView(ring, FrameLayout.LayoutParams(-1, -1)); picture.addView(n, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER)); val run = job
+                fun tick(i: Int) { if (run != job) return; if (i == 0) return to(Step.TAPE); n.text = T.count(i); Sfx.play(Sfx.Kind.TICK); ring.beat(); picture.shake(); n.buzz()
+                    if (act.moves()) { n.scaleX = 2.1f; n.scaleY = 2.1f; n.alpha = 0.3f; n.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(260).setInterpolator(android.view.animation.OvershootInterpolator(1.4f)).withLayer() }
+                     n.postDelayed({ tick(i - 1) }, 800) }
                 n.post { tick(3) }
             }
             else -> { val run = job
                 recorder.start(recordMs(c, r), { if (run == job) took(it) }, { if (run == job) { note = T("rec.fail"); to(landing()); quiet() } }) // quiet: an older take must not start playing into a call
                 val film = if (headphones()) guide?.takeIf { it.key == c to focus }?.pcm else null; var rolling = false
-                stage.run(focus) { val t = recorder.positionMs; if (!rolling && t > 0 && film != null && run == job) { rolling = true; player.play(if (t < 40) film else film.copyOfRange(msToSamples(t).coerceAtMost(film.size), film.size)) {} }; meter.jaw = ((recorder.level - 0.16f) * 2.2f).coerceIn(0f, 1f); say(t); t } }
+                stage.run(focus) { val t = recorder.positionMs; if (!rolling && t > 0 && film != null && run == job) { rolling = true; player.play(if (t < 40) film else film.copyOfRange(msToSamples(t).coerceAtMost(film.size), film.size)) {} }; loud = ((recorder.level - 0.16f) * 2.2f).coerceIn(0f, 1f); meter.jaw = loud; vu.level = loud; say(t); t } }
         }
-        if (step == Step.TAPE) picture.addView(tag(T("tape.on"), C.TOMATO), FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { val m = act.dp(12); setMargins(m, m, m, m) })
-        val low = if (tall) column(meter.size(180, 180).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER }, label, line, pad = 0, gap = 2) else row(meter.size(96, 96), column(label, line, pad = 0, gap = 0).stretch(), gap = 8)
-        val foot = if (recording) button(T("tape.over"), sp = 20) { to(Step.COUNT) } else button(T("tape.skip"), C.INK) { seen = true; roll() }
+        if (step == Step.TAPE) picture.addView(text(T("tape.on"), 16, C.WHITE, bold = true).apply { background = Lamp(act); setPaddingRelative(act.dp(26), act.dp(5), act.dp(14), act.dp(7)) }, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { val m = act.dp(12); setMargins(m, m, m, m) })
+        val low = if (tall) column(doll.size(170, 170).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER }, label, line, pad = 0, gap = 2) else row(doll.size(96, 96), column(label, line, pad = 0, gap = 0).stretch(), gap = 8)
+        val foot = if (recording) button(T("tape.over"), C.VELVET, 20) { to(Step.COUNT) } else button(T("tape.skip"), C.INK, if (tall) 26 else 20) { seen = true; roll() }
         return LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
-            addView(picture); addView(strip, LinearLayout.LayoutParams(-1, act.dp(104)))
+            addView(picture); addView(strip, LinearLayout.LayoutParams(-1, act.dp(if (tall) 104 else 84)))
+            if (step == Step.TAPE) addView(vu, LinearLayout.LayoutParams(-1, act.dp(24)).apply { val m = act.dp(18); setMargins(m, act.dp(8), m, 0) })
             addView(scroll(FrameLayout(act).apply { val p = act.dp(18); setPadding(p, act.dp(8), p, 0); addView(low) }).fill())
             addView(FrameLayout(act).apply { val p = act.dp(18); setPadding(p, act.dp(6), p, act.dp(14)); addView(foot) })
         }
@@ -215,7 +232,7 @@ class RecordScreen(g: Game) : GameScreen(g) {
 
     private fun review(): View {
         val c = clip!!
-        val stage = StageView(act).apply { load(c) }
+        val stage = StageView(act).apply { load(c); framed() }
         val status = text("", 17, bold = true).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         val play = { hear(stage, 0, recordMs(c, role)) { status.text = it } }
         val run = job
@@ -234,19 +251,19 @@ class RecordScreen(g: Game) : GameScreen(g) {
         session.submit(p.id, Performance(t.pcm, t.fx))
         g.takes -= p.id // the session keeps it, and in less memory
         // The session usually moved us on already; if it is still travelling, move on by ourselves
-        if (part?.id == p.id) { pick(); refresh() }
+        if (part?.id == p.id) { pick(); refresh(1) }
     }
 
     private fun booth(): View {
         val c = clip!!; val t = take!!
-        val stage = StageView(act).apply { load(c); still(role.cues.firstOrNull()?.startMs ?: 0) }
+        val stage = StageView(act).apply { load(c); still(role.cues.firstOrNull()?.startMs ?: 0); framed() }
         val status = text(T("booth.try.more"), 14, bold = true)
         val rack = ArrayList<Slot>()
         fun set(fx: List<FxSlot>) { quiet(); stage.halt(); t.fx = fx; rack.forEach { it.update() } }
         // Preview only the first lines: the whole film through six effects would take too long
         val first = maxOf(0, (role.cues.firstOrNull()?.startMs ?: 0) - 300)
         rack += slot({ t.fx.map { it.fx } }) {
-            if (t.fx.isEmpty()) text(T("booth.none"), 17) else column(*t.fx.mapIndexed { i, s ->
+            if (t.fx.isEmpty()) panel(text(T("booth.none"), 17), fill = C.VELVET) else column(*t.fx.mapIndexed { i, s ->
                 panel(row(title("${i + 1}. " + T("fx.${s.fx}"), 23).stretch(),
                     square("↑", T("booth.up", T("fx.${s.fx}")), enabled = i > 0) { set(t.fx.toMutableList().apply { add(i - 1, removeAt(i)) }) },
                     square("↓", T("booth.down", T("fx.${s.fx}")), enabled = i < t.fx.size - 1) { set(t.fx.toMutableList().apply { add(i + 1, removeAt(i)) }) },
@@ -265,18 +282,18 @@ class RecordScreen(g: Game) : GameScreen(g) {
     private fun waiting(): View {
         val list = slot({ listOf(st.films, st.openParts, st.players) }) {
             val parts = st.films.flatMap { it.parts }.filter { it.playerId >= 0 }
-            column(*st.players.filter { p -> parts.any { it.playerId == p.id } }.map { p ->
+            panel(*st.players.filter { p -> parts.any { it.playerId == p.id } }.map { p ->
                 val left = parts.filter { it.playerId == p.id && !it.done }; val now = left.any { it.id in st.openParts }
                 row(face(p, chatter = now && p.connected).size(64, 64), title(p.name, 24).stretch(),
                     tag(T(when { left.isEmpty() -> "wait.done"; left.any { it.id in sent } -> "wait.sending"; !p.connected -> "wait.away"; now -> "wait.recording"; else -> "wait.next" }), if (left.isEmpty()) C.LIME else if (now) C.PINK else C.WHITE, 15))
-            }.toTypedArray(), pad = 0, gap = 4)
+            }.toTypedArray(), fill = C.VELVET, gap = 4)
         }
         // A voice can get lost with the connection; the take is still here, so offer it again
         val again = slot({ late && sent.any { st.part(it)?.done == false } }) { if (!late || sent.none { st.part(it)?.done == false }) null else button(T("wait.again"), sp = 19) {
             sent.filter { st.part(it)?.done == false }.forEach { id -> session.performance(id)?.let { session.submit(id, it) } }
         } }
         val foot = slot({ session.isHost to hostName }) { if (session.isHost) button(T("wait.skip"), sp = 20) { ask(T("wait.skip.ask"), T("wait.skip.more"), T("wait.skip.yes")) { session.skipWaiting() } } else null }
-        return page(head(""), column(Poster(act, T("wait.title"), 58, C.WHITE, 2), text(T("wait.more"), 18), list, again, pad = 0, gap = 12), foot)
+        return page(head(""), column(Poster(act, T("wait.title"), 58, C.WHITE, 2), text(T("wait.more"), 18), list, again, *crowd(), pad = 0, gap = 12), foot)
     }
 
     override fun paused() {
@@ -291,7 +308,7 @@ class RecordScreen(g: Game) : GameScreen(g) {
 }
 
 /** On a shared phone nothing secret shows until the right person says they hold it. */
-fun GameScreen.handOver(p: Player, more: String, onTap: () -> Unit): View = page(head(""), column(Poster(act, T("gate.title", p.name), 64, C.WHITE, 3, true), face(p, chatter = true, spot = true).fill(),
+fun GameScreen.handOver(p: Player, more: String, onTap: () -> Unit): View = page(head(""), column(Poster(act, T("gate.title", p.name), 64, C.WHITE, 3, true), onStage { face(p, chatter = true) }.apply { minimumHeight = act.dp(120) }.fill(),
     text(more, 18, bold = true).centered(), pad = 0), button(T("gate.go", p.name), C.INK, 28, onTap = onTap))
 
 fun T.count(i: Int): String = "%d".format(locale, i)
@@ -302,40 +319,51 @@ fun LinearLayout.sameHeight() = apply { for (i in 0 until childCount) getChildAt
 class CueStrip(ctx: Context, private val clip: Clip, private val role: Int) : View(ctx) {
     private val u = ctx.dp(1).toFloat()
     private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val words = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.bold(ctx); textSize = 17 * resources.displayMetrics.scaledDensity; color = C.INK }
-    private var t = 0
+    private val cues = clip.roles[role].cues; private val others = clip.roles.indices.filter { it != role }
+    private val perMs = u * 0.085f; private var t = 0
+    private var cloth: Shader? = null; private var waiting: Shader? = null; private var live: Shader? = null; private val mark = Path()
+    /** Room for each line's words: up to the next line. Doesn't change while the strip runs. */
+    private var room = FloatArray(0); private var hints = emptyList<String>()
     init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
     fun show(ms: Int) { t = ms; invalidate() }
 
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        val clamp = Shader.TileMode.CLAMP
+        fun enamel(c: Int) = LinearGradient(0f, 14 * u, 0f, h - 34 * u, intArrayOf(lit(c, 0.45f), c, dim(c, 0.15f)), null, clamp)
+        cloth = LinearGradient(0f, 0f, 0f, h.toFloat(), 0xFF1A0D31.toInt(), 0xFF38215F.toInt(), clamp); waiting = enamel(C.MUSTARD); live = enamel(C.TOMATO)
+        room = FloatArray(cues.size) { i -> (cues.getOrNull(i + 1)?.let { (it.startMs - cues[i].startMs) * perMs } ?: (2f * w)) - 18 * u }
+        hints = cues.mapIndexed { i, q -> TextUtils.ellipsize(q.hint, words, maxOf(0f, room[i]), TextUtils.TruncateAt.END).toString() }
+        mark.reset(); mark.moveTo(-10 * u, 0f); mark.lineTo(10 * u, 0f); mark.lineTo(0f, 14 * u); mark.close()
+    }
+
     override fun onDraw(c: Canvas) {
-        val w = width.toFloat(); val h = height.toFloat(); val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
-        p.style = Paint.Style.FILL; p.color = C.WHITE; c.drawRect(0f, 0f, w, h, p)
-        val now = w * 0.24f; val perMs = u * 0.085f
+        val w = width.toFloat(); val h = height.toFloat(); val rtl = layoutDirection == LAYOUT_DIRECTION_RTL; val now = w * 0.24f
+        p.style = Paint.Style.FILL; p.shader = cloth; c.drawRect(0f, 0f, w, h, p); p.shader = null
         // Time runs in reading direction
         fun x(ms: Int) = (now + (ms - t) * perMs).let { if (rtl) w - it else it }
-        val cues = clip.roles[role].cues
-        cues.forEachIndexed { i, q ->
-            val a = minOf(x(q.startMs), x(q.endMs)); val b = maxOf(x(q.startMs), x(q.endMs))
-            val on = t in q.startMs until q.endMs
-            val next = cues.getOrNull(i + 1)?.let { x(it.startMs) } ?: if (rtl) -w else 2 * w
-            val room = abs(next - x(q.startMs)) - 18 * u
-            if (b < -room && !rtl || a > w + room && rtl || a > w && !rtl || b < 0 && rtl) return@forEachIndexed
-            val r = RectF(a, 14 * u, b, h - 34 * u)
-            p.style = Paint.Style.FILL; p.color = if (on) C.TOMATO else if (q.endMs <= t) C.WHITE else C.MUSTARD
-            c.save(); c.translate(2.5f * u, 2.5f * u); c.drawRoundRect(r, 5 * u, 5 * u, p); c.restore()
-            p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f * u; p.color = C.INK; c.drawRoundRect(r, 5 * u, 5 * u, p)
-            val s = TextUtils.ellipsize(q.hint, words, maxOf(0f, room), TextUtils.TruncateAt.END).toString()
-            words.textAlign = if (rtl) Paint.Align.RIGHT else Paint.Align.LEFT
-            c.drawText(s, if (rtl) b - 8 * u else a + 8 * u, r.centerY() + 6 * u, words)
+        val at = x(t); val top = 14 * u; val low = h - 34 * u
+        // Seconds pass as faint pegs
+        p.color = 0x2EFFF6E3; for (s in 0..clip.lengthMs / 1000) { val q = x(s * 1000); if (q in 0f..w) c.drawRect(q - u / 2, 5 * u, q + u / 2, h - 6 * u, p) }
+        for (i in cues.indices) { val q = cues[i]
+            val a = minOf(x(q.startMs), x(q.endMs)); val b = maxOf(x(q.startMs), x(q.endMs)); val on = t in q.startMs until q.endMs; val over = q.endMs <= t
+            if (if (rtl) a > w + room[i] || b < 0 else b < -room[i] || a > w) continue
+            if (on) Soft.draw(c, a, top, b, low, 12 * u, C.TOMATO)
+            p.color = C.NIGHT; c.drawRoundRect(a, top + 3 * u, b, low + 4 * u, 7 * u, 7 * u, p)
+            p.color = if (over) 0xFF6B5A8C.toInt() else C.WHITE; p.shader = if (over) null else if (on) live else waiting; c.drawRoundRect(a, top, b, low, 7 * u, 7 * u, p); p.shader = null
+            p.color = C.WHITE.alpha(0.3f); c.drawRoundRect(a + 4 * u, top + 3 * u, b - 4 * u, top + 10 * u, 4 * u, 4 * u, p)
         }
-        p.style = Paint.Style.FILL
-        val others = clip.roles.indices.filter { it != role }
-        others.forEachIndexed { row, k ->
-            val y = h - 27 * u + row * 20 * u / others.size
-            p.color = clip.roles[k].color
-            for (q in clip.roles[k].cues) c.drawRect(minOf(x(q.startMs), x(q.endMs)), y, maxOf(x(q.startMs), x(q.endMs)), y + minOf(8 * u, 20 * u / others.size - 2 * u), p)
+        // Words over all blocks: they may run on past the end of their own
+        for (i in cues.indices) { val q = cues[i]; val from = x(q.startMs); if (if (rtl) from > w + room[i] || from < 0 else from < -room[i] || from > w) continue
+            words.textAlign = if (rtl) Paint.Align.RIGHT else Paint.Align.LEFT; val inside = abs(x(q.endMs) - from) - 12 * u; val y = (top + low) / 2 + 6 * u; val tx = if (rtl) from - 9 * u else from + 9 * u
+            if (words.measureText(hints[i]) > inside) { words.style = Paint.Style.STROKE; words.strokeWidth = 4 * u; words.color = if (q.endMs <= t) 0xFF6B5A8C.toInt() else 0xFFFFE3A0.toInt(); words.strokeJoin = Paint.Join.ROUND; c.drawText(hints[i], tx, y, words); words.style = Paint.Style.FILL }
+            words.color = C.INK; c.drawText(hints[i], tx, y, words)
         }
-        p.color = C.INK; c.drawRect(0f, 0f, w, 2.5f * u, p); c.drawRect(0f, h - 2.5f * u, w, h, p)
-        val at = x(t); c.drawRect(at - 2 * u, 0f, at + 2 * u, h, p)
-        c.drawPath(Path().apply { moveTo(at - 9 * u, 0f); lineTo(at + 9 * u, 0f); lineTo(at, 13 * u); close() }, p)
+        for (row in others.indices) {
+            val r = clip.roles[others[row]]; val y = h - 25 * u + row * 20 * u / others.size; val thick = minOf(8 * u, 20 * u / others.size - 2 * u)
+            p.color = r.color; for (q in r.cues) c.drawRoundRect(minOf(x(q.startMs), x(q.endMs)), y, maxOf(x(q.startMs), x(q.endMs)), y + thick, thick / 2, thick / 2, p)
+        }
+        p.color = BRASS[2]; c.drawRect(0f, 0f, w, 2 * u, p); c.drawRect(0f, h - 2 * u, w, h, p)
+        Soft.draw(c, at - u, 0f, at + u, h, 9 * u, 0xFFFFC94A.toInt().alpha(0.7f))
+        p.color = C.PAPER; c.drawRect(at - 1.5f * u, 0f, at + 1.5f * u, h, p); c.save(); c.translate(at, 0f); p.color = BRASS[1]; c.drawPath(mark, p); c.restore()
     }
 }
