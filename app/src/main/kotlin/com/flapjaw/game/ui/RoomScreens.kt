@@ -41,7 +41,7 @@ class OpenRoomScreen(act: MainActivity) : DoorScreen(act) {
     override val color = C.TEAL
     override val show get() = Show(Place.FOYER, color, listOf(Doll(C.PLAYERS[4], 4, if (working.isEmpty()) Mood.WAVE else Mood.NERVOUS)))
     override fun content(): View = if (working.isNotEmpty()) waiting() else page(bar(T("home.open")), column(
-        nameField(), onStage { PuppetView(act, C.PLAYERS[4], 4, chatter = true, spot = false) }.size(250, 250).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER },
+        nameField(), onStage { PuppetView(act, C.PLAYERS[4], 4, chatter = true, spot = false) }.apply { minimumHeight = act.dp(230) }.fill(),
         sameWifi(), pad = 0, gap = 14), button(T("open.go"), C.INK, 28) { enter(T("open.busy")) { ok, no -> Sessions.host(act, ok, no) } })
 }
 

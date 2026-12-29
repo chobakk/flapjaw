@@ -56,7 +56,7 @@ class VoteScreen(g: Game) : GameScreen(g) {
         if (gate) return handOver(v, T("vote.gate")) { gate = false; refresh(1) }
         val cards = st.ballot().map { p -> slot({ (chosen == p.id) to (hearing == p.id) }) { card(p, v) } }
         return page(head(""), column(Poster(act, T(if (st.rules.mode == GameMode.VERSUS) "vote.duel" else "vote.title", v.name), 50, C.WHITE, 3), text(T("vote.more")), *cards.toTypedArray(), *crowd(), pad = 0, gap = 10),
-            slot({ chosen }) { button(if (chosen < 0) T("vote.pick") else T("vote.go", st.part(chosen)?.let { name(it.playerId) } ?: ""), C.INK, 28, enabled = chosen >= 0, sound = Sfx.Kind.STAMP) { cast(v) } })
+            slot({ chosen }) { button(if (chosen < 0) T("vote.pick") else T("vote.go", st.part(chosen)?.let { name(it.playerId) } ?: ""), C.INK, 28, enabled = chosen >= 0) { cast(v) } })
     }
 
     private fun card(p: Part, v: Player): View {
@@ -68,7 +68,7 @@ class VoteScreen(g: Game) : GameScreen(g) {
             else button(T(if (hearing == p.id) "vote.stop" else "vote.hear"), C.SKY, 17) { if (hearing == p.id) { hush(); changed() } else hear(p, role) }).toTypedArray(), gap = 8),
             fill = if (on) C.MUSTARD else C.WHITE).apply {
             setPadding(act.dp(12), act.dp(8), act.dp(12), act.dp(12)); isSelected = on
-            if (own) alpha = 0.55f else { isFocusable = true; setOnClickListener { buzz(); Sfx.play(Sfx.Kind.TICK); chosen = p.id; changed() } }
+            if (own) alpha = 0.55f else { isFocusable = true; setOnClickListener { buzz(); if (chosen != p.id) Sfx.play(Sfx.Kind.STAMP); chosen = p.id; changed() } }
         }
         return if (!on) card else FrameLayout(act).apply { clipChildren = false; addView(card); addView(Stamp(act, fresh), FrameLayout.LayoutParams(act.dp(50), act.dp(50), Gravity.START or Gravity.BOTTOM).apply { marginStart = act.dp(36); bottomMargin = act.dp(3) }) }
     }

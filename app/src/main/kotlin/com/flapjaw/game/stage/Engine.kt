@@ -158,7 +158,7 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
     /** Which room the camera is at, counted in rooms along the house. */
     private val here = Spring(0f, 5.2f, 1f); private val tint = Array(3) { Spring(1f, 6f, 1f) }; private val touch = Array(2) { Spring(0f, 4f, .8f) }
     private val frame = Frame(); private val mood = LIGHT[0].copyOf()
-    /** 1 when a page has only the empty dressing room behind it: all of that is out of focus. */
+    /** See [behind]; 1 when all is out of focus. */
     private val haze = Spring(0f, 5f, 1f)
     /** Light comes up once the room and its cast have been modelled. */
     private var dawn = 0f; val bright get() = dawn > .9f
@@ -170,8 +170,13 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
     /** Nothing will move until the next call: no need to draw again. */
     val still get() = now.calm && grace <= 0 && rail.x == rail.to && hem.x == hem.to
 
+    /** Pages that read from right to left have their cast stand that way too. */
+    var mirror = false
+    /** The page has no place for its cast: the theatre is only its background, out of focus. */
+    private var behind = false
     /** [moves] false: no way there either, the new picture is just there. */
-    fun show(s: Show, moves: Boolean = !s.calm) {
+    fun show(s: Show, moves: Boolean = !s.calm, behind: Boolean = s.calm && s.cast.isEmpty()) {
+        this.behind = behind
         val going = s.place != now.place && !first; val list = if (s.cast.isEmpty() && s.place == Place.DRESSING) EXTRAS else s.cast.take(8)
         val same = !going && s.calm && now.calm && list.map { Triple(it.color, it.kind, it.mood) } == cast.map { Triple(it.color, it.kind, it.mood) }
         now = Show(s.place, s.color, list, s.calm); here.to = s.place.ordinal.toFloat(); for (i in 0..2) tint[i].to = light(s.color, 16 - i * 8)
@@ -198,7 +203,7 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
         val r0 = if (m == 0) 0 else (1..3 - more).maxByOrNull { r -> minOf(aspect / (across(r) * GAP + .5f), 1 / height(r + more)) }!!.let { if (it > 1 && n <= 3 && aspect > n * .5f) 1 else it }
         rows = r0 + more; val per = across(r0)
         fun stand(i: Int, x: Float, row: Int, y: Float) { val a = cast[i]; a.alone = n == 1; a.x.to = x; a.z.to = -row * DEEP; a.floor.to = y; a.turned = -x * .06f; if (a.x.x > 90) { a.x.jump(x); a.z.jump(a.z.to); a.floor.jump(y) } }
-        var i = 0; for (r in 0 until r0) { val here = if (r == r0 - 1) m - i else minOf(ceil(m / r0.toFloat()).toInt(), m - i); for (c in 0 until here) stand(rest[i++], (c - (here - 1) / 2f) * GAP, r, r * RISE * if (podium) .8f else 1f) }
+        var i = 0; for (r in 0 until r0) { val here = if (r == r0 - 1) m - i else minOf(ceil(m / r0.toFloat()).toInt(), m - i); for (c in 0 until here) stand(rest[i++], (c - (here - 1) / 2f) * if (mirror) -GAP else GAP, r, r * RISE * if (podium) .8f else 1f) }
         val places = best.indices.map { (it - (best.size - 1) / 2f) * GAP }.sortedBy { abs(it) * 2 + if (it > 0) .1f else 0f }
         for ((k, b) in best.withIndex()) stand(b, places[k], r0, r0 * RISE * .8f + (top - list[b].step + 1) * STEP + if (r0 > 0) STEP else 0f)
         frame.cup = if (podium) places[0] else 0f; frame.cupZ = -r0 * DEEP
@@ -210,6 +215,9 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
     /** Where the page shows its film, like [aim]; [hw] 0 = no film, and the cinema's screen hangs where it looks best. */
     fun film(x: Float, y: Float, hw: Float, hh: Float) { pane.to = if (hw > 0) 1f else 0f; if (hw > 0) { val f = frame.film; f[0] = x; f[1] = y; f[2] = hw; f[3] = hh } }
     private val pane = Spring(0f, 9f, 1f)
+    /** The red lamp in the studio, lit while the microphone listens. */
+    fun live(on: Boolean) { lamp = if (on) 1f else 0f; if (now.calm) frame.live = lamp }
+    private var lamp = 0f
 
     /** The puppet at a spot on the screen, -1..1; it jumps, and the camera leans that way for a moment. */
     fun poke(px: Float, py: Float): Boolean {
@@ -237,8 +245,8 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
         rail.step(d); hem.to = rail.x; hem.step(d); if (abs(rail.x - rail.to) < .003f && abs(rail.v) < .02f) { rail.jump(rail.to); hem.to = rail.to; if (now.calm || abs(hem.x - hem.to) < .003f && abs(hem.v) < .02f) hem.jump(rail.to) }
         if (calm || first) { here.jump(here.to); for (q in tint) q.jump(q.to); for (q in touch) q.jump(0f); if (calm) flash = 0f }
         if (calm || first) pane.jump(pane.to) else pane.step(d); frame.filmed = pane.x
-        var loud = 0f; if (jaws != null) for (j in jaws) loud = maxOf(loud, j); frame.loud += (loud - frame.loud) * minOf(1f, d * 9)
-        haze.to = if (now.calm && now.cast === EXTRAS) 1f else 0f; if (calm || first) haze.jump(haze.to) else haze.step(d)
+        var loud = 0f; if (jaws != null) for (j in jaws) loud = maxOf(loud, j); frame.loud += (loud - frame.loud) * minOf(1f, d * 9); frame.live += (lamp - frame.live) * if (calm) 1f else minOf(1f, d * 16)
+        haze.to = if (behind) 1f else 0f; if (calm || first) haze.jump(haze.to) else haze.step(d)
         val up = rooms[now.place.ordinal] != null && cast.all { shape(it.kind) != null }; if (up) dawn = if (calm) 1f else minOf(1f, dawn + dt * 2.5f)
         val was = here.x; if (!calm) { time += dt; here.step(d); for (q in tint) q.step(d); for (q in touch) q.step(d); flash *= exp(-dt * 7f) }
         if (abs(here.x - here.to) < .0005f) here.jump(here.to)

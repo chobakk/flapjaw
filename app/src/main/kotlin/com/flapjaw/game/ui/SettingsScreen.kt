@@ -11,6 +11,7 @@ import com.flapjaw.game.audio.RATE
 import com.flapjaw.game.audio.Recorder
 import com.flapjaw.game.audio.Sfx
 import com.flapjaw.game.audio.msToSamples
+import com.flapjaw.game.stage.*
 import com.flapjaw.game.update.AboutScreen
 import org.json.JSONException
 import org.json.JSONObject
@@ -108,6 +109,8 @@ class MicScreen(act: MainActivity) : Screen(act) {
     private var takeDelay = 0
     private var clock: (() -> Int)? = null
     private var note = ""
+    /** Listens along. The mouth to clap to stays on the page: the theatre is a picture or two behind it, which would spoil the measuring. */
+    override val show get() = Show(Place.STUDIO, color, listOf(Doll(C.TOMATO, 1, Mood.LISTEN) { if (take == null && clock != null) recorder.level else 0f }), calm = !tall)
 
     override fun content(): View {
         val delay = text(T("mic.now", act.prefs.micDelayMs), 18, bold = true)
@@ -130,15 +133,15 @@ class MicScreen(act: MainActivity) : Screen(act) {
             text(note.ifEmpty { T("mic.how") }, 18, bold = note.isNotEmpty()), beat,
             if (clock != null) button(T("mic.stop")) { stop(); refresh() } else button(T(if (take == null) "mic.clap" else "mic.again"), if (take == null) C.INK else C.WHITE) { withMic { record() } },
             delay, slide, text(T("mic.slide"), 16),
-            button(T("mic.play"), if (take == null) C.WHITE else C.INK, enabled = take != null && clock == null) { play() }, pad = 0))
+            button(T("mic.play"), if (take == null) C.WHITE else C.INK, enabled = take != null && clock == null) { play() }, *(if (tall && act.world.view != null) arrayOf(onStage { View(act) }.apply { minimumHeight = act.dp(150) }.fill()) else emptyArray()), pad = 0))
     }
 
     private fun record() {
-        stop(); note = T("mic.listening"); takeDelay = act.prefs.micDelayMs; clock = { recorder.positionMs }; refresh()
+        stop(); note = T("mic.listening"); takeDelay = act.prefs.micDelayMs; clock = { recorder.positionMs }; act.world.live(true); refresh()
         recorder.start(length, { heard(it) }, { stop(); note = T("rec.fail"); refresh() })
     }
     fun heard(pcm: ShortArray) {
-        clock = null; take = pcm
+        clock = null; take = pcm; act.world.live(false)
         val late = clapDelay(pcm, beats)
         if (late == null) note = T("mic.none") else { act.prefs.micDelayMs = (takeDelay + late).coerceIn(0, 400); note = T("mic.set") }
         refresh()
@@ -148,7 +151,7 @@ class MicScreen(act: MainActivity) : Screen(act) {
         clock = { player.positionMs }; note = T("mic.check"); refresh()
         player.play(shift(t, act.prefs.micDelayMs - takeDelay)) { clock = null; refresh() }
     }
-    private fun stop() { recorder.cancel(); player.stop(); clock = null; note = "" }
+    private fun stop() { act.world.live(false); recorder.cancel(); player.stop(); clock = null; note = "" }
     override fun paused() { if (clock != null) { stop(); refresh() } }
     override fun onHide() = stop()
     override fun backPressed() = shut()

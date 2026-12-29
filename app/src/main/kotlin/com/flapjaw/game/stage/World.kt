@@ -14,6 +14,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewTreeObserver
 import com.flapjaw.game.MainActivity
+import com.flapjaw.game.T
 import com.flapjaw.game.audio.Sfx
 import com.flapjaw.game.ui.buzz
 import com.flapjaw.game.ui.moves
@@ -68,10 +69,13 @@ class World(private val act: MainActivity) {
         now = still; this.at = at; this.film = film; seen.fill(-1); shown.fill(-1); jaws.fill(-1f)
         // The view is empty, so a finger on it means the puppet behind it. Scrolling still works: the touch isn't kept
         at?.setOnTouchListener { p, e -> if (e.action == MotionEvent.ACTION_DOWN) { p.getLocationInWindow(place); poke(place[0] + e.x, place[1] + e.y) }; false }
-        v.later { show(still, moves); if (film == null) film(0f, 0f, 0f, 0f); if (at == null) aim(0f, -.2f, .9f, .5f) }; talk(true); look()
+        val rtl = T.rtl; v.later { mirror = rtl; show(still, moves, at == null && film == null); if (film == null) film(0f, 0f, 0f, 0f); if (at == null) aim(0f, -.2f, .9f, .5f) }; talk(true); look()
     }
     /** Fires once over the page's show, with its noise; only the noise where nothing may move. */
     fun burst(b: Burst) { Sfx.play(when (b) { Burst.FLASH -> Sfx.Kind.FLASH; Burst.APPLAUSE -> Sfx.Kind.APPLAUSE; else -> Sfx.Kind.POP }); if (moves) gl?.later { burst(b) } }
+
+    /** The studio's red lamp. */
+    fun live(on: Boolean) { gl?.later { live(on) } }
 
     private var shut = false; private var pulls = 0; private var rang = -9999L
     /** Draws the curtain over the 3D picture or opens it. */

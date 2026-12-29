@@ -43,7 +43,8 @@ class CastScreen(g: Game) : GameScreen(g) {
             else panel(title(T("cast.duel", names[0], names[1]), 28), text(T("cast.duel.more", session.clip(f.clipId)?.roles?.getOrNull(f.duelRole)?.name ?: "…")), fill = C.MUSTARD, gap = 2)
         }
         return page(head(T("cast.title", maxOf(1, st.round), st.rules.rounds)),
-            column(mine, duel, *(if (swaps) arrayOf(text(T("cast.swap"), bold = true)) else emptyArray()), *films.toTypedArray(), pad = 0, gap = 14),
+            column(mine, duel, *(if (swaps) arrayOf(text(T("cast.swap"), bold = true)) else emptyArray()), *films.toTypedArray(),
+                *(if (tall && films.size == 1) crowd() else emptyArray()), pad = 0, gap = 14),
             slot({ session.isHost to hostName }) { hostButton(T("cast.go"), "cast.wait") { session.startRecording() } })
     }
 

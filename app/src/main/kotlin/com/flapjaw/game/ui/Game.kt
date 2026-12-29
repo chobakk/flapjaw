@@ -110,8 +110,8 @@ abstract class GameScreen(val g: Game) : Screen(g.act) {
     fun hostButton(label: String, waiting: String, enabled: Boolean = true, onTap: () -> Unit): View =
         if (session.isHost) button(label, C.INK, 28, enabled, onTap = onTap) else waitForHost(waiting)
 
-    /** Where the 3D cast stands on a page that is a list otherwise. Nothing without 3D. */
-    fun crowd(h: Int = 180): Array<View> = if (act.world.view == null) emptyArray() else arrayOf(onStage { View(act) }.size(h = h))
+    /** Where the 3D cast stands on a page that is a list otherwise: at least [h] dp high, and all the room that is left. Nothing without 3D. */
+    fun crowd(h: Int = 180): Array<View> = if (act.world.view == null) emptyArray() else arrayOf(onStage { View(act) }.apply { minimumHeight = act.dp(h) }.fill())
 
     /** Title of a film page, with the way out in the corner. */
     fun head(s: String): View = bar(s)

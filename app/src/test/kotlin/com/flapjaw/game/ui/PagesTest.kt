@@ -12,6 +12,7 @@ import com.flapjaw.game.editor.ClipsScreen
 import com.flapjaw.game.mini.MiniScreen
 import com.flapjaw.game.model.*
 import com.flapjaw.game.stage.*
+import com.flapjaw.game.stage.Recorder
 import com.flapjaw.game.update.AboutScreen
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -42,9 +43,9 @@ class PagesTest {
     private fun snap(page: String, shut: Boolean = false, burst: Burst? = null, wait: Int = 900) {
         val name = "$set-$page"; settle(wait); if (!Regex(want!!).containsMatchIn(name)) return
         Shot.save(act.root, "../pages/flat/$name", 0); val s = act.top!!; val v = act.root; val show = s.show
-        rec.canvas(v.width, v.height); e.resize(v.width, v.height); e.show(show, moves = true); e.curtain(shut, false)
-        (boxOf(mark(s, "spot"), v, IntArray(4)) ?: floatArrayOf(0f, -.2f, .9f, .5f)).let { e.aim(it[0], it[1], it[2], it[3]) }
-        (boxOf(mark(s, "filmView"), v, IntArray(4)) ?: FloatArray(4)).let { e.film(it[0], it[1], it[2], it[3]) }
+        rec.canvas(v.width, v.height); e.resize(v.width, v.height); e.live(all().any { (it as? TextView)?.text?.toString() == T("tape.on") && it.isShown }); val at = mark(s, "spot"); val film = mark(s, "filmView"); e.mirror = T.rtl; e.show(show, true, at == null && film == null); e.curtain(shut, false)
+        (boxOf(at, v, IntArray(4)) ?: floatArrayOf(0f, -.2f, .9f, .5f)).let { e.aim(it[0], it[1], it[2], it[3]) }
+        (boxOf(film, v, IntArray(4)) ?: FloatArray(4)).let { e.film(it[0], it[1], it[2], it[3]) }
         val jaws = FloatArray(8) { i -> if (show.cast.getOrNull(i)?.jaw == null) -1f else if (i % 2 == 0) .75f else .05f }
         for (i in 0 until 150) { if (i == 60 && burst != null) e.burst(burst); e.step(1 / 60f, jaws) }
         e.draw(); rec.snap(name); println("$name ${e.count}")
@@ -66,12 +67,12 @@ class PagesTest {
         s.cast(); snap("15-cast"); s.startRecording(); val r = act.also { settle() }.top as RecordScreen; snap("16-gate")
         fun step(x: RecordScreen.Step) = RecordScreen::class.java.getDeclaredMethod("to", RecordScreen.Step::class.java).apply { isAccessible = true }.invoke(r, x)
         val hush = Shot.hush(); step(RecordScreen.Step.CARD); snap("17-card", wait = 2500); step(RecordScreen.Step.WATCH)
-        val clip = s.clip(s.state.films[0].clipId)!!; val cue = clip.roles[r.part!!.role].cues[0]; val at = cue.startMs + 900
-        fun film(v: View = act.root) = all(v).filterIsInstance<StageView>().forEach { it.still(at, r.part!!.role) }
+        val clip = s.clip(s.state.films[0].clipId)!!; val mine = r.part!!.role; val cue = clip.roles[mine].cues[0]; val at = cue.startMs + 900
+        fun film(v: View = act.root) = all(v).filterIsInstance<StageView>().forEach { it.still(at, mine) }
         settle(300); r.follow(at); film(); snap("18-watch", wait = 90); step(RecordScreen.Step.COUNT); settle(300); film(); snap("19-count", wait = 45)
         var n = 0; while (r.step == RecordScreen.Step.COUNT && n++ < 200) settle(45)
-        if (r.step == RecordScreen.Step.TAPE) { r.follow(at); film(); all().filterIsInstance<Meter>().forEach { it.level = .7f }; snap("20-tape", wait = 0) }
-        r.took(ShortArray(msToSamples(recordMs(clip, clip.roles[r.part!!.role])))); snap("21-review"); act.root.post { film() }; step(RecordScreen.Step.BOOTH); g.takes[r.part!!.id]!!.fx = FxRack.all.take(2).map { FxSlot(it) }; step(RecordScreen.Step.BOOTH); snap("22-booth"); hush.countDown()
+        if (r.step == RecordScreen.Step.TAPE) { r.follow(at); act.root.run { measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)); layout(0, 0, width, height) }; film(); all().filterIsInstance<Meter>().forEach { it.level = .7f }; snap("20-tape", wait = 0) }
+        r.took(ShortArray(msToSamples(recordMs(clip, clip.roles[mine]))) { i -> if (i / 4000 % 3 == 0) 0 else (9000 * Math.sin(i / 20.0)).toInt().toShort() }); snap("21-review"); act.root.post { film() }; step(RecordScreen.Step.BOOTH); g.takes[r.part!!.id]!!.fx = FxRack.all.take(2).map { FxSlot(it) }; step(RecordScreen.Step.BOOTH); snap("22-booth"); hush.countDown()
         // Everybody but the first
         for (p in s.state.films[0].parts.filter { it.playerId >= 0 && it.playerId != s.state.players[0].id }.drop(1)) s.done(p.id)
         s.skipWaiting(); snap("24-premiere"); s.showFilm(0); snap("25-title", shut = true)
