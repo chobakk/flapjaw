@@ -68,7 +68,7 @@ class LanguageScreen(act: MainActivity) : Screen(act) {
 
     private fun export(code: String) {
         picking = false; refresh()
-        act.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, "flapjaw-$code.json")) { r ->
+        act.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, "ververoo-$code.json")) { r ->
             val uri = r?.data ?: return@launch
             try {
                 (act.contentResolver.openOutputStream(uri) ?: throw IOException()).use { it.write(Lang.export(code).toByteArray()) }

@@ -1,4 +1,4 @@
-# Flapjaw
+# ورورو · Ververoo
 
 A dubbing party game for Android. Watch a short film with no sound, give the characters your worst voices, watch it together and vote for the best one. 1 to 8 players, on one phone or on several phones on the same Wi-Fi or hotspot. No internet, no account, no ads.
 
@@ -6,7 +6,7 @@ A dubbing party game for Android. Watch a short film with no sound, give the cha
 
 ## Publish an update
 
-1. Open **Actions > Release Flapjaw > Run workflow**.
+1. Open **Actions > Release Ververoo > Run workflow**.
 2. Type a version higher than the last one (for example `0.2.0`) and what's new.
 3. Press **Run workflow**. It tests, builds, signs and publishes. Players see the update in the app.
 
