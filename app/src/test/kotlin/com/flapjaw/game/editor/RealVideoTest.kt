@@ -45,7 +45,7 @@ class RealVideoTest {
 
     /** Everything a player's file goes through; ends in the lobby or with the page that says what is wrong. */
     private fun go(f: File): Boolean {
-        if (System.getenv("FLAPJAW_VIDEOS") != null) { org.robolectric.shadows.ShadowLog.stream = System.out; runCatching { FilmLab.open(f.path).tracks.forEach { println("${it.format} ${it.samples.size}") } }.onFailure { it.printStackTrace(System.out) } }
+        if (System.getenv("FLAPJAW_VIDEOS") != null) { org.robolectric.shadows.ShadowLog.stream = System.out; runCatching { FilmLab.open(f.path).apply { warm() }.tracks.forEach { println("${it.format} ${it.samples.size}") } }.onFailure { it.printStackTrace(System.out) } }
         val t = System.nanoTime(); fun secs() = "%.1f s".format((System.nanoTime() - t) / 1e9)
         act.go(FindScreen(act, Uri.fromFile(f))); until("scenes of ${f.name}") { has("own.play_scene") || has("own.trouble") }; pictures(); Shot.save(act.root, "ownreal-${f.nameWithoutExtension}-1")
         if (has("own.trouble")) { println("${f.name}: ${views().mapNotNull { (it as? TextView)?.text }} after ${secs()}"); act.home(); return false }
@@ -57,5 +57,24 @@ class RealVideoTest {
         all(T("own.play"))[0].performClick(); until("the lobby") { act.top is LobbyScreen }; assertEquals(listOf(c.id), act.session!!.state.rules.clipIds); act.home(); return true
     }
 
+    /** Forty seconds, eight shots of five; the two people of [VoiceNetTest] talk from 10.7 to 19.6 s and from 25.7 on. Filmed upright. */
+    private fun talkingFilm(): File {
+        val pcm = File(dir, "talk.pcm"); val film = File(dir, "Two friends.mp4"); val x = ShortArray(NET_RATE * 40)
+        for (from in listOf(10_200, 25_200)) VoiceNetTest.talk.forEachIndexed { i, v -> x[from * 16 + i] = (v * 30_000).toInt().coerceIn(-32768, 32767).toShort() }
+        Pcm.write(pcm, x); val shots = listOf("testsrc2", "smptebars", "mandelbrot", "testsrc", "smptehdbars", "yuvtestsrc", "testsrc2", "rgbtestsrc")
+        FilmLab.run("ffmpeg", "-y", "-v", "error", *shots.flatMap { listOf("-f", "lavfi", "-t", "5", "-i", "$it=s=320x180:r=25") }.toTypedArray(), "-f", "s16le", "-ar", "$NET_RATE", "-ac", "1", "-i", pcm.path,
+            "-filter_complex", shots.indices.joinToString("") { "[$it:v]format=yuv420p,setsar=1[v$it];" } + shots.indices.joinToString("") { "[v$it]" } + "concat=n=${shots.size}[v]", "-map", "[v]", "-map", "${shots.size}:a", "-c:v", "libx264", "-preset", "ultrafast", "-g", "125", "-c:a", "aac", "$film.mp4")
+        FilmLab.run("ffmpeg", "-y", "-v", "error", "-display_rotation", "-90", "-i", "$film.mp4", "-c", "copy", film.path); return film
+    }
+    @Test fun aVideoOfTwoPeopleTalking() {
+        assertTrue(go(talkingFilm())); val c = ClipStore.videos(act).single(); val d = ClipStore.draft(act, c.id)!!
+        assertEquals(2, c.roles.size); assertEquals("from cut to cut", 10_000, c.lengthMs); assertEquals(setOf(T("editor.low_voice"), T("editor.high_voice")), c.roles.map { it.name }.toSet()); assertEquals(d.roles, c.roles)
+        for (r in c.roles) for (q in r.cues) assertTrue("${r.name} $q", q.startMs in 0 until q.endMs && q.endMs <= c.lengthMs)
+        // Their voices are gone from the lines
+        fun loud(x: ShortArray) = c.roles.flatMap { it.cues }.sumOf { q -> x.copyOfRange(msToSamples(q.startMs), msToSamples(q.endMs)).sumOf { it.toDouble() * it } }
+        val left = loud(Bed.of(act, c)) / loud(Pcm.read(File(c.dir, "mix.pcm"))); assertTrue("$left of the voices is left", left < 0.1)
+    }
+
+    /** All videos of a folder, to look at what comes out: FLAPJAW_VIDEOS=folder ./build.sh test RealVideoTest */
     @Test fun anyVideo() { for (f in File(System.getenv("FLAPJAW_VIDEOS") ?: return).listFiles()!!.sorted()) { try { go(f) } catch (e: Throwable) { println("${f.name} FAILED"); e.printStackTrace(System.out); act.home() } } }
 }

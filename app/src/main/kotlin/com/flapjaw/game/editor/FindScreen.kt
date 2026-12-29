@@ -180,9 +180,9 @@ fun Screen.people(n: Int) = if (n == 0) T("own.quiet") else if (n == 1) T("own.p
 /** "0:42" alone could be a time of day. */
 fun Screen.length(ms: Int) = if (ms < 60_000) T("own.seconds", (ms + 500) / 1000) else T("own.minutes", clockText(ms))
 
-/** A picture from a film, 16:9 on ink. */
-fun Screen.still(b: Bitmap?): ImageView = object : ImageView(act) { override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), MeasureSpec.getSize(w) * 9 / 16) }.apply {
-    setBackgroundColor(C.INK); scaleType = ImageView.ScaleType.FIT_CENTER; setImageBitmap(b); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+/** A picture from a film on ink: all of it in 16:9, or its middle filling 4:3 as a [portrait]. */
+fun Screen.still(b: Bitmap?, portrait: Boolean = false): ImageView = object : ImageView(act) { override fun onMeasure(w: Int, h: Int) = MeasureSpec.getSize(w).let { setMeasuredDimension(it, if (portrait) it * 3 / 4 else it * 9 / 16) } }.apply {
+    setBackgroundColor(C.INK); scaleType = if (portrait) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER; setImageBitmap(b); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
 }
 
 /** Steps of a job: done, going on, still to come. */

@@ -4,6 +4,9 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import com.flapjaw.game.model.Cue
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicIntegerArray
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.*
 
 /** A part of a video that is worth dubbing. Times are in the video's ms, those in [talk] count from [fromMs]. */
@@ -62,8 +65,7 @@ object Scout {
     fun cuts(ctx: Context, uri: Uri, info: VideoInfo, step: (Float) -> Unit): IntArray = Eye(ctx, uri, info).cuts(listOf(0..info.durationMs), 30_000, step).toIntArray()
 
     fun scenes(total: Int, src: Source, step: (Int, Float) -> Unit): List<Scene> {
-        step(0, 0f); val pics = src.pictures { step(0, it) }; val known = src.likelyCuts()
-        step(1, 0f); val heard = hear(total, src) { step(1, it * 0.8f) }
+        step(0, 0f); val (pics, heard) = lookAndHear(total, src, step); val known = src.likelyCuts(); step(1, 0.8f)
         val spots = apart(heard.flatMap { spots(it, known, total) }.sortedByDescending { it.score }, PLACES)
         val exact = src.cuts(spots.flatMap { listOf(it.start, it.end) }.filter { r -> known.none { it in r } }) { step(1, 0.8f + 0.2f * it) } + known
         step(2, 0f)
@@ -78,6 +80,16 @@ object Scout {
         kept = know.associate { (s, k) -> (s.fromMs to s.toMs) to k }; val found = know.map { it.first }.sortedByDescending { it.score }
         val best = found.filterIndexed { i, s -> i < 3 || s.score > 0.5f * found[0].score }.take(6)
         return best.ifEmpty { silent(total, pics, known, src) { step(2, it) } }
+    }
+
+    /** Both at once where there are cores for it, or the player would wait for one after the other. */
+    private fun lookAndHear(total: Int, src: Source, step: (Int, Float) -> Unit): Pair<List<Tiny>, List<Stretch>> {
+        val stop = AtomicBoolean(); val far = AtomicIntegerArray(2); val pics = AtomicReference<List<Tiny>>(); val heard = AtomicReference<List<Stretch>>()
+        fun at(k: Int): (Float) -> Unit = { if (stop.get()) throw Cancelled(); far.set(k, (it * 999).toInt()) }
+        Speakers.parallel(2, { try { if (pics.get() == null) step(0, far.get(0) / 1000f) else step(1, 0.8f * far.get(1) / 1000) } catch (e: Throwable) { stop.set(true); throw e } }) {
+            if (it == 0) pics.set(src.pictures(at(0))) else heard.set(hear(total, src, at(1)))
+        }
+        return pics.get() to heard.get()
     }
 
     // ---- where somebody talks ----
@@ -95,11 +107,11 @@ object Scout {
             }
             return Stretch(from, who, loud)
         }
-        // The first minute shows how fast this phone is; about 45 s may go into this
+        // The first minute shows how fast this phone is; about 45 s may go into this, with the places below
         val t = System.nanoTime(); val first = at(0, 6) { step(0f) }; val each = (System.nanoTime() - t) / 6e6f
-        val can = min(180f, 45_000 / max(1f, each)).toInt().coerceAtLeast(24); val all = (total + LISTEN - 1) / LISTEN
+        val can = min(180f, 45_000 / max(1f, each) - 6 * PLACES).toInt().coerceAtLeast(24); val all = (total + LISTEN - 1) / LISTEN
         if (all <= 6) return listOfNotNull(first)
-        if (all <= can + 6 * PLACES) { // the places below cost as much
+        if (all <= can + 6 * PLACES) {
             val l = arrayListOf(first); for (f in 6 * LISTEN until total step 6 * LISTEN) { step(f.toFloat() / total); l += at(f, 6) { step(f.toFloat() / total) } }
             // Put together again; a part that couldn't be read is silence
             val c = total / CELL; val who = ByteArray(c); val loud = FloatArray(c) { -90f }

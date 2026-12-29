@@ -66,6 +66,8 @@ object FilmLab {
         /** All pictures, 96x54 and planar. */
         private val pictures by lazy { RandomAccessFile(File.createTempFile("reel", ".yuv").apply { deleteOnExit(); run("ffmpeg", "-y", "-v", "fatal", "-noautorotate", "-i", file.path, "-map", "0:v:0", "-vf", "scale=96:54,format=yuv420p", "-fps_mode", "passthrough", "-f", "rawvideo", path) }, "r") }
         private val pcm by lazy { RandomAccessFile(File.createTempFile("reel", ".pcm").apply { deleteOnExit(); run("ffmpeg", "-y", "-v", "fatal", "-i", file.path, "-map", "0:a:0", "-f", "s16le", path) }, "r") }
+        /** Decodes everything now, so that it doesn't count as the app's time. */
+        fun warm() { if (shown.isNotEmpty()) pictures; if (channels > 0) pcm }
         /** Null for one that ffmpeg couldn't decode. */
         @Synchronized fun picture(us: Long): ByteArray? { val i = Arrays.binarySearch(shown, us); if (i < 0 || (i + 1) * SIZE > pictures.length()) return null; pictures.seek(i.toLong() * SIZE); return ByteArray(SIZE).also { pictures.readFully(it) } }
         @Synchronized fun sound(at: Int): ByteArray { val s = tracks.first { it.format.getString("mime")!!.startsWith("audio") }.samples; val from = Math.round((s[at].us - s[0].us) * rate / 1e6); val to = if (at + 1 < s.size) Math.round((s[at + 1].us - s[0].us) * rate / 1e6) else from + 1024

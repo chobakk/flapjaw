@@ -55,9 +55,9 @@ class PeopleScreen(act: MainActivity, id: String, private val other: (() -> Unit
 
     private fun card(i: Int, r: Role, pics: ArrayList<Pair<Int, ImageView>>): View {
         val long = r.cues.maxByOrNull { it.endMs - it.startMs }; val at = long?.let { (it.startMs + it.endMs) / 2 } ?: 0
-        val pic = still(faces[at]); if (at !in faces) pics += at to pic
+        val pic = still(faces[at], portrait = true); if (at !in faces) pics += at to pic
         val hear = icon(Glyph.PLAY, T("own.listen", r.name)) {}; hear.setOnClickListener { listen(hear, i) }
-        val face = FrameLayout(act).apply { addView(pic, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER)); addView(hear, FrameLayout.LayoutParams(act.dp(56), act.dp(56), Gravity.CENTER)) }.size(132)
+        val face = FrameLayout(act).apply { addView(pic, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER)); addView(hear, FrameLayout.LayoutParams(act.dp(48), act.dp(48), Gravity.BOTTOM or Gravity.END)) }.size(132)
         val same = if (edit.now.roles.size < 2) null else button(T("own.same"), sp = 17) { same(i) }.apply { contentDescription = T("editor.merge_with", r.name) }.snug()
         val name = input(T("editor.name"), r.name, NAME_LEN) { v -> edit.set(edit.now.withRole(i) { it.copy(name = v) }, "name$i") }
         return panel(*listOfNotNull(row(face, column(name, TalkStrip(act, listOf(r.cues), edit.now.lengthMs, listOf(r.color)), pad = 0, gap = 8).stretch(), gap = 10), same).toTypedArray(), fill = r.color, gap = 10)
