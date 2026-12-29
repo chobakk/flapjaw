@@ -24,7 +24,7 @@ import kotlin.math.sqrt
  *   2. scenes/X….kt: internal object … : Acted("x", X.LENGTH, ::X, X.CUES, Part(key, colour, kind)…, score = { … }), one line in SceneBook, texts in assets/lang/en and fa/scenes.json
  *      (x.title, x.premise, and for each role x.key, x.key.blurb, x.key.1, .2 … one hint a line), then tools/check_lang.py.
  *   3. Takes.kt (tests): one line in films, one in photos. Then tools/glview/stills.sh x makes assets/films/x. Again after every change you can see.
- *   4. FilmTest.lineUp counts the films. ./build.sh test 'FilmTest\|PlayTest' checks the rest: 2 to 4 lines a role of .8 to 3.5 s with .3 s between them, 12 to 30 s in all,
+ *   4. FilmTest.lineUp counts the films. ./build.sh test 'FilmTest\|PlayTest' checks the rest: 2 to 4 lines a role of .8 to 3.5 s with .3 s between them, 12 to 40 s in all,
  *      no silence over 1.5 s, the same picture after jumping around, a photo with a pointer for every line.
  *
  * To see it: tools/glview/see.sh x@1.5,3,8-9/6 (needs FLAPJAW_LIB and one ./build.sh check) puts pictures in build/glview; 8-9/6 = six between 8 and 9.
