@@ -36,10 +36,15 @@ object C {
 }
 
 object Fonts {
-    private var d: Typeface? = null; private var m: Typeface? = null; private var b: Typeface? = null
-    fun display(c: Context) = d ?: Typeface.createFromAsset(c.assets, "fonts/Lalezar.ttf").also { d = it }
-    fun body(c: Context) = m ?: Typeface.createFromAsset(c.assets, "fonts/Vazirmatn-Medium.ttf").also { m = it }
-    fun bold(c: Context) = b ?: Typeface.createFromAsset(c.assets, "fonts/Vazirmatn-Bold.ttf").also { b = it }
+    private val loaded = HashMap<String, Typeface>()
+    /** The FD fonts draw 0-9 as Persian digits, so every number in the app follows the language. */
+    private fun font(c: Context, latin: String, persian: String): Typeface {
+        val f = if (T.code == "fa") persian else latin
+        return loaded.getOrPut(f) { Typeface.createFromAsset(c.assets, "fonts/$f.ttf") }
+    }
+    fun display(c: Context) = font(c, "Lalezar", "LalezarFD")
+    fun body(c: Context) = font(c, "Vazirmatn-Medium", "Vazirmatn-FD-Medium")
+    fun bold(c: Context) = font(c, "Vazirmatn-Bold", "Vazirmatn-FD-Bold")
 }
 
 fun Context.dp(v: Float): Int = (v * resources.displayMetrics.density + 0.5f).toInt()

@@ -113,6 +113,15 @@ class UiTest {
         T.userFile(act, "fa").delete()
     }
 
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun sharedPersian() { start("f-"); T.load(act, "fa"); act.home(); sharedWalk(listOf("مینا", "سارا", "امیرحسین")) }
+    @Test fun roomsPersian() {
+        start("g-"); T.load(act, "fa"); act.prefs.name = "مینا"; act.home(); tap("home.open"); shot("01-open"); act.back(); tap("home.join"); shot("02-join"); act.back()
+        val s = FakeSession(act, true, "KWMP", listOf("سارا", "رضا")); s.addPlayer("مینا"); Game(act, s, false).open(); shot("03-lobby"); tap("rules.change"); shot("04-rules")
+        act.go(com.flapjaw.game.mini.MiniScreen(act, s)); shot("05-mini"); act.back()
+        act.go(com.flapjaw.game.update.AboutScreen(act)); shot("06-about"); act.back(); act.go(SettingsScreen(act)); shot("07-settings"); act.back()
+        act.go(com.flapjaw.game.editor.ClipsScreen(act)); shot("08-films"); act.back(); act.go(LanguageScreen(act)); shot("09-language"); act.back(); act.go(MicScreen(act)); shot("10-mic")
+    }
+
     /** Pages that only several phones have, as host and as guest. */
     @Test fun rooms() {
         start("b-"); act.prefs.name = "Mira"
