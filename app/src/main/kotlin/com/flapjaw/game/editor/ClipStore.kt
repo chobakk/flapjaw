@@ -14,8 +14,9 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
-const val MAX_VIDEO_BYTES = 200L shl 20
-private const val MAX_BED_BYTES = 16L shl 20
+/** Together 80 MB, the most a room sends to the other phones (net/Pipe.kt, MAX_FLAP). */
+const val MAX_VIDEO_BYTES = 72L shl 20
+private const val MAX_BED_BYTES = 7L shl 20
 private const val MAX_JSON_BYTES = 256L shl 10
 const val MAX_PACK_BYTES = MAX_VIDEO_BYTES + MAX_BED_BYTES + (1L shl 20)
 

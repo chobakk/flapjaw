@@ -109,7 +109,9 @@ object MediaKit {
             enc = MediaCodec.createEncoderByType("video/avc")
             enc.configure(MediaFormat.createVideoFormat("video/avc", info.width, info.height).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-                setInteger(MediaFormat.KEY_BIT_RATE, (info.width * info.height * 2).coerceIn(800_000, 7_000_000))
+                // Encoders overshoot, so aim for three quarters of the room there is
+                val room = (MAX_VIDEO_BYTES * 6 * 1_000_000 / (endUs - startUs)).coerceAtMost(7_000_000).toInt()
+                setInteger(MediaFormat.KEY_BIT_RATE, (info.width * info.height * 2).coerceIn(800_000, room))
                 setInteger(MediaFormat.KEY_FRAME_RATE, 30); setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
             }, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             surface = enc.createInputSurface(); enc.start()
