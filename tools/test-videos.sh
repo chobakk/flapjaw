@@ -17,6 +17,7 @@ make() { # name width height seconds; then encoder options
 ROTATE=1 make turned 1080 1920 12 -c:v libx264 -preset veryfast -b:v 12M -g 60 -bf 2
 ffmpeg -y -loglevel error -display_rotation -90 -i "$O/turned.mp4" -c copy "$O/t.mp4"; mv "$O/t.mp4" "$O/turned.mp4"
 make hevc 1080 1920 8 -c:v libx265 -preset ultrafast -b:v 6M -tag:v hvc1 -x265-params log-level=error
+make small 360 640 8 -c:v libx264 -preset veryfast -b:v 1M -g 60
 # The longest clip there is, for memory
 make long 320 240 211 -c:v libx264 -preset ultrafast -crf 32 -g 60
 ls -la "$O"

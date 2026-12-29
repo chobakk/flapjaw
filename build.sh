@@ -36,6 +36,7 @@ test) compile
   grep -hE '^OK|^Tests run|^[0-9]+\) |^(java|kotlin|org\.junit).*(Error|Exception)|com\.flapjaw.*\.kt:' $B/test-?.log | head -60; exit $bad ;;
 apk) compile
   rm -rf $B/deps; mkdir $B/deps; for j in "$LIB/kotlin/kotlin-stdlib-2.1.21.jar" $(ls "$LIB"/app/*.jar 2>/dev/null || true); do unzip -qo "$j" '*.class' -x 'META-INF/*' -d $B/deps; done
+  java -cp "$(ls "$LIB"/robo/asm-*.jar | tr '\n' ':')" tools/Unlambda.java $B/main $B/deps
   dalvik-exchange --dex --min-sdk-version=26 --multi-dex --output=$B/dex.zip $B/main $B/deps
   aapt package -f $VER -M $SRC/AndroidManifest.xml -S $SRC/res -A $SRC/assets -I $SDK -F $B/raw.apk
   addDex

@@ -45,12 +45,17 @@ jobs:
   android:
     needs: build
     runs-on: ubuntu-24.04
+    name: ${{ matrix.part }} ${{ matrix.api }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { api: 34, phone: pixel_5 }
+          - { api: 34, phone: pixel_5, heap: 512, part: inside }
+          - { api: 34, phone: pixel_5, heap: 512, part: screen }
+          # An old, small phone with little memory
+          - { api: 26, phone: Nexus 4, heap: 256, part: inside }
+          - { api: 26, phone: Nexus 4, heap: 256, part: screen }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
@@ -66,7 +71,8 @@ jobs:
           (yes || true) | $S/sdkmanager --install platform-tools emulator "$I" > /dev/null
           # The two tools look in different places by themselves
           export ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p "$ANDROID_AVD_HOME"
-          echo no | $S/avdmanager create avd -n t -k "$I" -d ${{ matrix.phone }}
+          echo no | $S/avdmanager create avd -n t -k "$I" -d '${{ matrix.phone }}'
+          sed -i '/^vm.heapSize/d' "$ANDROID_AVD_HOME/t.avd/config.ini"; echo 'vm.heapSize=${{ matrix.heap }}' >> "$ANDROID_AVD_HOME/t.avd/config.ini"
           $ANDROID_HOME/emulator/emulator -version | head -1
           nohup $ANDROID_HOME/emulator/emulator -avd t -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -allow-host-audio -memory 3072 -cores 3 > emulator.log 2>&1 &
           export PATH=$ANDROID_HOME/platform-tools:$PATH; echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
@@ -76,23 +82,24 @@ jobs:
           adb emu avd hostmicon || true
           adb shell getprop | grep -E 'dalvik.vm.heap|ro.build.fingerprint'; sleep 20
       - name: Inside the app
-        id: inside
+        if: matrix.part == 'inside'
         run: |
           adb install -r -g build/flapjaw.apk; adb install -r -g build/devicetest.apk; adb logcat -c
           timeout 1500 adb shell am instrument -w com.flapjaw.game.devicetest/com.flapjaw.game.device.DeviceTests | tee inside.txt || true
           mkdir -p build/phone; adb logcat -d -v time > build/phone/logcat-inside.txt; cp inside.txt build/phone/
+          grep -i 'audio\|pulse' emulator.log | head; pactl list short clients; pactl list short source-outputs
           grep -q 'RESULT passed .* failed 0' inside.txt || { grep -n -A40 'FATAL EXCEPTION\|ANR in\|Fatal signal' build/phone/logcat-inside.txt | head -120; exit 1; }
       - name: Through the screen
-        if: always() && steps.inside.outcome != 'skipped'
+        if: matrix.part == 'screen'
         run: |
-          adb uninstall com.flapjaw.game.devicetest || true
           python3 tools/phone_test.py --apk build/flapjaw.apk --fresh --video build/videos/turned.mp4
       - name: Pictures as text, for readers who only get this log
         if: always()
         run: |
           sudo apt-get install -y -qq imagemagick > /dev/null; mkdir -p build/phone; cd build/phone
+          ls ./*.png > /dev/null 2>&1 || exit 0
           montage -label '%t' ./*.png -resize 300x -tile 7x3 -geometry +4+4 -background white sheet-%02d.jpg
           for f in sheet-*.jpg; do mogrify -quality 60 "$f"; echo "BEGIN $f"; base64 -w 4000 "$f"; echo "END $f"; done
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "phone-${{ matrix.api }}", path: "build/phone/\nemulator.log" }
+        with: { name: "phone-${{ matrix.api }}-${{ matrix.part }}", path: "build/phone/\nemulator.log" }

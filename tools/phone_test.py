@@ -84,8 +84,9 @@ class Phone:
     def tap(self, x, y): self.sh('input tap %d %d' % (x, y)); time.sleep(0.35)
     def back(self): self.sh('input keyevent 4'); time.sleep(0.5)
     def swipe(self, down=True):
-        a, b = self.h * 7 // 10, self.h * 3 // 10
-        self.sh('input swipe %d %d %d %d 400' % (self.w // 2, a if down else b, self.w // 2, b if down else a)); time.sleep(0.6)
+        # Near the edge, where no slider can catch it
+        a, b, x = self.h * 7 // 10, self.h * 3 // 10, self.w // 30
+        self.sh('input swipe %d %d %d %d 400' % (x, a if down else b, x, b if down else a)); time.sleep(0.6)
 
     @staticmethod
     def find(nodes, want):
@@ -155,7 +156,7 @@ def settings(p):
     p.press(T('mic.play'), scroll=True); time.sleep(2); p.shot('mic-playback'); p.see(T('mic.again'), 20, scroll=True); p.back()
     p.press(T('about.title')); p.see(T('about.check')); p.shot('about')
     p.press(T('about.check')); p.see(lambda n: n.text in (T('about.latest'), T('about.offline')) or n.text == T('about.install'), 30, 'the answer about updates'); p.shot('about-checked')
-    p.press(T('set.fonts'), scroll=True); p.see('Vazirmatn', scroll=True); p.shot('licences'); p.home()
+    p.press(T('set.fonts'), scroll=True); p.see('Lalezar'); p.shot('licences'); p.home()
 
 
 def films(p):
