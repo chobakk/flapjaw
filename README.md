@@ -16,4 +16,4 @@ It needs two repository secrets: `SIGNING_KEY` (the `.jks` file as base64) and `
 
 On Ubuntu 24.04 with Java 21: `tools/fetch-libs.sh ~/flapjaw-libs`, then `export FLAPJAW_LIB=~/flapjaw-libs` and `./build.sh test` or `./build.sh apk`. The code is plain Kotlin without AndroidX, and builds without the Android SDK.
 
-Fonts: Lalezar and Vazirmatn, SIL Open Font License.
+Fonts: Lalezar and Vazirmatn, SIL Open Font License. Voice finding for your own videos runs on the phone with pyannote segmentation 3.0 (MIT) and 3D-Speaker CAM++ (Apache 2.0), converted by `tools/voices-model.py`.

@@ -1,0 +1,78 @@
+package com.flapjaw.game.editor
+
+import android.content.Context
+import android.util.Log
+import com.flapjaw.game.T
+import com.flapjaw.game.audio.RATE
+import com.flapjaw.game.audio.msToSamples
+import com.flapjaw.game.model.Cue
+import com.flapjaw.game.model.Role
+import com.flapjaw.game.ui.C
+import java.io.File
+import java.io.IOException
+import kotlin.math.*
+
+/** Suggests the voices of a clip and their lines from its sound. Everything happens on this phone. */
+object Voices {
+    /** What the networks make of the clip's sound: from last time when there is one, else worked out from mix.pcm. Slow then. */
+    fun heard(ctx: Context, dir: File, step: (Float) -> Unit): Heard {
+        val f = File(dir, "voices.bin")
+        if (f.exists()) try { return Heard.read(f) } catch (e: Exception) { Log.w("flapjaw", "voices.bin", e) }
+        step(0f)
+        val x = toNetRate(Pcm.read(File(dir, "mix.pcm"))); val net = VoiceNet(ctx.assets.open("voices/model.bin"))
+        val h = Speakers.listen(net, x, step)
+        val part = File(dir, "voices.part"); h.write(part); if (!part.renameTo(f)) throw IOException("rename")
+        return h
+    }
+
+    /** One role per person heard, in the order they first speak. Empty when nobody talks. [people] 0 means find out how many. */
+    fun roles(h: Heard, people: Int, lengthMs: Int): List<Role> {
+        val (who, n) = Speakers.sort(h, people)
+        val found = Speakers.turns(h, who, n).mapIndexed { k, t -> Speakers.lines(t, lengthMs) to pitch(h, who, k) }.filter { it.first.isNotEmpty() }.sortedBy { it.first[0].startMs }
+        // High and low only help when there is a difference
+        val pitches = found.map { if (it.second == 0f) 0 else if (it.second < 150) -1 else if (it.second > 180) 1 else 0 }
+        val names = ArrayList<String>()
+        for (p in pitches) names += free(names, if (p == 0 || pitches.all { it == p }) "" else if (p > 0) T("editor.high_voice") else T("editor.low_voice"))
+        return found.mapIndexed { i, (cues, _) -> Role(names[i], "", C.PLAYERS[i], cues) }
+    }
+    private fun pitch(h: Heard, who: IntArray, k: Int): Float {
+        val p = who.indices.filter { who[it] == k && h.pitch[it] > 0 }.map { h.pitch[it] }.sorted()
+        return if (p.size < 2) 0f else p[p.size / 2]
+    }
+    /** [name], or it with a number when taken; without a name the first free "Voice n". */
+    fun free(taken: List<String>, name: String = ""): String =
+        if (name.isEmpty()) (1..99).map { T("editor.voice_n", it) }.first { it !in taken }
+        else (listOf(name) + (2..99).map { "${name.take(NAME_LEN - 3)} $it" }).first { it !in taken }
+
+    /** A third of the samples, with everything above 7.5 kHz taken out first. */
+    fun toNetRate(x: ShortArray): FloatArray {
+        val half = 36; val cut = 7500.0 / RATE
+        val taps = FloatArray(2 * half + 1) { val d = it - half; ((if (d == 0) 2 * cut else sin(2 * PI * cut * d) / (PI * d)) * (0.5 + 0.5 * cos(PI * d / (half + 1))) / 32768).toFloat() }
+        return FloatArray(x.size / (RATE / NET_RATE)) { o -> val m = o * (RATE / NET_RATE); var s = 0f; for (k in taps.indices) { val i = m + k - half; if (i >= 0 && i < x.size) s += x[i] * taps[k] }; s }
+    }
+
+    /** The longest lines of a role one after another, to hear who it is; about five seconds. */
+    fun sample(mix: ShortArray, cues: List<Cue>): ShortArray {
+        val pick = cues.sortedByDescending { it.endMs - it.startMs }.take(3).sortedBy { it.startMs }.map { it.startMs to min(it.endMs, it.startMs + 5000 / min(3, cues.size)) }
+        val out = ShortArray(pick.sumOf { msToSamples(it.second - it.first) }); var at = 0; val soft = RATE / 50
+        for ((a, b) in pick) {
+            val from = msToSamples(a); val n = msToSamples(b) - from
+            for (i in 0 until n) if (from + i < mix.size) out[min(at + i, out.size - 1)] = (mix[from + i] * min(1f, min(i, n - i) / soft.toFloat())).toInt().toShort()
+            at += n
+        }
+        return out
+    }
+}
+
+// ---- changes to a draft ----
+/** All lines of [from] go to [to]; where the two overlap they become one line. */
+fun Draft.mergeRoles(from: Int, to: Int): Draft {
+    val all = ArrayList<Cue>()
+    for (c in (roles[from].cues + roles[to].cues).sortedBy { it.startMs }) {
+        val l = all.lastOrNull(); if (l != null && c.startMs < l.endMs) all[all.size - 1] = l.copy(endMs = max(l.endMs, c.endMs), hint = l.hint.ifEmpty { c.hint }) else all += c
+    }
+    return withRole(to) { it.copy(cues = tidy(all, lengthMs)) }.let { d -> d.copy(roles = d.roles.filterIndexed { i, _ -> i != from }) }
+}
+/** The role keeps the first share of the lines; a new voice gets the second. */
+fun Draft.splitRole(i: Int, parts: List<List<Cue>>, color: Int): Draft =
+    withRole(i) { it.copy(cues = parts[0]) }.let { d -> d.copy(roles = d.roles + Role(Voices.free(roles.map { it.name }), "", color, parts[1])) }

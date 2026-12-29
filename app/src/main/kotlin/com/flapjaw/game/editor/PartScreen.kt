@@ -125,16 +125,21 @@ object Importer {
         if (root.usableSpace < MAX_VIDEO_BYTES + msToSamples(len) * 4L) throw NoRoom()
         val tmp = File(root, ".new-$id").apply { mkdirs() }
         try {
-            val offset = MediaKit.picture(act, uri, info, startMs, endMs, File(tmp, "video.mp4")) { step(T("editor.step_picture"), it * 0.35f) }
+            val offset = MediaKit.picture(act, uri, info, startMs, endMs, File(tmp, "video.mp4")) { step(T("editor.step_picture"), it * 0.3f) }
             if (!ClipStore.canShow(File(tmp, "video.mp4"))) throw IOException("unreadable result")
-            val raw = MediaKit.sound(act, uri, startMs, len, { SoundTrack(it, len, true) }) { step(T("editor.step_sound"), 0.35f + it * 0.1f) }
-            val cues = split(tmp, raw, len) { step(T("editor.step_voices"), 0.45f + it * 0.55f) }
-            val draft = Draft(roles = listOf(Role(T("editor.voice_n", 1), "", C.PLAYERS[0], cues)), lengthMs = len, offsetMs = offset, author = clean(act.prefs.name, NAME_LEN))
+            val raw = MediaKit.sound(act, uri, startMs, len, { SoundTrack(it, len, true) }) { step(T("editor.step_sound"), 0.3f + it * 0.05f) }
+            val cues = split(tmp, raw, len) { step(T("editor.step_voices"), 0.35f + it * 0.25f) }
+            val roles = (if (info.hasSound) people(act, tmp, len) { step(T("editor.step_who"), 0.6f + it * 0.4f) } else emptyList()).ifEmpty { listOf(Role(T("editor.voice_n", 1), "", C.PLAYERS[0], cues)) }
+            val draft = Draft(roles = roles, lengthMs = len, offsetMs = offset, author = clean(act.prefs.name, NAME_LEN))
             File(tmp, "draft.json").writeText(ClipJson.write(draft, id))
             if (!tmp.renameTo(File(root, id))) throw IOException("rename")
             return id
         } finally { tmp.deleteRecursively() }
     }
+
+    /** One role per person heard. Empty when that fails, also for lack of memory: the import goes on without. */
+    fun people(act: MainActivity, dir: File, len: Int, step: (Float) -> Unit): List<Role> =
+        try { Voices.roles(Voices.heard(act, dir, step), 0, len) } catch (e: Cancelled) { throw e } catch (e: Throwable) { android.util.Log.w("flapjaw", "telling voices apart", e); emptyList() }
 
     /** Writes mix.pcm and voice.pcm and returns where somebody seems to talk. A video without sound gets silence. */
     fun split(dir: File, raw: SoundTrack?, len: Int, step: (Float) -> Unit): List<Cue> {
