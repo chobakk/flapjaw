@@ -6,12 +6,14 @@ Needs only Python 3 and adb. Turn on USB debugging, plug the phone in, unlock it
 Pictures and the phone's log go to build/phone. Extra options:
     --fresh         wipe the app's data first (this deletes the clips and settings on that phone!)
     --video a.mp4   also make a clip from this video through the phone's file picker
+    --bazaar        the APK is the one for the Cafe Bazaar store
     --only game     run just some parts: home,settings,films,video,room,game,versus
 """
 import argparse, json, os, re, subprocess, sys, time
 import xml.etree.ElementTree as ET
 
-APP = 'com.flapjaw.game'
+BAZAAR = '--bazaar' in sys.argv
+APP = 'com.chobakk.ververoo' if BAZAAR else 'com.flapjaw.game'
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LANG = os.path.join(ROOT, 'app/src/main/assets/lang/en')
 TEXTS = {}
@@ -124,7 +126,7 @@ class Phone:
     def hide_keyboard(self):
         if self.keyboard(): self.back()
 
-    def start(self): self.sh('am start -W -n %s/.MainActivity' % APP); self.see(T('home.play'), 40)
+    def start(self): self.sh('am start -W -n %s/com.flapjaw.game.MainActivity' % APP); self.see(T('home.play'), 40)
 
     def allow(self):
         """The system's own permission question."""
@@ -159,8 +161,10 @@ def settings(p):
     p.see(lambda n: n.text in (T('mic.again'), T('rec.fail')), 25, 'the end of the clapping'); p.shot('mic-done')
     if p.has(T('rec.fail')): raise Broken('the microphone does not work')
     p.press(T('mic.play'), scroll=True); time.sleep(2); p.shot('mic-playback'); p.see(T('mic.again'), 20, scroll=True); p.back()
-    p.press(T('about.title')); p.see(T('about.check')); p.shot('about')
-    p.press(T('about.check')); p.see(lambda n: n.text in (T('about.latest'), T('about.offline')) or n.text == T('about.install'), 30, 'the answer about updates'); p.shot('about-checked')
+    p.press(T('about.title')); p.see(T('about.privacy')); p.shot('about')
+    if BAZAAR:
+        if p.has(T('about.check')): raise Broken('the store version offers updates')
+    else: p.press(T('about.check')); p.see(lambda n: n.text in (T('about.latest'), T('about.offline')) or n.text == T('about.install'), 30, 'the answer about updates'); p.shot('about-checked')
     p.press(T('set.fonts'), scroll=True); p.see('Lalezar'); p.shot('licences'); p.home()
 
 
@@ -212,7 +216,8 @@ def room(p):
     p.press(T('open.go')); p.see(T('lobby.room'), 30); p.see('Hana'); p.shot('waiting-room'); changes(p)
     p.press(T('lobby.chat'), scroll=True); p.press(lambda n: n.kind.endswith('EditText'), what='the chat field'); p.write('hello'); p.press(T('chat.send')); p.hide_keyboard(); p.see('hello'); p.shot('chat'); p.back()
     p.press(T('lobby.tables'), scroll=True); p.see(T('mini.title')); p.shot('small-games')
-    for g in ('cards', 'wheel', 'dice', 'feed', 'pairs'):
+    if BAZAAR and p.has(T('mini.cards.name')): raise Broken('the store version has a game with chips')
+    for g in ('feed', 'pairs') if BAZAAR else ('cards', 'wheel', 'dice', 'feed', 'pairs'):
         p.press(lambda n: n.desc.startswith(T('mini.%s.name' % g) + '.') or n.text == T('mini.%s.name' % g), scroll=True, what=g); p.see(T('mini.help')); time.sleep(0.5)
         for step in (T('mini.join'), T('mini.start'), T('mini.wheel.0'), T('mini.wheel.spin'), T('mini.dice.roll')):
             hit = p.find(p.nodes(), lambda n: step in (n.text, n.desc) and n.on)
@@ -329,7 +334,7 @@ def versus(p):
 
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    a.add_argument('--serial'); a.add_argument('--apk'); a.add_argument('--fresh', action='store_true'); a.add_argument('--video'); a.add_argument('--only', default='')
+    a.add_argument('--serial'); a.add_argument('--apk'); a.add_argument('--fresh', action='store_true'); a.add_argument('--bazaar', action='store_true'); a.add_argument('--video'); a.add_argument('--only', default='')
     a.add_argument('--out', default=os.path.join(ROOT, 'build', 'phone')); o = a.parse_args()
     p = Phone(o.serial, o.out); p.say('%s, API %d, %dx%d' % (p.sh('getprop ro.product.model'), p.api, p.w, p.h))
     if o.apk: p.adb('install', '-r', o.apk, timeout=300)

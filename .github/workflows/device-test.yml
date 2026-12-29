@@ -2,7 +2,7 @@ name: Test on Android
 # Runs the real app on emulators: app/src/device inside the app, then tools/phone_test.py through the screen.
 on:
   push:
-    branches: [device]
+    branches: [device, device-bazaar]
   workflow_dispatch:
 permissions:
   contents: read
@@ -34,12 +34,14 @@ jobs:
           keytool -genkeypair -keystore "$FLAPJAW_KEYSTORE" -storepass throwaway -keypass throwaway -alias test -keyalg RSA -keysize 2048 -validity 7 -dname CN=test
           ./build.sh apk
           ./build.sh devicetest
+          EDITION=bazaar ./build.sh apk
       - uses: actions/upload-artifact@v4
         with:
           name: apks
           path: |
             build/flapjaw.apk
             build/devicetest.apk
+            build/bazaar/flapjaw.apk
             build/videos/turned.mp4
           retention-days: 3
   android:
@@ -53,6 +55,7 @@ jobs:
         include:
           - { api: 34, phone: pixel_5, heap: 512, part: inside }
           - { api: 34, phone: pixel_5, heap: 512, part: screen }
+          - { api: 34, phone: pixel_5, heap: 512, part: bazaar }
           # An old, small phone with little memory
           - { api: 26, phone: Nexus 4, heap: 256, part: inside }
           - { api: 26, phone: Nexus 4, heap: 256, part: screen }
@@ -99,6 +102,10 @@ jobs:
         if: matrix.part == 'screen'
         run: |
           python3 tools/phone_test.py --apk build/flapjaw.apk --fresh --video build/videos/turned.mp4
+      - name: The store's version, through the screen
+        if: matrix.part == 'bazaar'
+        run: |
+          python3 tools/phone_test.py --apk build/bazaar/flapjaw.apk --bazaar --fresh --video build/videos/turned.mp4
       - name: Pictures as text, for readers who only get this log
         if: always()
         run: |
