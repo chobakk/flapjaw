@@ -22,21 +22,32 @@ class Heard(
     val print: Array<FloatArray>,
     /** In Hz, 0 when unclear. */
     val pitch: FloatArray,
+    /** For each piece who it was to every listen that heard it, as listen * 4 + bit number: two bits in one listen are two people. */
+    val local: Array<IntArray> = Array(from.size) { IntArray(0) },
 ) {
     val size get() = from.size
     fun seconds(i: Int) = (to[i] - from[i]) * VoiceNet.STEP / NET_RATE.toFloat()
 
     fun write(f: File) = DataOutputStream(f.outputStream().buffered()).use { o ->
         o.writeInt(KIND); o.writeInt(talk.size); o.write(talk); for (v in look) o.writeShort(v.toInt())
-        o.writeInt(size); for (i in 0 until size) { o.writeInt(from[i]); o.writeInt(to[i]); o.writeInt(run[i]); o.writeFloat(pitch[i]); for (v in print[i]) o.writeFloat(v) }
+        o.writeInt(size); for (i in 0 until size) { o.writeInt(from[i]); o.writeInt(to[i]); o.writeInt(run[i]); o.writeFloat(pitch[i]); for (v in print[i]) o.writeFloat(v); o.writeInt(local[i].size); for (v in local[i]) o.writeInt(v) }
     }
     companion object {
-        private const val KIND = 0x464A4831
+        /** Several parts of one film as if they followed each other, so that the same people can be found in all of them. */
+        fun joined(l: List<Heard>): Heard {
+            var at = 0; var runs = 0; var listens = 0; val from = ArrayList<Int>(); val to = ArrayList<Int>(); val run = ArrayList<Int>(); val local = ArrayList<IntArray>()
+            for (h in l) {
+                for (i in 0 until h.size) { from += h.from[i] + at; to += h.to[i] + at; run += h.run[i] + runs; local += IntArray(h.local[i].size) { h.local[i][it] + listens * 4 } }
+                at += h.talk.size; runs += (h.run.maxOrNull() ?: -1) + 1; listens += (h.look.maxOrNull() ?: 0) + 2
+            }
+            return Heard(ByteArray(0), ShortArray(0), from.toIntArray(), to.toIntArray(), run.toIntArray(), l.flatMap { it.print.asList() }.toTypedArray(), l.flatMap { it.pitch.asList() }.toFloatArray(), local.toTypedArray())
+        }
+        private const val KIND = 0x464A4832
         fun read(f: File): Heard = DataInputStream(f.inputStream().buffered()).use { i ->
             require(i.readInt() == KIND)
             val talk = ByteArray(i.readInt()).also { i.readFully(it) }; val look = ShortArray(talk.size) { i.readShort() }; val n = i.readInt()
-            val a = IntArray(n); val b = IntArray(n); val r = IntArray(n); val p = FloatArray(n)
-            Heard(talk, look, a, b, r, Array(n) { k -> a[k] = i.readInt(); b[k] = i.readInt(); r[k] = i.readInt(); p[k] = i.readFloat(); FloatArray(VoiceNet.SIZE) { i.readFloat() } }, p)
+            val a = IntArray(n); val b = IntArray(n); val r = IntArray(n); val p = FloatArray(n); val l = Array(n) { IntArray(0) }
+            Heard(talk, look, a, b, r, Array(n) { k -> a[k] = i.readInt(); b[k] = i.readInt(); r[k] = i.readInt(); p[k] = i.readFloat(); FloatArray(VoiceNet.SIZE) { i.readFloat() }.also { l[k] = IntArray(i.readInt()) { i.readInt() } } }, p, l)
         }
     }
 }
@@ -74,13 +85,18 @@ object Speakers {
             val b = ten(to[i]); print[i] = net.print(mel, max(0, min(ten(from[i]), b - 20)), b)
             pitch[i] = pitch(x, from[i] * VoiceNet.STEP + 360, min(x.size, to[i] * VoiceNet.STEP + 360))
         }
-        return Heard(talk, look, from.toIntArray(), to.toIntArray(), run.toIntArray(), Array(print.size) { print[it]!! }, pitch)
+        val local = Array(from.size) { i -> starts.indices.mapNotNull { w ->
+            val o = (starts[w] / VoiceNet.STEP.toFloat()).roundToInt(); val a = max(from[i], o); val b = min(to[i], o + VoiceNet.FRAMES); if (b - a < 10) return@mapNotNull null
+            val n = IntArray(3); for (t in a until b) for (k in 0..2) if (who[w]!![t - o].toInt() shr k and 1 == 1) n[k]++
+            val k = n.indices.maxByOrNull { n[it] }!!; if (n[k] >= 0.6f * (b - a)) w * 4 + k else null
+        }.toIntArray() }
+        return Heard(talk, look, from.toIntArray(), to.toIntArray(), run.toIntArray(), Array(print.size) { print[it]!! }, pitch, local)
     }
     /** Seconds of voice compared at a time. */
     private const val PIECE = 1.8f
 
     /** Leaves one core for the screen. */
-    private fun parallel(n: Int, step: (Float) -> Unit, work: (Int) -> Unit) {
+    fun parallel(n: Int, step: (Float) -> Unit, work: (Int) -> Unit) {
         val next = AtomicInteger(); val done = AtomicInteger(); val bad = AtomicReference<Throwable>()
         val crew = List((Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 6)) {
             thread(name = "voices", priority = Thread.NORM_PRIORITY - 1) {
@@ -109,14 +125,14 @@ object Speakers {
 
     // ---- telling people apart ----
     /** For each piece of [only] the person it belongs to, from 0, and how many there are. [people] 0 means find out. */
-    fun sort(h: Heard, people: Int = 0, only: List<Int> = h.from.indices.toList()): Pair<IntArray, Int> {
+    fun sort(h: Heard, people: Int = 0, only: List<Int> = h.from.indices.toList(), most: Int = MAX_ROLES): Pair<IntArray, Int> {
         if (only.isEmpty()) return IntArray(0) to 0
         val p = Array(only.size) { h.print[only[it]] }; val sec = FloatArray(p.size) { h.seconds(only[it]) }
         // Short pieces are hard to tell, so the long ones decide who there is
         val good = p.indices.filter { sec[it] >= 1f }.let { g -> if (g.size >= max(1, people)) g else p.indices.sortedByDescending { sec[it] }.take(max(1, people)).sorted() }
         val total = sec.sum(); val least = (total * 0.1f).coerceIn(1.5f, 3.5f)
-        var groups = groups(good, p, sec, people, least)
-        if (people == 0) groups = groups.filter { g -> g.sumOf { sec[it].toDouble() } >= least }.ifEmpty { groups.take(1) }.take(MAX_ROLES)
+        var groups = groups(good, p, sec, only.map { h.local[it] }, people, least)
+        if (people == 0) groups = groups.filter { g -> g.sumOf { sec[it].toDouble() } >= least }.ifEmpty { groups.take(1) }.take(most)
         var heart = Array(groups.size) { k -> middle(groups[k], p, sec) }
         var who = IntArray(p.size)
         repeat(2) {
@@ -133,15 +149,23 @@ object Speakers {
     }
 
     /** Joins the two most alike groups again and again and picks the step to stop at. Largest group first. */
-    private fun groups(good: List<Int>, p: Array<FloatArray>, sec: FloatArray, people: Int, least: Float): List<List<Int>> {
+    private fun groups(good: List<Int>, p: Array<FloatArray>, sec: FloatArray, local: List<IntArray>, people: Int, least: Float): List<List<Int>> {
         val n = good.size; val w = FloatArray(n) { sec[good[it]] }
         val s = Array(n) { i -> FloatArray(n) { j -> dot(p[good[i]], p[good[j]]) * w[i] * w[j] } } // likeness times weight, so groups just add up
+        // Seconds in which a listen heard both, and those in which it took them for two people; it is rarely wrong about that
+        val both = Array(n) { FloatArray(n) }; val apart = Array(n) { FloatArray(n) }; val own = ArrayList<Float>()
+        for (i in 0 until n) for (j in 0 until i) {
+            val t = min(w[i], w[j]); var same = false
+            for (a in local[good[i]]) for (b in local[good[j]]) if (a shr 2 == b shr 2) { both[i][j] += t; if (a != b) apart[i][j] += t else same = true }
+            both[j][i] = both[i][j]; apart[j][i] = apart[i][j]; if (same) own += s[i][j] / (w[i] * w[j])
+        }
+        fun unlike(i: Int, j: Int) = APART * ((apart[i][j] / (both[i][j] + 4) - 0.1f) / 0.3f).coerceIn(0f, 1f)
         val live = (0 until n).toMutableList(); val joins = ArrayList<IntArray>(); val like = ArrayList<Float>(); val edges = ArrayList<Float>()
         while (live.size > 1) {
             var a = 0; var b = 0; var top = -9f
-            for (i in live) for (j in live) if (i < j) { val v = s[i][j] / (w[i] * w[j]); if (v > top) { top = v; a = i; b = j } }
+            for (i in live) for (j in live) if (i < j) { val v = s[i][j] / (w[i] * w[j]) - unlike(i, j); if (v > top) { top = v; a = i; b = j } }
             like += min(top, like.lastOrNull() ?: 9f); if (min(w[a], w[b]) >= least) edges += top
-            for (k in 0 until n) s[a][k] += s[b][k]; for (k in 0 until n) s[k][a] += s[k][b]
+            for (m in arrayOf(s, both, apart)) { for (k in 0 until n) m[a][k] += m[b][k]; for (k in 0 until n) m[k][a] += m[k][b] }
             w[a] += w[b]; joins += intArrayOf(a, b); live.remove(b)
         }
         fun after(steps: Int): List<List<Int>> {
@@ -153,13 +177,16 @@ object Speakers {
             for (fair in floatArrayOf(least, 1.5f, 0f)) for (k in joins.size downTo 0) after(k).filter { l -> l.sumOf { sec[it].toDouble() } >= fair }.let { if (it.size >= people) return it.take(people) }
             return after(0)
         }
-        // Two pieces of one person are mostly more alike than HI, of two people less than LO. In between, recordings differ,
-        // so look for the widest empty stretch between the likenesses at which groups were joined
-        val e = listOf(LO) + edges.filter { it > LO && it < HI }.sorted() + HI; val k = (0 until e.size - 1).maxByOrNull { e[it + 1] - e[it] }!!; val stop = (e[k] + e[k + 1]) / 2
+        // Two pieces of one person are mostly more alike than HI, of two people less than LO; noise and music lower both, which
+        // shows in how alike pieces are that one listen gave to one person. In between, recordings differ, so look for the
+        // widest empty stretch between the likenesses at which groups were joined
+        val by = 0.4f * ((if (own.size > 2) own.sorted().let { (it[(it.size - 1) / 2] + it[it.size / 2]) / 2 } else 0.55f) - 0.55f); val lo = LO + by; val hi = HI + by
+        val e = listOf(lo) + edges.filter { it > lo && it < hi }.sorted() + hi; val k = (0 until e.size - 1).maxByOrNull { e[it + 1] - e[it] }!!; val stop = (e[k] + e[k + 1]) / 2
         return after(like.count { it >= stop })
     }
-    private const val LO = 0.2f
-    private const val HI = 0.55f
+    private const val LO = 0.27f
+    private const val HI = 0.63f
+    private const val APART = 0.15f
 
     /** The likeliest order of people: each piece goes to the voice it is most like, but changing over costs a little, more so without a pause. */
     private fun follow(run: List<Int>, p: Array<FloatArray>, sec: FloatArray, heart: Array<FloatArray>): IntArray {
@@ -199,15 +226,39 @@ object Speakers {
     }
     fun ms(frame: Int) = (frame * VoiceNet.STEP + 360) / (NET_RATE / 1000)
 
-    /** Lines to dub from a person's turns: short breaths don't end a line, blips are dropped, and there is a little room around. */
-    fun lines(turns: List<IntRange>, lengthMs: Int): List<Cue> {
+    /**
+     * Lines to dub from a person's turns: short breaths don't end a line, but a long speech is parted at its longest breaths
+     * and at [cuts]; blips are dropped, short calls get time to be said, and there is a little room around.
+     */
+    fun lines(turns: List<IntRange>, lengthMs: Int, cuts: List<Int> = emptyList()): List<Cue> {
         var breath = 450; var r: List<IntRange>
         do {
-            val j = ArrayList<IntRange>(); for (t in turns) if (j.isNotEmpty() && t.first - j.last().last <= breath) j[j.size - 1] = j.last().first..max(j.last().last, t.last) else j += t
-            r = j.filter { it.last - it.first >= 200 }; breath = breath * 3 / 2
+            val j = ArrayList<List<IntRange>>(); for (t in turns) if (j.isNotEmpty() && t.first - j.last().last().last <= breath) j[j.size - 1] = j.last() + listOf(t) else j += listOf(t)
+            r = j.flatMap { part(it, cuts) }.filter { it.last - it.first >= 200 }; breath = breath * 3 / 2
         } while (r.size > MAX_CUES)
-        return tidy(r.map { Cue(max(0, it.first - 60), min(lengthMs, it.last + 100)) }, lengthMs)
+        val out = ArrayList<Cue>()
+        r.forEachIndexed { i, t ->
+            // Not into the line before or after
+            val lo = out.lastOrNull()?.endMs ?: 0; val hi = r.getOrNull(i + 1)?.first ?: lengthMs; var a = max(lo, t.first - 60); var b = min(min(hi, lengthMs), t.last + 100)
+            if (b - a < SHORT) { b = min(min(hi, lengthMs), a + SHORT); a = max(lo, b - SHORT) }
+            out += Cue(a, b)
+        }
+        return tidy(out, lengthMs)
     }
+    /** Speech without a long pause in pieces that can be said in one go. */
+    private fun part(t: List<IntRange>, cuts: List<Int>): List<IntRange> {
+        val a = t[0].first; val b = t.last().last; if (b - a <= LONG) return listOf(a..b)
+        // The best place to part: a long breath, a cut in or near it, not too near either end
+        val at = (1 until t.size).filter { t[it].first - t[it - 1].last >= 60 && t[it - 1].last - a > 1200 && b - t[it].first > 1200 }.maxByOrNull { i ->
+            val near = cuts.any { it in t[i - 1].last - 150..t[i].first + 150 }; t[i].first - t[i - 1].last + (if (near) 200 else 0) + 250 * min(t[i].first - a, b - t[i].first) / (b - a)
+        }
+        if (at != null) return part(t.subList(0, at), cuts) + part(t.subList(at, t.size), cuts)
+        val cut = cuts.filter { it - a > 1500 && b - it > 1500 }.minByOrNull { abs(it - (a + b) / 2) }?.takeIf { b - a > LONG * 3 / 2 } ?: return listOf(a..b)
+        return part(cutOff(t, 0, cut), cuts) + part(cutOff(t, cut, b), cuts)
+    }
+    private fun cutOff(t: List<IntRange>, from: Int, to: Int) = t.map { max(from, it.first)..min(to, it.last) }.filter { it.last > it.first }
+    private const val LONG = 6000
+    private const val SHORT = 600
 
     /** Shares one person's lines out over two. Null when there is too little to go by. */
     fun split(h: Heard, cues: List<Cue>, lengthMs: Int): List<List<Cue>>? {

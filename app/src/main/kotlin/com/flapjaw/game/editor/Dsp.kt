@@ -44,10 +44,13 @@ object VoiceSplit {
     private const val K = 12
     private const val REACH = 2600
     // K, OVER and the centre exponent come from trying them on synthetic speech over music and noise, see DspTest
-    private const val OVER = 1.5f
+    private val OVER = System.getProperty("over", "1.5").toFloat()
 
-    /** The voices, mono, as long as [l]. (l+r)/2 minus this is the bed. Slow; [step] gets 0..1 and may throw [Cancelled]. */
-    fun voice(l: ShortArray, r: ShortArray?, step: (Float) -> Unit = {}): ShortArray {
+    /**
+     * The voices, mono, as long as [l]. (l+r)/2 minus this is the bed. With [talk], the times in ms when somebody talks, it
+     * is quicker and surer; without, a first rough look has to find them. Slow; [step] gets 0..1 and may throw [Cancelled].
+     */
+    fun voice(l: ShortArray, r: ShortArray?, talk: List<IntRange>? = null, step: (Float) -> Unit = {}): ShortArray {
         val frames = l.size / HOP + 1
         val mix = if (r == null) l else ShortArray(l.size) { ((l[it] + r[it]) / 2).toShort() }
         val mag = Array(frames) { FloatArray(BINS) }
@@ -57,15 +60,19 @@ object VoiceSplit {
             stft.load(f); val m = mag[f]
             for (b in LO until BINS) m[b] = hypot(stft.cr[b], stft.ci[b])
         }
-        val first = render(stft, mag, background(mag, null) { step(0.35f + 0.2f * it) }, l.size) { step(0.55f + 0.1f * it) }
-        val speech = SpeechFinder.find(first, mix, 0f) // too much rather than too little here
-        // Second look: learn the background from the moments without speech
+        // Too much rather than too little here
+        val speech = talk ?: SpeechFinder.find(render(stft, mag, background(mag, null) { step(0.35f + 0.2f * it) }, l.size) { step(0.55f + 0.1f * it) }, mix, 0f)
+        // Learn the background from the moments without speech
         val busy = BooleanArray(frames)
         for (s in speech) for (f in (s.first.toLong() * RATE / 1000 / HOP).toInt() - 3..(s.last.toLong() * RATE / 1000 / HOP).toInt() + 3) if (f in 0 until frames) busy[f] = true
-        val v = render(stft, mag, background(mag, busy) { step(0.65f + 0.2f * it) }, l.size) { step(0.85f + 0.15f * it) }
-        gate(v, SpeechFinder.find(v, mix, 0.12f))
+        var back = background(mag, busy) { step(0.65f + (if (AGAIN) 0.1f else 0.2f) * it) }
+        // The voice itself misled the search for similar moments, so search again without it
+        if (AGAIN) back = background(mag, busy, back) { step(0.75f + 0.1f * it) }
+        val v = render(stft, mag, back, l.size) { step(0.85f + 0.15f * it) }
+        gate(v, talk ?: SpeechFinder.find(v, mix, 0.12f))
         return v
     }
+    val AGAIN = System.getProperty("again") != null
 
     /** Leave the sound alone where nobody talks. */
     private fun gate(v: ShortArray, speech: List<IntRange>) {
@@ -97,12 +104,12 @@ object VoiceSplit {
         }
     }
 
-    /** For every frame, the median spectrum of its most similar frames: what keeps coming back. */
-    private fun background(mag: Array<FloatArray>, busy: BooleanArray?, step: (Float) -> Unit): Array<FloatArray> {
+    /** For every frame, the median spectrum of its most similar frames: what keeps coming back. [was] is an earlier answer, written over. */
+    private fun background(mag: Array<FloatArray>, busy: BooleanArray?, was: Array<FloatArray>? = null, step: (Float) -> Unit): Array<FloatArray> {
         val frames = mag.size
         val edges = IntArray(BANDS + 1) { (LO * (BINS.toDouble() / LO).pow(it.toDouble() / BANDS)).toInt() + it / BANDS }
         val bands = Array(frames) { f ->
-            val v = FloatArray(BANDS) { b -> var s = 0f; for (i in edges[b] until max(edges[b] + 1, edges[b + 1])) s += mag[f][min(i, BINS - 1)]; sqrt(s) }
+            val v = FloatArray(BANDS) { b -> var s = 0f; for (i in edges[b] until max(edges[b] + 1, edges[b + 1])) { val k = min(i, BINS - 1); s += if (was == null || !busy!![f]) mag[f][k] else min(mag[f][k], was[f][k] * OVER) }; sqrt(s) }
             var n = 0f; for (x in v) n += x * x; n = 1 / sqrt(n + 1e-9f); for (i in v.indices) v[i] *= n; v
         }
         val free = busy?.count { !it } ?: 0
@@ -120,7 +127,7 @@ object VoiceSplit {
                 chosen[n++] = best
                 for (g in max(lo, best - 4)..min(hi, best + 4)) sim[g] = -1f
             }
-            val w = FloatArray(BINS)
+            val w = was?.get(f) ?: FloatArray(BINS)
             for (b in LO until BINS) {
                 for (i in 0 until n) { val x = mag[chosen[i]][b]; var j = i - 1; while (j >= 0 && pick[j] > x) { pick[j + 1] = pick[j]; j-- }; pick[j + 1] = x }
                 w[b] = if (n == 0) 0f else pick[n / 2]

@@ -61,6 +61,8 @@ object MediaKit {
     private fun track(ex: MediaExtractor, kind: String) = (0 until ex.trackCount).firstOrNull { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME).orEmpty().startsWith(kind) } ?: -1
     /** Few phones decode Dolby Vision, but what iPhones and others film is HEVC with extras, which plays as plain HEVC. */
     private fun pictures(ex: MediaExtractor, t: Int) = ex.getTrackFormat(t).apply { if (getString(MediaFormat.KEY_MIME) == "video/dolby-vision") setString(MediaFormat.KEY_MIME, "video/hevc") }
+    /** Opens a video with its picture track chosen. */
+    fun pictures(ex: MediaExtractor, ctx: Context, uri: Uri): MediaFormat { ex.setDataSource(ctx, uri, null); val t = track(ex, "video/"); if (t < 0) throw IOException("no picture"); ex.selectTrack(t); return pictures(ex, t) }
     /** Halves 50 and 60 pictures a second, which would double the file for nothing; leaves 30 and less alone. */
     fun keep(atUs: Long, lastUs: Long) = atUs - lastUs >= 25_000
     private fun int(f: MediaFormat, key: String, other: Int) = if (f.containsKey(key)) f.getInteger(key) else other
