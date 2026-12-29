@@ -62,13 +62,13 @@ class ClipScreen(act: MainActivity, private val id: String) : Layered(act) {
 
     override fun page(): View {
         val c = ClipStore.get(act, id) ?: return column(bar(T("editor.clips")), text(T("editor.gone")))
-        val stage = StageView(act).apply { load(c) }
-        val watch = button(T("editor.watch"), C.INK) {}
+        val stage = StageView(act).apply { load(c); framed() }
+        val watch = button(T("editor.watch")) {}
         val r = Reel(stage, {}, { watch.text = T("editor.watch") }); reel = r
         watch.setOnClickListener {
             if (r.playing) r.stop() else task(T("editor.mixing"), { _ -> trial(Bed.of(act, c), c) }) { pcm, _ -> if (pcm == null) toast(T("editor.no_play")) else { watch.text = T("editor.stop"); r.play(pcm, 0) } }
         }
-        val page = column(bar(c.title), stage, watch, button(T("own.play_film"), C.MUSTARD, 24) { OwnVideo.play(act, id) }, text(c.premise), gap = 14)
+        val page = column(bar(c.title), stage, watch, button(T("own.play_film"), C.INK, 26) { OwnVideo.play(act, id) }, text(c.premise), gap = 14)
         for (x in c.roles) page.addView(panel(*listOfNotNull(text(x.name, 18, bold = true), if (x.blurb.isEmpty()) null else text(x.blurb, 15)).toTypedArray(), fill = x.color, gap = 0), LinearLayout.LayoutParams(-1, WRAP_CONTENT).apply { topMargin = act.dp(8) })
         if (c.dir != null) {
             fun add(v: View) = page.addView(v, LinearLayout.LayoutParams(-1, WRAP_CONTENT).apply { topMargin = act.dp(12) })

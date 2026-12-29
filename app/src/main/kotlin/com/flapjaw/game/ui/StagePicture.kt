@@ -2,6 +2,7 @@ package com.flapjaw.game.ui
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -39,12 +40,16 @@ internal class StagePicture(ctx: Context, private val clip: Clip, private val fi
             var s = on
             if (s == null) reel(view.context, film, clip.id)?.let { p -> s = Showing(p, clip.roles.size).also { n -> on = n; n.onFirst = { view.post { if (on === n) { live = true; view.invalidate() } } }; world.film(n) } }
             // Another picture took the stage: a photo until this one starts anew
-            if (s != null && world.film !== s) live = false
-            else s?.let { for (r in clip.roles.indices) it.jaws[r] = mouths?.getOrNull(r) ?: cueMouth(clip.roles[r], tMs); it.ms = tMs; world.roll(it, view); if (live && focus < 0) return }
+            if (s != null && world.film !== s) { live = false; shine() }
+            else s?.let { for (r in clip.roles.indices) it.jaws[r] = mouths?.getOrNull(r) ?: cueMouth(clip.roles[r], tMs); it.ms = tMs; world.roll(it, view); shine(); if (live && focus < 0) return }
         }
         view.invalidate()
     }
-    private fun end() { on?.let { world.end(it) }; on = null; live = false }
+    private fun end() { on?.let { world.end(it) }; on = null; live = false; shine() }
+    private val part = Rect(); private val at = IntArray(2)
+    /** The page's shade lies between the film and the eye, so it gets a hole where the film can be seen. */
+    private fun shine() { var v = view.parent; while (v is View && v.background !is Scrim) v = v.parent; val page = v as? View ?: return
+        if (live && view.getGlobalVisibleRect(part)) { page.getLocationInWindow(at); part.offset(-at[0], -at[1]) } else part.setEmpty(); (page.background as Scrim).open(part) }
     override fun release() = end()
 
     companion object {

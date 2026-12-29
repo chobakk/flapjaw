@@ -66,7 +66,7 @@ class Cinema(private val s: Screen, private val clip: Clip, private val film: Fi
 
     fun full(on: Boolean) {
         if (full == on) return
-        full = on; stage.wide = on
+        full = on; stage.wide = on; if (live) stage.layoutParams = (stage.layoutParams as LinearLayout.LayoutParams).apply { val m = if (on) 0 else s.act.dp(16); marginStart = m; marginEnd = m }
         s.act.requestedOrientation = if (on) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         s.act.window.decorView.systemUiVisibility = if (on) View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION else 0
         rest.forEach { it.visibility = if (on) View.GONE else View.VISIBLE }; exit.visibility = if (on) View.VISIBLE else View.GONE; s.cue()

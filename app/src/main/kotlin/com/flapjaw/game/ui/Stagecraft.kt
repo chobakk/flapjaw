@@ -20,7 +20,10 @@ import kotlin.math.sin
 class Scrim(private val calm: Boolean) : Drawn() {
     private val p = Paint()
     override fun onBoundsChange(b: Rect) { p.shader = LinearGradient(0f, 0f, 0f, b.height().toFloat(), (if (calm) floatArrayOf(0.72f, 0.62f, 0.62f, 0.78f) else floatArrayOf(0.62f, 0.10f, 0.20f, 0.80f)).map { C.NIGHT.alpha(it) }.toIntArray(), floatArrayOf(0f, 0.24f, if (calm) 0.55f else 0.72f, 1f), Shader.TileMode.CLAMP) }
-    override fun draw(c: Canvas) = c.drawRect(bounds, p)
+    private val hole = Rect()
+    /** A film acted in 3D lies below as well, and keeps its own light there. */
+    fun open(r: Rect) { if (hole != r) { hole.set(r); invalidateSelf() } }
+    override fun draw(c: Canvas) { c.save(); if (!hole.isEmpty) c.clipRect(hole, Region.Op.DIFFERENCE); c.drawRect(bounds, p); c.restore() }
 }
 
 /** The stage where there is no 3D: velvet curtains, three lamps, a wooden floor. Every page tints the light behind the one picture all share. */
@@ -92,7 +95,7 @@ class Backdrop(private val ctx: Context, private val color: Int) : Drawn() {
 
 /** A film still in a brass frame. */
 fun Screen.still(c: Clip, atMs: Int, focus: Int = -1) = StageView(act).apply { load(c); still(atMs, focus); framed() }
-fun StageView.framed() = apply { foreground = object : Drawn() {
+fun <V : View> V.framed(): V = apply { foreground = object : Drawn() {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }; private val u = resources.displayMetrics.density; private var brass: Shader? = null
     override fun onBoundsChange(b: Rect) { brass = LinearGradient(0f, 0f, b.width().toFloat(), b.height().toFloat(), BRASS, null, Shader.TileMode.CLAMP) }
     override fun draw(c: Canvas) {

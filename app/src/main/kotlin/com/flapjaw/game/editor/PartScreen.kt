@@ -50,7 +50,7 @@ class PartScreen(act: MainActivity, private val uri: Uri, private val info: Vide
         val len = text("", 17, bold = true); length = len
         refreshTimes = { show1(); show2(); len.text = T("editor.length", clockText(part.second - part.first, true)) }
         val b = icon(Glyph.PLAY, T("editor.play")) { if (playing) halt() else run() }; play = b
-        val page = column(bar(T("editor.choose_part")), p.fill(), row(b, len.stretch(), gap = 12), s, gap = 10)
+        val page = column(bar(T("editor.choose_part")), p.fill(), row(b, len.stretch(), gap = 12), s, gap = 10); p.framed()
         if (info.durationMs > WINDOW_MS) page.addView(row(text(T("editor.along"), 15, bold = true), Slider(act, from.toFloat() / (info.durationMs - WINDOW_MS), T("editor.along")) { slide(it) }.stretch(), gap = 8))
         for (v in listOf(row1, row2, button(T("editor.use_part"), C.INK) { halt(); use(part.first, part.second) })) page.addView(v, android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = act.dp(8) })
         known?.let { s.cuts = it }; window(); refreshTimes(); p.show(part.first, false)

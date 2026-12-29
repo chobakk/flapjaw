@@ -9,6 +9,7 @@ import com.flapjaw.game.model.*
 import com.flapjaw.game.play.Session
 import com.flapjaw.game.scenes.Scene
 import com.flapjaw.game.scenes.SceneBook
+import org.robolectric.RuntimeEnvironment
 
 private class FakeScene(id: String, title: String, premise: String, roles: List<Role>, private val sky: Int) : Scene {
     override val clip = Clip(id, title, premise, 24_000, roles)
@@ -70,8 +71,8 @@ class FakeSession(act: MainActivity, override val isHost: Boolean, code: String,
     private fun count() { val t = votes.values.groupingBy { it }.eachCount(); votes.clear()
         poke { s -> s.copy(phase = Phase.RESULTS, tally = t, players = s.players.map { p -> p.copy(score = p.score + s.films.flatMap { it.parts }.filter { it.playerId == p.id }.sumOf { t[it.id] ?: 0 }) }) } }
     override fun setRules(rules: Rules) { if (isHost) poke { it.copy(rules = rules) } }
-    fun cast(duel: Boolean = false) = poke { s ->
-        val clip = SceneBook.scenes[s.round % SceneBook.scenes.size].clip; var id = s.round * 100; var next = 0; val n = s.players.size
+    fun cast(duel: Boolean = false) = play(SceneBook.scenes[state.round % SceneBook.scenes.size].clip, duel)
+    fun play(clip: Clip, duel: Boolean = false) = poke { s -> var id = s.round * 100; var next = 0; val n = s.players.size
         fun film(i: Int) = Film(i, clip.id, clip.roles.indices.map { r -> Part(id++, i, r, if (next < n) s.players[next++].id else -1, if (r == 0 && s.rules.secretNotes) "note.0" else "") }, if (duel) 0 else -1)
         s.copy(phase = Phase.CASTING, round = s.round + 1, films = if (duel) listOf(film(0), film(1)) else listOf(film(0)), voted = emptyList(), tally = emptyMap())
     }
@@ -82,6 +83,6 @@ class FakeSession(act: MainActivity, override val isHost: Boolean, code: String,
     override fun openVoting() = poke { it.copy(phase = Phase.VOTING) }
     override fun skipWaiting() { calls += "skip"; if (state.phase == Phase.RECORDING) state.openParts.forEach { done(it) } else count() }
     override fun performance(partId: Int) = voices[partId]
-    override fun clip(id: String) = SceneBook.scenes.firstOrNull { it.clip.id == id }?.clip
+    override fun clip(id: String) = SceneBook.scenes.firstOrNull { it.clip.id == id }?.clip ?: com.flapjaw.game.editor.ClipStore.get(RuntimeEnvironment.getApplication(), id)
     override fun leave() { left = true }
 }

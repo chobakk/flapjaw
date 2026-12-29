@@ -182,7 +182,7 @@ class Projector(private val gl: Gl, private val shape: (Int) -> Solid?) {
         draw(s.play, s.ms / 1000f, s.jaws, pw, ph, level); s.play.mark(s.marks, s.roles, see)
         gl.bindFramebuffer(G.GL_FRAMEBUFFER, 0); gl.viewport(0, 0, w, h)
         if (full) { gl.clearColor(0f, 0f, 0f, 1f); gl.clear(G.GL_COLOR_BUFFER_BIT) } else { gl.useProgram(back.id); texture(back, 0, 0, house); texture(back, 1, 1, (rise?.get(2) ?: big!!).color)
-            four(back, 2, x / w.toFloat(), y / h.toFloat(), pw / w.toFloat(), ph / h.toFloat()); four(back, 3, mix(1f, .42f, dim), if (rise != null) .55f * dim else 0f, w / h.toFloat(), 0f); cover() }
+            four(back, 2, x / w.toFloat(), y / h.toFloat(), pw / w.toFloat(), ph / h.toFloat()); four(back, 3, mix(1f, .6f, dim), if (rise != null) .55f * dim else 0f, w / h.toFloat(), 0f); cover() }
         gl.viewport(x, y, pw, ph); gl.enable(G.GL_SCISSOR_TEST); gl.scissor(s.place[4], h - s.place[7], maxOf(0, s.place[6] - s.place[4]), maxOf(0, s.place[7] - s.place[5])); develop(); gl.disable(G.GL_SCISSOR_TEST); gl.bindVertexArray(0)
         s.onFirst?.let { s.onFirst = null; it() }
     }

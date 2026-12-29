@@ -16,7 +16,11 @@ object Shot {
     fun english() { val p = RuntimeEnvironment.getApplication().getSharedPreferences("flapjaw", 0); if (!p.contains("language")) p.edit().putString("language", "en").putBoolean("sound", false).commit() }
     /** Sound work waits until the returned latch is let go, so a film doesn't play (in no time, here) while its page is looked at. */
     fun hush() = java.util.concurrent.CountDownLatch(1).also { l -> com.flapjaw.game.ui.Work.run({ l.await() }) {} }
-    fun fresh(): MainActivity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+    fun fresh(): MainActivity {
+        // A film in 3D that the test before was waiting for never came
+        Class.forName("com.flapjaw.game.ui.StagePicture").getDeclaredField("making").apply { isAccessible = true }.set(null, "")
+        return Robolectric.buildActivity(MainActivity::class.java).setup().get()
+    }
     /** [wait] ms first, so that a page is pictured after its pieces have flown in. */
     fun save(v: View, name: String, wait: Long = 600) {
         repeat((wait / 50).toInt()) { ShadowLooper.idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS) }; ShadowLooper.idleMainLooper()

@@ -197,9 +197,11 @@ def settings(p):
 
 def films(p):
     p.press(T('home.clips')); p.see(T('own.title')); p.shot('films')
-    p.press(lambda n: n.desc.startswith(T('scenes.lift.title')), scroll=True, what='the film with the lift'); p.see(T('editor.watch')); p.shot('film')
-    p.press(T('editor.watch')); p.see(T('editor.stop'), 40); time.sleep(3); p.shot('film-running')
-    p.press(T('editor.stop')); p.see(T('editor.watch')); p.home()
+    for name in ('nobody', 'lift'):  # one acted in 3D, one made of paper
+        p.press(lambda n: n.desc.startswith(T('scenes.%s.title' % name)), scroll=True, what='the film ' + name); p.see(T('editor.watch')); p.shot('film-' + name)
+        p.press(T('editor.watch')); p.see(T('editor.stop'), 40); time.sleep(4); p.shot('film-running-' + name)
+        p.press(T('editor.stop')); p.see(T('editor.watch')); p.back(); p.see(T('own.title'), scroll=True)
+    p.home()
 
 
 def video(p, path):
@@ -241,7 +243,8 @@ def video(p, path):
     if not p.has(T('editor.share')): p.back()
     p.see('Test film', 20, scroll=True)
     p.press(T('editor.watch'), scroll=True); p.see(T('editor.stop'), 60); time.sleep(3); p.shot('clip-running'); p.press(T('editor.stop'), scroll=True)
-    p.press(T('own.play_film'), scroll=True); p.see(T('lobby.who')); p.see(T('rules.films.n', 1), scroll=True); p.shot('game-with-own-film'); p.home()
+    p.press(T('own.play_film'), scroll=True); p.see(T('lobby.who')); p.see(T('rules.films.n', 1), scroll=True); p.shot('game-with-own-film')
+    p.press(T('rules.change'), scroll=True); p.see(T('own.title'), scroll=True); p.see('Test film', scroll=True); p.shot('rules-with-own-film'); p.press(T('ok')); p.see(T('lobby.start')); p.home()
 
 
 def room(p):
@@ -377,7 +380,7 @@ def game(p):
 
 def versus(p):
     who = ['Mira', 'Jonas', 'Tilly']
-    names(p, who); rules(p, T('scenes.portrait.title'), True); play(p, who, 'versus-'); p.press(T('final.again')); p.see(T('lobby.start')); p.home()
+    names(p, who); rules(p, T('scenes.after.title'), True); play(p, who, 'versus-'); p.press(T('final.again')); p.see(T('lobby.start')); p.home()
 
 
 def shop(p):

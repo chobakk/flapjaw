@@ -12,6 +12,7 @@ import com.flapjaw.game.audio.Bed
 import com.flapjaw.game.audio.samplesToMs
 import com.flapjaw.game.model.Clip
 import com.flapjaw.game.model.Role
+import com.flapjaw.game.stage.*
 import com.flapjaw.game.ui.*
 import java.io.File
 import kotlin.concurrent.thread
@@ -19,6 +20,7 @@ import kotlin.concurrent.thread
 /** Who talks when, what they are called, the story and the sound of a player-made clip. */
 class EditorScreen(act: MainActivity, private val id: String) : Layered(act) {
     override val color = C.PINK
+    override val show get() = Show(Place.STUDIO, color, calm = true)
     private val dir = File(ClipStore.root(act), id)
     private val edit = Editing(ClipStore.draft(act, id) ?: Draft())
     /** The film's own sound and the voices found in it. Clips from other players come without. */
@@ -66,7 +68,7 @@ class EditorScreen(act: MainActivity, private val id: String) : Layered(act) {
 
     // ---- shared picture and playback ----
     private fun picture(add: (View, Int) -> Unit, onTick: (Int) -> Unit, onStop: () -> Unit): Reel {
-        val s = StageView(act).apply { load(clip()); still(head) }; stage = s
+        val s = StageView(act).apply { load(clip()); still(head); framed() }; stage = s
         add(FrameLayout(act).apply { addView(s, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER)) }.fill(), 10)
         return Reel(s, { head = it; onTick(it) }, { s.still(head); onStop() }).also { reel = it }
     }

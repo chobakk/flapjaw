@@ -3,14 +3,18 @@ package com.flapjaw.game.ui
 import android.Manifest
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.ScrollView
 import android.widget.TextView
 import com.flapjaw.game.MainActivity
 import com.flapjaw.game.Shot
 import com.flapjaw.game.T
 import com.flapjaw.game.audio.*
-import com.flapjaw.game.editor.ClipsScreen
+import com.flapjaw.game.editor.*
 import com.flapjaw.game.mini.MiniScreen
 import com.flapjaw.game.model.*
+import com.flapjaw.game.scenes.Acted
+import com.flapjaw.game.scenes.SceneBook
 import com.flapjaw.game.stage.*
 import com.flapjaw.game.stage.Recorder
 import com.flapjaw.game.update.AboutScreen
@@ -24,42 +28,63 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 import java.io.File
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /** Not a check but a camera: tools/glview/pages.sh has it write each page, see-through, and the drawing calls for the theatre behind it. */
 @RunWith(RobolectricTestRunner::class)
 class PagesTest {
-    private val want = System.getenv("PAGES"); private lateinit var act: MainActivity; private lateinit var rec: Recorder; private lateinit var e: Engine; private lateinit var set: String
+    private val want = System.getenv("PAGES"); private lateinit var act: MainActivity; private lateinit var rec: Recorder; private lateinit var e: Engine; private lateinit var q: Projector; private lateinit var set: String
 
-    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun faTall() = walk("fa-tall", listOf("سارا", "بهرام", "نیلوفر"))
-    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun faSmall() = walk("fa-small", listOf("سارا", "بهرام", "نیلوفر", "کیان", "مهرناز", "علی"))
-    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun enTall() = walk("en-tall", listOf("Mira", "Jonas", "Bartholomew Long", "Ed", "Noor", "Sam", "Pia", "Max"))
-    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun enSmall() = walk("en-small", listOf("Mira", "Jonas"))
+    private val sara = listOf("سارا", "بهرام", "نیلوفر", "کیان", "مهرناز", "علی"); private val mira = listOf("Mira", "Jonas", "Bartholomew Long", "Ed", "Noor", "Sam", "Pia", "Max")
+    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun faTall() = start("fa-tall") { walk(sara.take(3)) }
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun faSmall() = start("fa-small") { walk(sara) }
+    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun enTall() = start("en-tall") { walk(mira) }
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun enSmall() = start("en-small") { walk(mira.take(2)) }
+    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun faTallFilms() = start("fa-tall") { films(sara.take(3)) }
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun faSmallFilms() = start("fa-small") { films(sara.take(4)) }
+    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun enTallFilms() = start("en-tall") { films(mira.take(4)) }
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun enSmallFilms() = start("en-small") { films(mira.take(2)) }
 
     private fun settle(ms: Int = 700) = repeat(ms / 45) { ShadowLooper.idleMainLooper(45, TimeUnit.MILLISECONDS) }
     private fun all(v: View = act.root): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
     private fun mark(s: Screen, name: String) = Screen::class.java.getDeclaredField(name).apply { isAccessible = true }.get(s) as View?
+    private fun peek(o: Any, name: String): Any? = o.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(o)
+    /** The empty view of a film acted in 3D that runs on this page, and the film. */
+    private fun reel(): Pair<View, Showing>? = all().filterIsInstance<StageView>().firstNotNullOfOrNull { (peek(it, "pic") as? StagePicture)?.let { p -> (peek(p, "on") as Showing?)?.let { s -> p.view to s } } }
 
     /** The page as it is now, and the theatre two and a half seconds after it was told to show it. */
     private fun snap(page: String, shut: Boolean = false, burst: Burst? = null, wait: Int = 900) {
         val name = "$set-$page"; settle(wait); if (!Regex(want!!).containsMatchIn(name)) return
-        Shot.save(act.root, "../pages/flat/$name", 0); val s = act.top!!; val v = act.root; val show = s.show
+        // A video in place of the phone's player
+        all().filterIsInstance<MoviePane>().filter { it.childCount == 1 }.forEach { it.addView(ImageView(act).apply { setImageBitmap(Fake.photo(1)) }) }; act.root.run { if (isLayoutRequested) { measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)); layout(0, 0, width, height) } }
+        val s = act.top!!; val v = act.root; val show = s.show
         rec.canvas(v.width, v.height); e.resize(v.width, v.height); e.live(all().any { (it as? TextView)?.text?.toString() == T("tape.on") && it.isShown }); val at = mark(s, "spot"); val film = mark(s, "filmView"); e.mirror = T.rtl; e.show(show, true, at == null && film == null); e.curtain(shut, false)
         (boxOf(at, v, IntArray(4)) ?: floatArrayOf(0f, -.2f, .9f, .5f)).let { e.aim(it[0], it[1], it[2], it[3]) }
         (boxOf(film, v, IntArray(4)) ?: FloatArray(4)).let { e.film(it[0], it[1], it[2], it[3]) }
         val jaws = FloatArray(8) { i -> if (show.cast.getOrNull(i)?.jaw == null) -1f else if (i % 2 == 0) .75f else .05f }
         for (i in 0 until 150) { if (i == 60 && burst != null) e.burst(burst); e.step(1 / 60f, jaws) }
-        e.draw(); rec.snap(name); println("$name ${e.count}")
+        val on = reel()
+        if (on == null) e.draw() else { val (at, r) = on; layOut(at, v, v.width, v.height, r.place); q.put(r)
+            // Nobody turned this window itself
+            if (v.width > v.height) intArrayOf(0, 0, v.width, v.height).copyInto(r.place, 4); val ms = r.ms
+            for (k in 23 downTo 0) { r.ms = maxOf(0, ms - k * 40); for (i in 0 until r.roles) r.jaws[i] = .8f * r.play.said(i, r.ms / 1000f); q.stale = k == 0; q.show(v.width, v.height, 1, false, .05f) { e.draw() } }; r.ms = ms }
+        // After the film, which says where its pointer goes
+        rec.snap(name); if (on == null) ShadowLooper.idleMainLooper() else settle(90); Shot.save(act.root, "../pages/flat/$name", 0); if (on != null) q.put(null); println("$name ${e.count}")
     }
 
-    private fun walk(set: String, names: List<String>) {
+    private fun start(set: String, pages: () -> Unit) {
         assumeTrue(want != null); this.set = set
         RuntimeEnvironment.getApplication().getSharedPreferences("flapjaw", 0).edit().putString("language", set.take(2)).putBoolean("sound", false).commit()
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.RECORD_AUDIO)
         org.robolectric.shadows.ShadowChoreographer.setPaused(true); org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(40))
-        File("build/pages/flat").mkdirs(); rec = Recorder(File("build/pages/flat/$set.txt")); e = Takes.engine(rec)
+        File("build/pages/flat").mkdirs(); rec = Recorder(File("build/pages/flat/$set-${n++}.txt")); e = Takes.engine(rec); q = Projector(rec, Takes::shape); Fake.on(); ClipStore.canShow = { true }
         act = Shot.fresh(); stock(); val v = View(act)
         act.world.javaClass.getDeclaredField("view").apply { isAccessible = true }.set(act.world, v); (act.root.parent as ViewGroup).addView(v, 0); act.home()
+        try { pages() } finally { Fake.off() }; rec.close(); act.home()
+    }
+
+    private fun walk(names: List<String>) {
         snap("01-home"); act.go(HowToScreen(act)); snap("02-how"); act.back(); act.go(OpenRoomScreen(act)); snap("03-open"); act.back(); act.go(JoinRoomScreen(act)); snap("04-join"); act.back()
         act.go(SettingsScreen(act)); snap("05-settings"); act.back(); act.go(MicScreen(act)); snap("06-mic"); act.back(); act.go(LanguageScreen(act)); snap("07-language"); act.back(); act.go(AboutScreen(act)); snap("08-about"); act.back(); act.go(ClipsScreen(act)); snap("09-clips"); act.back()
 
@@ -79,14 +104,48 @@ class PagesTest {
         // Everybody but the first
         for (p in s.state.films[0].parts.filter { it.playerId >= 0 && it.playerId != s.state.players[0].id }.drop(1)) s.done(p.id)
         s.skipWaiting(); snap("24-premiere"); s.showFilm(0); snap("25-title", shut = true)
-        val f = s.state.films[0]; val cast = s.state.players.associateBy { it.id }; var c: Cinema? = null
-        act.go(object : Screen(act) { override val color = C.INK; override fun content() = Cinema(this, clip, f, cast) {}.also { c = it }.view; override val show get() = Show(Place.CINEMA, color, c?.dolls.orEmpty()) }); film(); snap("26-film"); act.back()
         // The film is only kept, and can only be saved, once its voices are mixed
         var w = 0; while (g.reels.isEmpty() && w++ < 240) { Thread.sleep(250); settle(50) }; assertTrue(g.reels.isNotEmpty())
+        val f = s.state.films[0]; val cast = s.state.players.associateBy { it.id }; var c: Cinema? = null
+        act.go(object : Screen(act) { override val color = C.INK; override fun content() = Cinema(this, clip, f, cast) {}.also { c = it }.view; override val show get() = Show(Place.CINEMA, color, c?.dolls.orEmpty()) }); film(); snap("26-film"); act.back()
         (act.top as PremiereScreen).finished(); snap("27-credits"); s.openVoting(); snap("28-hand"); act.top!!.also { x -> all().last { (it as? TextView)?.text?.toString() == T("gate.go", names[0]) }.performClick() }; snap("29-vote")
         s.state.players.dropLast(1).forEach { s.votes[it.id] = f.parts[0].id }; s.poke { it.copy(voted = it.players.drop(1).map { p -> p.id }) }
         s.poke { it.copy(phase = Phase.RESULTS, tally = mapOf(f.parts[0].id to 2, (f.parts.getOrNull(1) ?: f.parts[0]).id to 1), players = it.players.mapIndexed { i, p -> p.copy(score = if (i == 0) 2 else if (i == 1) 1 else 0) }) }; snap("31-results", burst = Burst.CONFETTI, wait = 6500)
         s.poke { it.copy(phase = Phase.FINAL, players = it.players.mapIndexed { i, p -> p.copy(score = maxOf(0, 7 - 2 * i)) }) }; snap("32-final", burst = Burst.FIREWORKS, wait = 5000)
-        rec.close(); act.home()
     }
+
+    private fun tap(key: String, vararg a: Any) = all().first { (it as? TextView)?.text?.toString() == T(key, *a) || it.contentDescription == T(key, *a) }.performClick()
+    private fun until(ok: () -> Boolean) { var n = 0; while (!ok()) { assertTrue("${act.top}", n++ < 400); Thread.sleep(25); settle(45) } }
+    /** Without a graphics chip its clipping would scroll along. */
+    private fun down() { all().filterIsInstance<ScrollView>().first { it.isShown }.run { scrollTo(0, maxOf(0, getChildAt(0).height - height)); clipBounds = null } }
+
+    /** The player's own video from the gallery to the game, and a film acted in 3D on every page that shows one. */
+    private fun films(names: List<String>) {
+        val gate = CountDownLatch(1); val quick = OwnVideo.scenes; OwnVideo.scenes = { c, u, i, step -> step(0, 1f); step(1, .4f); gate.await(); quick(c, u, i, step) }
+        act.go(FindScreen(act, Fake.video)); snap("40-own-look", wait = 2000); gate.countDown(); until { all().any { (it as? TextView)?.text?.toString() == T("own.play_scene") } }; snap("41-own-scenes")
+        all().first { it.contentDescription?.startsWith(T("own.watch", 1)) == true }.performClick(); snap("42-own-watch"); act.onBackPressed()
+        val slow = CountDownLatch(1); val make = OwnVideo.make; OwnVideo.make = { a, u, i, p, n, step -> step(.3f); slow.await(); make(a, u, i, p, n, step) }
+        tap("own.play_scene"); snap("43-own-make"); slow.countDown(); until { act.top is PeopleScreen }; snap("44-own-people", wait = 1500); down(); snap("45-own-people2"); act.back(); act.home()
+        act.go(PartScreen(act, Fake.video, Fake.info) { _, _ -> }); all().filterIsInstance<PartStrip>().first().run { peaks = FloatArray(13_600) { .5f + .5f * Math.sin(it / 40.0).toFloat() }; for (i in pics.indices) pics[i] = Fake.photo(i); snap("46-own-part") }; act.back()
+        val open = OwnVideo.open; OwnVideo.open = { _, _, _ -> throw java.io.IOException() }; act.go(FindScreen(act, Fake.video)); until { all().any { (it as? TextView)?.text?.toString() == T("own.trouble") } }; snap("47-own-trouble"); act.home(); OwnVideo.open = open
+        val own = Fake.film(act, 36_000, T("own.film", 1))
+        act.go(EditorScreen(act, own.id)); snap("48-own-edit", wait = 1500); tap("editor.voices"); snap("49-own-edit2"); act.back(); act.go(ClipScreen(act, own.id)); snap("50-own-clip"); act.back(); act.go(ClipsScreen(act)); snap("51-own-clips"); act.back()
+
+        for ((id, k) in listOf(own.id to 60, "nobody" to 70)) {
+            val s = FakeSession(act, true, ""); val g = Game(act, s, true); g.open(); names.forEach { s.addPlayer(it) }; val clip = ClipStore.get(act, id)!!; s.setRules(Rules(clipIds = listOf(id))); act.go(RulesScreen(g)); if (k == 60) { settle(); down(); all().first { (it as? TextView)?.text?.toString() == T("rules.films") }.run { val y = IntArray(2); getLocationInWindow(y); all().filterIsInstance<ScrollView>().first { it.isShown }.scrollBy(0, y[1] - act.dp(110)) }; snap("60-own-rules") }; act.back()
+            s.play(clip); val tag = if (k == 60) "own" else "acted"; settle(); snap("${k + 1}-$tag-cast"); s.startRecording(); settle(); val r = act.top as RecordScreen; val hush = Shot.hush()
+            fun step(x: RecordScreen.Step) = RecordScreen::class.java.getDeclaredMethod("to", RecordScreen.Step::class.java).apply { isAccessible = true }.invoke(r, x)
+            val mine = r.part!!.role; val at = clip.roles[mine].cues[0].startMs + 900
+            /** Rolls the film on this page and stops its clock at one moment. */
+            fun film(mine: Int = r.part!!.role) { all().filterIsInstance<StageView>().forEach { if (k == 60) it.still(at, mine) else it.run(mine) { at } }; if (k == 70) until { reel() != null } }
+            step(RecordScreen.Step.CARD); snap("${k + 2}-$tag-card", wait = 1500); step(RecordScreen.Step.WATCH); settle(300); r.follow(at); film(); snap("${k + 3}-$tag-watch", wait = 90)
+            step(RecordScreen.Step.COUNT); var n = 0; while (r.step == RecordScreen.Step.COUNT && n++ < 200) settle(45)
+            // Without the microphone, which has nothing to say here and would end the page
+            RecordScreen::class.java.getDeclaredMethod("quiet").apply { isAccessible = true }.invoke(r); r.follow(at); film(); all().filterIsInstance<Meter>().forEach { it.level = .7f }; snap("${k + 4}-$tag-tape", wait = 0); hush.countDown()
+            val f = s.state.films[0]; val cast = s.state.players.associateBy { it.id }; var c: Cinema? = null
+            act.go(object : Screen(act) { override val color = C.INK; override fun content() = Cinema(this, clip, f, cast) {}.also { c = it }.view; override val show get() = Show(Place.CINEMA, color, c?.dolls.orEmpty(), c?.calm == true) }); settle(); film(-1); snap("${k + 5}-$tag-film")
+            c!!.full(true); val w = act.root.width; val h = act.root.height; act.root.run { measure(View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY)); layout(0, 0, h, w) }; film(-1); snap("${k + 6}-$tag-full", wait = 0); act.root.layout(0, 0, w, h); act.home()
+        }
+    }
+    private companion object { var n = 0 }
 }

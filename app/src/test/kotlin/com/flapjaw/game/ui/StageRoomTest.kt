@@ -10,6 +10,8 @@ import com.flapjaw.game.Shot
 import com.flapjaw.game.T
 import com.flapjaw.game.audio.msToSamples
 import com.flapjaw.game.model.*
+import com.flapjaw.game.scenes.SceneBook
+import com.flapjaw.game.stage.layOut
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -49,6 +51,24 @@ class StageRoomTest {
         (act.top as PremiereScreen).finished(); s.openVoting(); look("vote")
         s.poke { it.copy(phase = Phase.RESULTS, tally = mapOf(it.films[0].parts[0].id to 2)) }; repeat(6) { settle() }; look("results")
         s.poke { it.copy(phase = Phase.FINAL, players = it.players.mapIndexed { i, p -> p.copy(score = 5 - 2 * i) }) }; repeat(4) { settle() }; look("final"); act.home()
+    }
+
+    /** A film acted in 3D lies under the page's shade like the theatre, but the shade has to leave it alone, and only while it runs. */
+    @Test fun shadeLeavesTheFilmAlone() {
+        start(true); lateinit var v: StageView; val clip = SceneBook.scene("nobody").clip
+        act.go(object : Screen(act) { override val color = C.INK; override fun content() = column(StageView(act).apply { load(clip) }.also { v = it }) }); settle(); v.run { 3900 }
+        var n = 0; while (act.world.film == null && n++ < 400) { Thread.sleep(25); settle() }; act.world.film!!.onFirst!!(); settle()
+        fun hole() = ((act.root.getChildAt(0) as ViewGroup).background as Scrim).let { s -> Scrim::class.java.getDeclaredField("hole").apply { isAccessible = true }.get(s) as Rect }
+        val p = IntArray(8); layOut(v, act.root, act.root.width, act.root.height, p); assertEquals(Rect(p[4], p[5], p[6], p[7]), hole()); assertEquals(v.width, p[2]); assertEquals(v.width, hole().width())
+        // A smaller picture that is enlarged on the screen: the edges stay together
+        val q = IntArray(8); layOut(v, act.root, act.root.width * 3 / 4, act.root.height * 3 / 4, q); for (i in 0..1) { assertEquals(q[4 + i], q[i]); assertEquals(q[6 + i], q[i] + q[2 + i]) }
+        v.still(0); settle(); assertTrue(hole().isEmpty); assertNull(act.world.film); act.home()
+    }
+
+    /** The people of a player's own film stand in front of their page. */
+    @Test fun peopleOfAnOwnFilm() {
+        com.flapjaw.game.editor.ClipStore.canShow = { true }; start(true); val c = com.flapjaw.game.editor.Fake.film(act, 36_000, "Our film"); act.go(com.flapjaw.game.editor.PeopleScreen(act, c.id)); repeat(5) { Thread.sleep(50); settle() }; look("people")
+        act.top!!.show.let { s -> assertEquals(c.roles.map { it.color }, s.cast.map { it.color }); assertFalse("the faces are there", s.calm); assertTrue(s.cast.all { it.jaw!!() == 0f }) }; act.home()
     }
 
     @Test fun recordingLamp() {
