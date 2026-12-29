@@ -31,7 +31,7 @@ class FogLane : Play(*CUES) {
         private const val FUR = 0xFF9A62E8.toInt(); private const val HORN = 0xFFFFE2B0.toInt(); private const val WARM = 0xFFFFB45A.toInt(); private const val NIGHT = 0xFF6F9BFF.toInt(); private const val MIST = 0xFF3F64A8.toInt(); private const val IRON = 0xFF1E2438.toInt()
     }
     private val man = Actor(0xFFFF8E62.toInt(), 0, 0).apply { paints.paint(P.SUIT, 0xFF27407A.toInt(), .75f, 0xFFF3E6C8.toInt(), Pattern.STRIPES, felt = .9f, bump = .2f).paint(P.COLLAR, 0xFFF2B632.toInt(), .7f, 0xFFE8402A.toInt(), Pattern.KNIT, felt = .9f, bump = .2f) }
-    private val terror = Actor(FUR, 2, 2).apply { scale = SMALL; fur(paints, 0xFFFFC53A.toInt()) }
+    private val terror = Actor(FUR, 2, 2).apply { scale = SMALL; fur(paints, 0xFFFFC53A.toInt()); paints.paint(P.GEAR, 0xFFFF8A2E.toInt(), .35f, bump = .10f) }
     private val mum = Actor(FUR, 3, 5).apply { scale = BIG; fur(paints, 0xFFFFC53A.toInt()); paints.paint(P.SUIT, 0xFFFF7FA8.toInt(), .8f, 0xFFFFF3E0.toInt(), Pattern.DOTS, felt = .9f, bump = .2f).paint(P.TRIM, 0xFF38E0D0.toInt(), .3f, bump = .04f) }
     init { cast.add(man); cast.add(terror); cast.add(mum) }
     override val cuts = floatArrayOf(2.6f, 5.4f, 8.6f, 10.4f, 13.75f, 16f, 18f, 20.95f, 23.05f, 25.2f, 26.8f, 28.4f)
@@ -292,6 +292,6 @@ class FogLane : Play(*CUES) {
         for (n in 0..3) { val v = t - STEPS[n]; if (v in 0f..0.8f) for (i in 0 until 14) { val x = (luck(i * 2f + n) - .5f) * 9f; val z = -8f + 12f * luck(i * 3f + n); q.add(Puffs.SMOKE, x, .2f + 1.3f * rush(0f, .8f, v), z, .35f + .6f * v, 0xFFA9BEF0.toInt(), .7f, .5f * (1 - v / .8f), luck(i + 5f), .5f) } }
         // The roar blows down the lane
         if (t in 21f..23f) { val k = heat[MUM]; for (i in 0 until 26) { val v = (t * (.9f + luck(i + 2f)) + luck(i * 2f)) % 1f; val a = i * 2.4f; q.add(Puffs.STREAK, cos(a) * (1.5f + 4f * v), 12f - 9f * v + sin(a) * 2.5f, -15f + 13f * v, .03f, 0xFFBFD4FF.toInt(), 1.5f, .5f * k * sin(v * 3.14f), 0f, .3f, cos(a) * .6f, -1.0f, 2.2f) } }
-        val w = t - WHUMP; if (w in 0f..0.8f) for (i in 0 until 18) { val a = i * .349f; val d = 2.2f + 1.6f * rush(0f, .7f, w); q.add(Puffs.SMOKE, -.55f + cos(a) * d, .25f + .5f * w, 2.6f + sin(a) * d * .8f, .4f + .7f * w, 0xFFE6ECFF.toInt(), 1.5f, .6f * (1 - w / .8f), luck(i + 1f), .4f) }
+        val w = t - WHUMP; if (w in 0f..0.8f) for (i in 0 until 18) { val a = i * .349f; val d = 2.2f + 1.6f * rush(0f, .7f, w); q.add(Puffs.SMOKE, -.55f + cos(a) * d, .25f + .5f * w, 2.6f + sin(a) * d * .8f, .4f + .7f * w, 0xFFE6ECFF.toInt(), 1.5f, (if (sin(a) > .1f) .18f else .6f) * (1 - w / .8f), luck(i + 1f), .4f) }
     }
 }
