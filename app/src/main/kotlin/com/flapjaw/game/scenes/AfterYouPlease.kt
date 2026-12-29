@@ -2,6 +2,7 @@ package com.flapjaw.game.scenes
 
 import com.flapjaw.game.stage.AfterYou
 import com.flapjaw.game.ui.C
+import kotlin.math.abs
 
 /** One parachute, and two men too polite to take it. The acting is in stage/AfterYou.kt; here is how it sounds: a storm for a full orchestra, and a drawing-room waltz that doesn't care. */
 internal object AfterYouPlease : Acted("after", AfterYou.LENGTH, ::AfterYou, AfterYou.CUES, Part("pilot", C.PLAYERS[0], 0), Part("gentleman", C.LIME, 1), Part("granny", C.LILAC, 5), score = {
@@ -37,6 +38,7 @@ internal object AfterYouPlease : Acted("after", AfterYou.LENGTH, ::AfterYou, Aft
     dip(19.3f, 19.36f, .2f)
     // Above the weather
     chord(19.38f, 1.0f, .075f, Inst.ORGAN, 53, 60, 65, 69); chord(20.42f, 1.0f, .075f, Inst.ORGAN, 58, 62, 65, 70); tune(19.38f, .1f, .13f, Inst.VIBES, 65, 69, 72, 77, 81, 84, 81, 77, 0, 0, 70, 74, 77, 82, 86, 82, 77, 74); hiss(19.4f, 2.0f, 500f, 900f, .14f, .5f, true); tune(19.5f, .42f, .13f, Inst.SQUEEZE, 81, 79, 77, 74)
+    for (k in 0..9) whoosh(20.1f + k * .13f, .12f, .05f + .10f * (1 - abs(k - 4.5f) / 5f), 700f, 1100f)
     // Down
     sweep(21.5f, 1.78f, 1900f, 210f, .26f, Inst.WAIL, .25f, 7f); hiss(21.5f, 1.8f, 300f, 3000f, .6f, .3f, true); var s = 21.55f; var gap = .13f; while (s < 23.2f) { snare(s, .08f + .13f * (s - 21.5f)); s += gap; gap = maxOf(.035f, gap * .92f) }; for (k in 0..11) note(21.5f + k * .145f, 38f + k, .13f, .30f, Inst.BRASS)
     dip(23.29f, 23.33f)
@@ -50,4 +52,6 @@ internal object AfterYouPlease : Acted("after", AfterYou.LENGTH, ::AfterYou, Aft
     note(27.25f, 86f, .1f, .5f, Inst.PLUCK); squeak(27.26f, .08f, 1500f, 2600f, .2f); thud(27.42f, 1.2f); boing(27.44f, .4f, 110f, .4f); hiss(27.42f, .4f, 500f, 200f, .5f, 0f)
     whoosh(27.42f, .3f, .4f, 1800f, 400f); block(27.72f, 58f, .8f); crash(27.72f, .6f); for (i in 0..3) block(27.78f + i * .045f, 70f + i * 4, .25f); block(28.12f, 76f, .7f); boing(28.12f, .3f, 210f, .3f)
     chord(28.0f, .1f, .16f, Inst.HARPSI, 60, 64, 70); note(28.0f, 48f, .15f, .3f, Inst.BASS); chord(28.24f, .2f, .18f, Inst.HARPSI, 57, 60, 65, 77); note(28.24f, 41f, .2f, .35f, Inst.BASS)
+    // Everybody looks at us. The sheep has the last word
+    block(28.74f, 91f, .3f); block(28.86f, 86f, .3f); sweep(28.98f, .42f, 400f, 345f, .20f, Inst.REED, 1.2f, 15f); note(29.44f, 53f, .12f, .4f, Inst.PLUCK); note(29.44f, 41f, .12f, .35f, Inst.BASS)
 })
