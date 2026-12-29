@@ -329,7 +329,8 @@ class DeviceTests : Instrumentation() {
     /** Films saved to the gallery: the right picture at the right time, and the sound in step with it. */
     private fun movie() {
         if (Build.VERSION.SDK_INT < 29) uiAutomation.executeShellCommand("pm grant ${app.packageName} android.permission.WRITE_EXTERNAL_STORAGE").let { android.os.ParcelFileDescriptor.AutoCloseInputStream(it).use { i -> i.readBytes() } }
-        for ((name, clip) in listOf("drawn" to SceneBook.scenes[0].clip) + made.toList()) {
+        val paper = SceneBook.scene("rent")
+        for ((name, clip) in listOf("drawn" to paper.clip, "acted" to SceneBook.scene("nobody").clip) + made.toList()) {
             val pcm = speech(clip.lengthMs); val mouths = clip.roles.map { Mixer.mouth(pcm) }
             val (uri, t) = timed { Movie.save(app, clip, mouths, Codec.encode(pcm)) {} }
             val info = MediaKit.probe(app, uri) ?: throw AssertionError("$name: what was saved is no video"); say("  movie $name: ${clip.lengthMs} ms film saved in $t ms, ${info.width}x${info.height} turned ${info.rotation}, ${info.durationMs} ms, sound ${info.hasSound}, $uri")
@@ -339,9 +340,11 @@ class DeviceTests : Instrumentation() {
             var seen = 0; val from = when (name) { "turned.mp4" -> 2500; "hevc.mp4" -> 1000; else -> 0 }
             MediaKit.frames(app, uri, listOf(500, 1500, 3200), 240, true) { i, b -> seen++; val at = listOf(500, 1500, 3200)[i]
                 if (name == "drawn") {
-                    val want = Bitmap.createBitmap(240, 180, Bitmap.Config.ARGB_8888); android.graphics.Canvas(want).let { c -> c.scale(0.3f, 0.3f); SceneBook.scenes[0].draw(c, at, FloatArray(clip.roles.size) { k -> mouths[k].getOrElse(at / 20) { 0f } }, -1) }
+                    val want = Bitmap.createBitmap(240, 180, Bitmap.Config.ARGB_8888); android.graphics.Canvas(want).let { c -> c.scale(0.3f, 0.3f); paper.draw(c, at, FloatArray(clip.roles.size) { k -> mouths[k].getOrElse(at / 20) { 0f } }, -1) }
                     var d = 0L; for (y in 0 until 180 step 3) for (x in 0 until 240 step 3) { val p = b.getPixel(x, y); val q = want.getPixel(x, y); for (s in intArrayOf(0, 8, 16)) d += abs((p shr s and 255) - (q shr s and 255)) }
                     say("  movie drawn at $at: differs by ${d / 14400} of 255"); must(d / 14400 < 20) { "drawn: another picture at $at" }
+                } else if (name == "acted") { // The sky over the empty planet: neither black nor all one colour
+                    val some = HashSet<Int>(); for (y in 0 until 180 step 9) for (x in 0 until 240 step 9) some += b.getPixel(x, y) and 0xF0F0F0; say("  movie acted at $at: ${some.size} colours"); must(some.size > 20) { "acted: no picture at $at" }
                 } else { val got = tenths(b); say("  movie $name at $at: shows ${got * 100 - from}"); must(abs(got - (from + at) / 100) <= 1) { "$name: another picture at $at" } }
             }
             near("$name: pictures", seen, 3, 0); app.contentResolver.delete(uri, null, null)
@@ -413,7 +416,7 @@ class DeviceTests : Instrumentation() {
             val t0 = SystemClock.elapsedRealtime()
             // For comparison: a page where only one small square moves
             if (id == null) main { val v = object : View(act) { override fun onDraw(k: android.graphics.Canvas) { k.drawRect(SystemClock.elapsedRealtime() % 500f, 0f, 600f, 90f, android.graphics.Paint()); invalidate() } }; s.removeAllViews(); s.addView(v) }
-            else main { s.run(-1, { r, t -> abs(sin(t / 90f + r)) }) { ((SystemClock.elapsedRealtime() - t0) * c.lengthMs / 8000).toInt() } }
+            else main { s.run(0 /* with the pointer: under a film in 3D the page draws nothing else */, { r, t -> abs(sin(t / 90f + r)) }) { ((SystemClock.elapsedRealtime() - t0) * c.lengthMs / 8000).toInt() } }
             Thread.sleep(8000); main { s.halt(); act.window.removeOnFrameMetricsAvailableListener(l) }; SystemClock.elapsedRealtime() - t0
         }
         h.quitSafely(); val d = synchronized(draw) { draw.sorted() }; val a = total.sorted(); must(d.size > 20) { "$id: only ${d.size} frames" }

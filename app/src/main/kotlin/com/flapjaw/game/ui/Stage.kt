@@ -8,6 +8,7 @@ import com.flapjaw.game.model.Clip
 import com.flapjaw.game.model.ClipKind
 import com.flapjaw.game.model.Role
 import com.flapjaw.game.editor.VideoPicture
+import com.flapjaw.game.scenes.Acted
 import com.flapjaw.game.scenes.SceneBook
 
 /** A picture that can show any moment of a clip. Follows an outside clock; never makes sound. */
@@ -28,10 +29,12 @@ class StageView(ctx: Context) : FrameLayout(ctx) {
 
     fun load(c: Clip) {
         pic?.release(); removeAllViews(); clip = c
-        pic = if (c.kind == ClipKind.VIDEO) VideoPicture(context, c) else DrawnPicture(context, c)
+        pic = if (c.kind == ClipKind.VIDEO) VideoPicture(context, c) else (SceneBook.scene(c.id) as? Acted)?.let { StagePicture(context, c, it) } ?: DrawnPicture(context, c)
         addView(pic!!.view, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         still(0)
     }
+    /** Fills all the room there is instead of 4:3, for films that can. */
+    var wide = false; set(on) { field = on && (pic as? StagePicture)?.wide == true; requestLayout() }
     fun still(tMs: Int, focusRole: Int = -1) { clock = null; pic?.show(tMs, false, null, focusRole) }
     /** mouths(role, tMs) gives mouth opening 0..1; leave null to follow the cues. */
     fun run(focusRole: Int = -1, mouths: ((Int, Int) -> Float)? = null, clock: () -> Int) {
@@ -49,7 +52,7 @@ class StageView(ctx: Context) : FrameLayout(ctx) {
     }
     override fun onMeasure(w: Int, h: Int) {
         val mw = MeasureSpec.getSize(w); val mh = MeasureSpec.getSize(h)
-        val fitH = mw * 3 / 4
+        val fitH = if (wide) mh else mw * 3 / 4
         val (fw, fh) = if (MeasureSpec.getMode(h) != MeasureSpec.UNSPECIFIED && fitH > mh) mh * 4 / 3 to mh else mw to fitH
         super.onMeasure(MeasureSpec.makeMeasureSpec(fw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(fh, MeasureSpec.EXACTLY))
     }

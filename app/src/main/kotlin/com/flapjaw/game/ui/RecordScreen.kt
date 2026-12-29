@@ -79,6 +79,7 @@ class RecordScreen(g: Game) : GameScreen(g) {
     private var guide: Guide? = null
     /** Made on the page before it's needed. [then] gets null when it can't be made; the picture runs without sound then. */
     private fun guide(c: Clip, without: Int, then: (ShortArray?) -> Unit) {
+        StagePicture.warm(act, c)
         val key = c to without; guide?.takeIf { it.key == key }?.let { return then(it.pcm) }
         val own = part
         Work.run({ val bed = Bed.of(act, c); Mixer.mix(bed.size, c.roles.asSequence().mapIndexedNotNull { i, r -> if (i == without) null else Mumble.voice(r, c.lengthMs, i + 1) }) { bed } }, { part === own && guide?.key != key }) { pcm ->

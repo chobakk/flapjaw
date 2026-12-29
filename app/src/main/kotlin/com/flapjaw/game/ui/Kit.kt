@@ -17,6 +17,8 @@ import android.widget.*
 import com.flapjaw.game.audio.Sfx
 import com.flapjaw.game.MainActivity
 import com.flapjaw.game.T
+import com.flapjaw.game.stage.Place
+import com.flapjaw.game.stage.Show
 
 /**
  * The look: hand-painted cinema billboard. One flat saturated colour fills each screen, ink outlines,
@@ -84,10 +86,14 @@ abstract class Screen(val act: MainActivity) {
     abstract fun content(): View
     /** Whether the menu tune goes with this page. */
     open val music get() = true
+    /** What the 3D theatre shows behind this page, and the empty view in the page where its cast belongs. */
+    open val show: Show get() = Show(Place.DRESSING, color, calm = true)
+    protected var spot: View? = null
     private var frame: FrameLayout? = null
+    private fun fill(f: FrameLayout) { spot = null; if (act.world.view == null) f.setBackgroundColor(color); f.addView(content(), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)); act.world.show(show, spot) }
     var visible = false; private set
-    fun build(): View = FrameLayout(act).also { frame = it; it.setBackgroundColor(color); it.addView(content(), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
-    fun refresh() { val f = frame ?: return; if (visible) { act.hideKeyboard(); f.removeAllViews(); f.setBackgroundColor(color); f.addView(content(), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)); act.tune() } }
+    fun build(): View = FrameLayout(act).also { frame = it; fill(it) }
+    fun refresh() { val f = frame ?: return; if (visible) { act.hideKeyboard(); f.removeAllViews(); fill(f); act.tune() } }
     fun shown() { visible = true; onShow() }
     fun hide() { if (visible) { visible = false; onHide() } }
     open fun onShow() {}

@@ -21,6 +21,7 @@ import com.flapjaw.game.editor.Kept
 import com.flapjaw.game.editor.OwnVideo
 import com.flapjaw.game.editor.PeopleScreen
 import com.flapjaw.game.play.Session
+import com.flapjaw.game.stage.World
 import com.flapjaw.game.ui.HomeScreen
 import com.flapjaw.game.ui.Screen
 import com.flapjaw.game.ui.shut
@@ -29,6 +30,7 @@ import com.flapjaw.game.update.Updater
 class MainActivity : Activity() {
     lateinit var prefs: Prefs
     lateinit var root: FrameLayout
+    lateinit var world: World
     var session: Session? = null
     private val stack = ArrayList<Screen>()
     val top get() = stack.lastOrNull()
@@ -37,10 +39,11 @@ class MainActivity : Activity() {
         super.onCreate(b)
         prefs = Prefs(this)
         T.load(this, prefs.language)
-        volumeControlStream = android.media.AudioManager.STREAM_MUSIC; Sfx.load(this)
+        volumeControlStream = android.media.AudioManager.STREAM_MUSIC; Sfx.load(this); com.flapjaw.game.ui.Puppet.load(this); com.flapjaw.game.scenes.Stills.load(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         root = FrameLayout(this)
-        setContentView(root)
+        world = World(this)
+        setContentView(FrameLayout(this).apply { world.view?.let { addView(it, FrameLayout.LayoutParams(-1, -1)) }; addView(root, FrameLayout.LayoutParams(-1, -1)) })
         size = resources.configuration.run { fontScale * densityDpi }
         Updater.recall(this); Shop.recall(this)
         if (b == null) OwnVideo.forget(this)
@@ -89,8 +92,8 @@ class MainActivity : Activity() {
     private fun <E> ArrayList<E>.removeLastOrNull(): E? = if (isEmpty()) null else removeAt(size - 1)
 
     @Deprecated("platform") override fun onBackPressed() { if (top?.shut() == true) return; if (top?.backPressed() != true) back() }
-    override fun onResume() { super.onResume(); front = true; Music.arrive(this); tune(); Updater.resumed(this) }
-    override fun onPause() { front = false; tune(); Sfx.hush(); Updater.paused(); top?.paused(); super.onPause() }
+    override fun onResume() { super.onResume(); front = true; world.resume(); Music.arrive(this); tune(); Updater.resumed(this) }
+    override fun onPause() { front = false; world.pause(); tune(); Sfx.hush(); Updater.paused(); top?.paused(); super.onPause() }
 
     private var size = 0f
     override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); val now = c.fontScale * c.densityDpi; if (now != size) { size = now; top?.refresh() } }
