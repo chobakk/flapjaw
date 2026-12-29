@@ -15,6 +15,7 @@ import com.flapjaw.game.audio.Music
 import com.flapjaw.game.audio.Sfx
 import com.flapjaw.game.editor.ClipsScreen
 import com.flapjaw.game.play.Session
+import com.flapjaw.game.stage.World
 import com.flapjaw.game.ui.HomeScreen
 import com.flapjaw.game.ui.Screen
 import com.flapjaw.game.update.Updater
@@ -22,6 +23,7 @@ import com.flapjaw.game.update.Updater
 class MainActivity : Activity() {
     lateinit var prefs: Prefs
     lateinit var root: FrameLayout
+    lateinit var world: World
     var session: Session? = null
     private val stack = ArrayList<Screen>()
     val top get() = stack.lastOrNull()
@@ -33,7 +35,8 @@ class MainActivity : Activity() {
         volumeControlStream = android.media.AudioManager.STREAM_MUSIC; Sfx.load(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         root = FrameLayout(this)
-        setContentView(root)
+        world = World(this)
+        setContentView(FrameLayout(this).apply { world.view?.let { addView(it, FrameLayout.LayoutParams(-1, -1)) }; addView(root, FrameLayout.LayoutParams(-1, -1)) })
         size = resources.configuration.run { fontScale * densityDpi }
         Updater.recall(this); Shop.recall(this)
         go(HomeScreen(this))
@@ -77,8 +80,8 @@ class MainActivity : Activity() {
     private fun <E> ArrayList<E>.removeLastOrNull(): E? = if (isEmpty()) null else removeAt(size - 1)
 
     @Deprecated("platform") override fun onBackPressed() { if (top?.backPressed() != true) back() }
-    override fun onResume() { super.onResume(); front = true; Music.arrive(this); tune(); Updater.resumed(this) }
-    override fun onPause() { front = false; tune(); Updater.paused(); top?.paused(); super.onPause() }
+    override fun onResume() { super.onResume(); front = true; world.resume(); Music.arrive(this); tune(); Updater.resumed(this) }
+    override fun onPause() { front = false; world.pause(); tune(); Updater.paused(); top?.paused(); super.onPause() }
 
     private var size = 0f
     override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); val now = c.fontScale * c.densityDpi; if (now != size) { size = now; top?.refresh() } }
