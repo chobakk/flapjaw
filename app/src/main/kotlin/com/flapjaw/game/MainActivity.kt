@@ -31,7 +31,7 @@ class MainActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         root = FrameLayout(this)
         setContentView(root)
-        textSize = resources.configuration.fontScale
+        size = resources.configuration.run { fontScale * densityDpi }
         Updater.recall(this)
         go(HomeScreen(this))
         // Not when Android brings back what it closed, or from the list of recent apps: that file was opened the first time
@@ -73,8 +73,8 @@ class MainActivity : Activity() {
     override fun onResume() { super.onResume(); Updater.resumed(this) }
     override fun onPause() { Updater.paused(); top?.paused(); super.onPause() }
 
-    private var textSize = 1f
-    override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); if (c.fontScale != textSize) { textSize = c.fontScale; top?.refresh() } }
+    private var size = 0f
+    override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); val now = c.fontScale * c.densityDpi; if (now != size) { size = now; top?.refresh() } }
 
     // Permissions and pickers without androidx
     private val waiting = HashMap<Int, (Boolean) -> Unit>()
