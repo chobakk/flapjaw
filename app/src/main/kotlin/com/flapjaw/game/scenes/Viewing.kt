@@ -50,13 +50,14 @@ internal object Viewing : Film("viewing", 21500,
         // sneaks after the ghost, jumps with the scare, and settles on the new curtain
         camera(400f - 34 * shy + 26 * love + 5 * scare * wave(t, 11f), 300f + 4 * scare * wave(t, 14f) + 12 * jolt(t, HUNG, 0.5f) - 16 * final, 1.04f + 0.07f * shy + 0.12f * scare + 0.06f * love + 0.06f * final, -2.2f * scare)
         room(t, dawn, scare, flash)
+        if (dawn > 0f) { glow(400f, 230f, 620f, 0xFF9A5A28.toInt(), 0.75f * dawn, 480f) }; if (scare > 0f) c.drawColor(0xFF04122A.toInt().fade(0.62f * scare))
         ghostly(t) { shade(150f + 62 * during(t, 5.4f, 8.1f, 0.4f), 584f, 66f, 11f, 0.6f); shade(650f - 90 * during(t, 10.6f, HUNG, 0.6f), 586f, 100f, 13f, 0.6f); agent(t); buyer(t) }
         // the light the window lets in, on everything in its way
-        beam(420f, 90f, 250f, 640f, 420f, 0xFFA8B8FF.toInt(), 0.42f * (1 - dawn) * (1 - 0.5f * scare)); if (dawn > 0f) { beam(400f, 60f, 330f, 720f, 700f, 0xFFFFC860.toInt(), 0.6f * dawn); beam(400f, 60f, 620f, 700f, 420f, 0xFFFFB860.toInt(), 0.4f * dawn) }
+        beam(420f, 90f, 250f, 640f, 420f, 0xFFA8B8FF.toInt(), 0.42f * (1 - dawn) * (1 - 0.5f * scare)); if (dawn > 0f) { beam(400f, 200f, 300f, 760f, 760f, 0xFFFFB850.toInt(), 0.34f * dawn) }
         dust(150f, 120f, 620f, 580f, 24, if (dawn > 0.4f) 0xFFFFE8B0.toInt() else 0xFFD0D8FF.toInt(), 0.55f)
         if (t > 19.6f) { val u = ((t - 19.6f) / 0.6f).coerceAtMost(1f); val x = mix(246f, 522f, u); val y = mix(330f, 346f + 10 * wave(t, 2.6f), u) - 420 * u * (1 - u); glow(x, y + 20, 70f, 0xFFFFC04A.toInt(), 0.5f); keys(x, y, 560 * u + 14 * (if (u < 1f) 0f else wave(t, 2.6f))) }
         pop()
-        if (scare > 0f) { fog(620f, 100f, 0xFF061A2E.toInt(), 0.5f * scare); if (flash) c.drawColor(0x66E8F0FF) }
+        if (flash) c.drawColor(0x55E8F0FF)
     }
 
     private fun Pen.room(t: Float, dawn: Float, scare: Float, flash: Boolean) {
