@@ -28,6 +28,8 @@ class Actor(val color: Int, val kind: Int, private val seed: Int) {
     var turned = 0f
     /** How fast the theatre moves past on the way to another room, 0 = standing. It runs along. */
     var rush = 0f
+    /** Doesn't blink: for moments when nobody would, such as a shout in slow motion. */
+    var awake = false
     private var t = seed * 1.37f; private var since = 0f
 
     // ---- for films (Director.kt): on every beat [play] has the last word on where all springs go
@@ -126,7 +128,7 @@ class Actor(val color: Int, val kind: Int, private val seed: Int) {
             nextLook -= d
             if (nextLook < 0 && play == null) { val r = rnd(t); nextLook = .5f + 2.3f * rnd(t + 1); if (r < .45f) { lookX = 0f; lookY = 0f } else { lookX = (rnd(t + 2) - .5f) * 1.7f; lookY = (rnd(t + 3) - .4f) * .7f } ; if (abs(lookX - gazeX.x) > .5f && blink <= 0 && rnd(t + 4) > .4f) blink = .13f }
             nextBlink -= d; if (nextBlink < 0) { blink = .15f; nextBlink = if (rnd(t + 5) > .8f) .28f else 1.4f + 3.4f * rnd(t + 6) }
-            if (blink > 0) blink -= d
+            if (blink > 0) blink = if (awake) 0f else blink - d
             if (poked > 0) poked = max(0f, poked - d * 1.15f)
         } else { gx *= .6f; if (mood == Mood.IDLE) { gx = side * -.25f; gy = 0f } }
         val yelp = ease(.12f, .42f, poked)

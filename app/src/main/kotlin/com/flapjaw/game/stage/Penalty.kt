@@ -20,7 +20,7 @@ class Penalty : Play(*CUES) {
         /** The striker, the keeper, the referee, the ball. */
         val CUES = arrayOf(intArrayOf(4600, 6300, 10850, 12450, 18300, 19400, 28000, 29550), intArrayOf(8700, 10400, 17000, 17950, 25700, 27400, 31850, 32750), intArrayOf(2500, 4200, 12850, 14150, 19750, 20850, 29900, 31500), intArrayOf(6700, 8300, 15300, 16600, 22550, 24450, 33100, 34100)); const val LENGTH = 38_000
         private const val STAR = 0; private const val KEEP = 1; private const val REF = 2; private const val BALL = 3
-        private const val KICK = 22.15f; private const val APEX = 23.45f; private const val SMACK = 25.15f; private const val OVER = 27.46f; private const val PEEP = 35.02f; private const val BLAST = 35.75f; private const val LAND = 36.78f
+        private const val KICK = 22.15f; private const val APEX = 23.45f; private const val SMACK = 25.15f; private const val OVER = 27.46f; private const val PEEP = 35.02f; private const val BLAST = 35.75f; private const val LAND = 36.78f; private const val AWAY = 37.05f
         private const val GOAL = -10f; private const val DEEP = 2.8f; private const val POST = 5.6f; private const val BAR = 5.2f
         /** The bowl of the stadium: middle, half width and half length of the pitch, rows, how far apart and how steep. */
         private const val MID = 18f; private const val WIDE = 21f; private const val LONG = 35f; private const val ROWS = 6; private const val STEP = 2.1f; private const val RISE = 1.35f
@@ -289,7 +289,7 @@ class Penalty : Play(*CUES) {
         12 -> { val u = ease(20.95f, 22.1f, t); f.look(-6.2f, .70f, .9f, 0f, 1.62f, 2.7f, .42f); f.to(u, -5.0f, .55f, .3f, 0f, 1.42f, 1.55f, .43f); f.hand(t, .004f); f.edge = 1.5f; f.blur = .007f }
         13 -> { val y = height(t); val z = along(t); val far = 3.1f + .9f * ease(22.5f, APEX, t); f.look(.7f, y + far * .84f, z + far * .56f, .05f, y + .05f, z - .1f, .36f); f.hand(t, .02f); f.shake(t, .010f); f.tilt += .22f * sin((t - KICK) * 2.6f); f.near = .4f }
         14 -> { val y = height(t); val z = along(t); val u = ease(APEX, 24.5f, t); val fall = ease(24.1f, 24.6f, t); f.look(-.7f + 1.2f * u, y - .25f + .5f * fall, z + 3.7f, 0f, y + .22f - .3f * fall, z, .36f); f.hand(t, .008f); f.tilt = .10f - .2f * u; f.sun(.06f, .16f, -1f, .25f, 0xFFFFF0C8.toInt(), 1.15f, .55f) }
-        15 -> { val u = ease(25.1f, 25.7f, t); f.look(.4f, 1.3f, -2.1f, 0f, 2.55f, -8.4f, .38f); f.to(u, .1f, 1.75f, -3.6f, -.12f, 1.95f, -8.4f, .32f); f.to(ease(26.0f, 27.4f, t), .3f, 2.0f, -3.2f, .25f, 1.60f, GOAL - 1.2f, .33f); f.hand(t, .006f); f.shake(t, .022f * jolt(t, SMACK, .3f)); if (t < 27.2f) f.blur = .006f }
+        15 -> { val u = ease(25.1f, 25.7f, t); f.look(.4f, 1.3f, -2.1f, 0f, 2.55f, -8.4f, .38f); f.to(u, -.25f, 1.75f, -3.3f, -.62f, 1.95f, -8.4f, .345f); f.to(ease(26.0f, 27.4f, t), .3f, 2.0f, -3.2f, .25f, 1.60f, GOAL - 1.2f, .33f); f.hand(t, .006f); f.shake(t, .022f * jolt(t, SMACK, .3f)); if (t < 27.2f) f.blur = .006f }
         16 -> { val u = ease(27.85f, 28.6f, t); f.look(.2f, 2.5f, -.8f, .1f, 2.15f, -10f, .47f); f.to(u, .35f, 1.5f, 1.0f, -.15f, 2.15f, -6f, .36f); f.hand(t, .006f); f.shake(t, .012f * jolt(t, 27.8f, .8f)) }
         17 -> { val u = ease(29.72f, 31.6f, t); f.look(.0f, 1.7f, .9f, .35f, 2.05f, -4.8f, .37f); f.to(u, .15f, 1.8f, .3f, .45f, 2.15f, -4.8f, .36f); f.hand(t, .008f); f.shake(t, .006f * heat[REF]); f.blur = .006f }
         18 -> { val u = ease(32.8f, 33.1f, t); f.look(-.05f, 1.75f, -5.9f, .22f, 1.75f, GOAL - .8f, .32f); f.to(u, -.35f, 1.7f, -6.3f, -.08f, 1.75f, GOAL - .8f, .31f); f.hand(t, .008f); f.blur = .009f }
@@ -323,14 +323,14 @@ class Penalty : Play(*CUES) {
         fans(fansA, t, 0f); fans(fansB, t, 1f)
         // The goal: her back in the net, and off it goes with the wind
         val g = goal.bones; for (b in 0..1) { g.reset(b); val w = t - BLAST - .10f; if (w > 0) { val u = w * w; g.move(b, 2.5f * u + 2f * w, 9f * u + .6f * w, GOAL - 16f * u - 3f * w); g.turnX(b, -2.2f * u - .5f * w); g.turnZ(b, -.9f * u); g.move(b, 0f, 0f, -GOAL) } }
-        g.move(1, 0f, 0f, GOAL - DEEP); val push = spring(27.34f, 27.62f, t) * (1 - ease(31.5f, 31.7f, t)); g.size(1, 1f, 1f, .06f + .95f * push + .10f * sin(t * 2.2f)); goal.seen = t < 37.4f && !turned(shot(t))
+        g.move(1, 0f, 0f, GOAL - DEEP); val push = spring(27.34f, 27.62f, t) * (1 - ease(31.5f, 31.7f, t)); g.size(1, 1f, 1f, .06f + .95f * push + .10f * sin(t * 2.2f)); goal.seen = t < AWAY && !turned(shot(t))
         hair(t); horn(t)
         val c = comb.bones; comb.seen = t in 4.4f..8.5f; if (comb.seen) { c.with(0, star.bones, B.HAND + 1); c.move(0, 0f, .22f, .12f); c.turnZ(0, 1.2f); c.turnY(0, -.5f) }
     }
 
-    private fun hair(t: Float) { val b = wig.bones; val s = star.bones; val h = B.GEAR + 2; val off = BLAST + .14f
-        when { t < off -> { wig.seen = star.here.x > .1f; b.with(0, s, h) }
-            t < LAND -> { wig.seen = true; val u = (t - off) / (LAND - off); val q = ball.bones; val x0 = s.x(h, 0f, 0f, 0f); val y0 = s.y(h, 0f, 0f, 0f); val z0 = s.z(h, 0f, 0f, 0f); val x1 = q.x(B.HEAD, 0f, 1.05f, 0f); val y1 = q.y(B.HEAD, 0f, 1.05f, 0f); val z1 = q.z(B.HEAD, 0f, 1.05f, 0f)
+    private fun hair(t: Float) { val b = wig.bones; val s = star.bones; val h = B.GEAR + 2; val off = BLAST + .14f; wig.seen = t >= off || star.here.x > .1f
+        when { t < off -> { b.with(0, s, h) }
+            t < LAND -> { val u = (t - off) / (LAND - off); val q = ball.bones; val x0 = s.x(h, 0f, 0f, 0f); val y0 = s.y(h, 0f, 0f, 0f); val z0 = s.z(h, 0f, 0f, 0f); val x1 = q.x(B.HEAD, 0f, 1.05f, 0f); val y1 = q.y(B.HEAD, 0f, 1.05f, 0f); val z1 = q.z(B.HEAD, 0f, 1.05f, 0f)
                 b.reset(0); b.move(0, mix(x0, x1, u) + 1.5f * sin(u * 3.14f), mix(y0, y1, u * u) + 1.7f * sin(u * 3.14f), mix(z0, z1, u) - .6f * sin(u * 3.14f)); b.turnY(0, 12.566f * u); b.turnZ(0, -.9f * sin(u * 3.14f)); b.turnX(0, .5f * sin(u * 6.28f)); b.size(0, mix(1f, .68f, u)) }
             else -> { b.with(0, ball.bones, B.HEAD); val q = jolt(t, LAND, .35f) * cos((t - LAND) * 24f); b.move(0, 0f, 1.16f, -.04f); b.turnX(0, .12f * sin((t - LAND) * 9f) * exp(-(t - LAND) * 2f)); b.size(0, 1.3f * (1 + .25f * q), 1.3f * (1 - .4f * q), 1.3f * (1 + .25f * q)) } } }
 
@@ -358,7 +358,9 @@ class Penalty : Play(*CUES) {
             12 -> { val b = ball.bones; for (i in 0 until 3) { val v = (t * 1.6f + i / 3f) % 1f; q.add(Puffs.GLOW, b.x(B.HEAD, (i - 1) * .75f, .9f, .4f) - .10f * v * (i - 1), b.y(B.HEAD, 0f, .95f, 0f) + .35f * v - .5f * v * v, b.z(B.HEAD, 0f, 0f, .9f), .055f, 0xFF8FDFFF.toInt(), 1.6f, .9f * (1 - v), soft = .05f) }; steps(q, charge(t), t, .4f, 1f, 8) }
             13 -> { val y = height(t); val z = along(t); for (i in 0 until 26) { val a = i * 2.4f; val v = (t * (3f + luck(i + .2f)) + luck(i * 2f)) % 1f; val r = .8f + 1.6f * luck(i * 3f); q.add(Puffs.STREAK, cos(a) * r, y + 2.5f - 6f * v, z + sin(a) * r, .018f, WHITE, 1.6f, .55f * sin(v * 3.14f), 0f, .3f, 0f, 1.5f, 0f) }
                 val w = (t - KICK) / .35f; if (w in 0f..1f) for (i in 0 until 14) { val a = i * .45f; q.add(Puffs.SMOKE, cos(a) * (.4f + 1.5f * w), .3f + .3f * w, sin(a) * (.4f + 1.5f * w), .3f + .4f * w, 0xFFBFE8A8.toInt(), .9f, .7f * (1 - w), luck(i + .5f), .5f) } }
-            14 -> { val y = height(APEX + .4f); for (i in 0 until 60) glint(q, t, i, 0f, y, -7.5f, 5f, 8f, 1f) }
+            14 -> { val y = height(APEX + .4f); for (i in 0 until 60) glint(q, t, i, 0f, y, -7.5f, 5f, 8f, 1f)
+                // Clouds in the moonlight, which come up past the falling ball
+                for (i in 0 until 38) { val k = luck(i + .4f); q.add(Puffs.SMOKE, (i % 19 - 9 + luck(i * 3.3f)) * 1.9f, 28.5f - 17f * k, -24f - 8f * luck(i * 2.1f), 2.6f + 1.8f * luck(i * 1.9f), if (i % 3 == 0) 0xFF7F96E8.toInt() else 0xFFC9D4FF.toInt(), .8f, .5f, luck(i * 4f), .8f) } }
             15 -> { val w = (t - SMACK) / .4f; if (w in 0f..1f) for (i in 0 until 10) { val a = i * .628f; val d = .5f + .9f * rush(0f, 1f, w); q.add(Puffs.STREAK, cos(a) * d, 2.0f + sin(a) * d, -7.2f, .03f, 0xFFFFE9A0.toInt(), 3f, 1 - w, 0f, .3f, cos(a) * .4f, sin(a) * .4f, 0f) } }
         }
         if (n >= 16) for (i in 0 until if (n == 18) 50 else 96) glint(q, t, i, 0f, 4.2f, if (n == 18) -13f else -8.4f, 7.5f, 9f, ease(27.8f, 28.2f, t))

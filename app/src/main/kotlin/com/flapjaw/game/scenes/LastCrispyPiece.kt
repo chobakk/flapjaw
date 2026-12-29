@@ -52,8 +52,9 @@ internal object LastCrispyPiece : Acted("tahdig", Tahdig.LENGTH, ::Tahdig, Tahdi
     // The saddest fiddle in the world, for a six-year-old
     tune(36.22f, .165f, .11f, Inst.WAIL, 81, -1, 79, 78, -1, 75, 74, -1, -1); chord(36.22f, 1.3f, .05f, Inst.ORGAN, 50, 57, 62); squeak(37.32f, .09f, 1200f, 1500f, .07f); boing(37.58f, .10f, 420f, .2f)
     // And his family
-    val up = floatArrayOf(37.72f, 37.98f, 38.24f, 38.5f); for ((k, s) in up.withIndex()) { pop(s, .8f, 330f + 70 * k); boing(s, .22f, 190f + 40 * k, .3f); note(s, intArrayOf(74, 78, 81, 86)[k].toFloat(), .3f, .22f, Inst.HARPSI); note(s, intArrayOf(38, 42, 45, 50)[k].toFloat(), .2f, .32f, Inst.BASS) }
+    val up = floatArrayOf(37.70f, 37.92f, 38.14f, 38.36f); for ((k, s) in up.withIndex()) { pop(s, .8f, 330f + 70 * k); boing(s, .22f, 190f + 40 * k, .3f); note(s, intArrayOf(74, 78, 81, 86)[k].toFloat(), .3f, .22f, Inst.HARPSI); note(s, intArrayOf(38, 42, 45, 50)[k].toFloat(), .2f, .32f, Inst.BASS) }
     for (k in 0..3) { val f = floatArrayOf(520f, 610f, 440f, 700f)[k]; sweep(38.62f + k * .02f, .12f, f, f * 1.5f, .07f, Inst.REED, .3f, 9f); sweep(38.74f + k * .02f, .16f, f * 1.5f, f * .9f, .07f, Inst.REED, .3f, 9f) }
     for (k in 0..1) ding(38.63f + k * .13f, 100f + k, .07f)
-    chord(38.92f, .1f, .13f, Inst.HARPSI, 62, 66, 69, 72); note(38.92f, 45f, .1f, .4f, Inst.BASS); chord(39.07f, .16f, .15f, Inst.HARPSI, 62, 66, 69, 74); note(39.07f, 38f, .16f, .45f, Inst.BASS); snare(39.07f, .2f)
+    // Nobody says a word. Then the full stop
+    for (k in 0..2) block(38.98f + k * .15f, 88f - 4 * (k % 2), .14f); chord(39.42f, .1f, .13f, Inst.HARPSI, 62, 66, 69, 72); note(39.42f, 45f, .1f, .4f, Inst.BASS); chord(39.57f, .26f, .15f, Inst.HARPSI, 62, 66, 69, 74); note(39.57f, 38f, .28f, .45f, Inst.BASS); snare(39.57f, .2f)
 })

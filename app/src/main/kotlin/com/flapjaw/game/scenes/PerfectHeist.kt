@@ -50,5 +50,5 @@ internal object PerfectHeist : Acted("heist", Heist.LENGTH, ::Heist, Heist.CUES,
     fun click(at: Float) { block(at, 98f, .4f); hiss(at, .12f, 5000f, 7000f, .4f, .1f); sweep(at + .05f, .3f, 1800f, 3600f, .025f) }
     dip(32.24f, 32.29f); click(32.3f); click(32.72f); click(34.92f); click(35.2f)
     chord(32.32f, .3f, .13f, Inst.BRASS, 60, 64, 67, 72); note(32.32f, 48f, .3f, .4f, Inst.TUBA); tune(32.32f, .15f, .17f, Inst.HARPSI, 79, 84, 88, 0, 86, 84, 83, 86, 91, 0, 88, 84, 79, 0); for (i in 0..6) { note(32.32f + i * .3f, if (i % 2 == 0) 48f else 43f, .14f, .26f, Inst.BASS); chord(32.47f + i * .3f, .08f, .05f, Inst.PLUCK, 60, 64, 67) }
-    dip(34.33f, 34.4f); tummy(34.4f, .9f); chord(34.98f, .12f, .16f, Inst.HARPSI, 59, 62, 67, 71); note(34.98f, 43f, .14f, .35f, Inst.BASS); chord(35.24f, .22f, .18f, Inst.HARPSI, 60, 64, 67, 84); note(35.24f, 36f, .22f, .45f, Inst.TUBA)
+    dip(34.33f, 34.4f); tummy(34.4f, .9f); for (i in 0..1) block(35.02f + i * .3f, 88f - 4 * i, .14f); chord(35.55f, .12f, .16f, Inst.HARPSI, 59, 62, 67, 71); note(35.55f, 43f, .14f, .35f, Inst.BASS); chord(35.81f, .3f, .18f, Inst.HARPSI, 60, 64, 67, 84); note(35.81f, 36f, .3f, .45f, Inst.TUBA)
 })

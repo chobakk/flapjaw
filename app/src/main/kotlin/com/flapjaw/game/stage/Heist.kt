@@ -18,7 +18,7 @@ import kotlin.math.sin
 class Heist : Play(*CUES) {
     companion object {
         /** The boss, the nerd, the strong one, the hungry one. */
-        val CUES = arrayOf(intArrayOf(3000, 4700, 11150, 12050, 17800, 18700, 26100, 27550), intArrayOf(5050, 6600, 12400, 13300, 19060, 20100, 27900, 28850), intArrayOf(7350, 8850, 13650, 14600, 20500, 21650, 30200, 31500), intArrayOf(9400, 10800, 14950, 16600, 23100, 24250, 32900, 34200)); const val LENGTH = 35_600
+        val CUES = arrayOf(intArrayOf(3000, 4700, 11150, 12050, 17800, 18700, 26100, 27550), intArrayOf(5050, 6600, 12400, 13300, 19060, 20100, 27900, 28850), intArrayOf(7350, 8850, 13650, 14600, 20500, 21650, 30200, 31500), intArrayOf(9400, 10800, 14950, 16600, 23100, 24250, 32900, 34200)); const val LENGTH = 36_200
         private const val BOSS = 0; private const val NERD = 1; private const val STRONG = 2; private const val HUNGRY = 3
         private const val BEEP = 6.72f; private const val GROWL = 8.95f; private const val CLACK = 17.45f; private const val CLICK = 18.25f; private const val FLING = 19.05f; private const val BONK = 19.9f; private const val CRASH = 21.85f; private const val TOPPLE = 22.15f; private const val DROP = 24.45f; private const val WHITE = 25.05f
         private const val STEP = 28.95f; private const val POSE = 29.72f; private const val DAY = 32.3f; private const val RUMBLE = 34.4f
@@ -190,7 +190,7 @@ class Heist : Play(*CUES) {
         f.sky(0, 0xFF0B1440.toInt(), .8f, 1f); f.sky(1, 0xFF1C3A8E.toInt(), .8f, .8f); f.sky(2, 0xFF0A0F30.toInt(), .5f, .9f); f.sky(5, 0xFF3A5AB0.toInt(), .5f, .6f); f.sky(6, 0xFF6A4AB0.toInt(), .45f, .5f); f.sun(-.4f, .8f, -.5f, .02f, 0xFFFFE2B0.toInt(), 0f, 0f)
         if (s == 22) { f.sky(0, 0xFF58B4F0.toInt(), 1.1f, 0f); f.sky(1, 0xFFCFEFFF.toInt(), 1.2f, .8f) }
         camera(f, t, s); lights(f, t, s); house(t, s); gear(t, s); air(f, t, s)
-        if (t < .25f) f.fade = 1 - ease(0f, .25f, t); if (t > 35.35f) f.fade = ease(35.35f, 35.52f, t); if (t in WHITE - .25f..26.2f) f.flash = if (t < WHITE) ease(WHITE - .25f, WHITE - .02f, t) else 1 - ease(WHITE + .02f, 25.75f, t)
+        if (t < .25f) f.fade = 1 - ease(0f, .25f, t); if (t > 35.94f) f.fade = ease(35.94f, 36.12f, t); if (t in WHITE - .25f..26.2f) f.flash = if (t < WHITE) ease(WHITE - .25f, WHITE - .02f, t) else 1 - ease(WHITE + .02f, 25.75f, t)
         if (s == 22) f.flash = max(.85f * jolt(t, DAY, .30f), max(.7f * jolt(t, 34.92f, .2f), max(.45f * jolt(t, 32.72f, .15f), .7f * jolt(t, 35.2f, .2f)))) }
 
     private fun camera(f: Frame, t: Float, s: Int) { when (s) {
@@ -206,17 +206,17 @@ class Heist : Play(*CUES) {
         9 -> { val u = rush(13.47f, 13.85f, t); f.look(2.2f, 4.6f, 9.0f, 2.8f, 5.9f, 0f, .27f); f.to(u, 2.3f, 4.6f, 7.6f, 2.9f, 5.9f, 0f, .27f); f.tilt = .10f; f.hand(t, .016f); f.shake(t, .010f * during(t, 13.65f, 14.6f, .05f)); f.blur = .016f }
         10 -> { val u = ease(14.8f, 16.4f, t); val x = HX[HUNGRY] + (HeistSet.TOP - 5.4f) * sin(ang(HUNGRY, t)) * .97f; f.look(x + .3f, 5.0f, 7.6f, x, 5.55f, 0f, .27f); f.to(u, x + .1f, 5.35f, 5.2f, x, 5.55f, 0f, .27f); f.tilt = -.05f; f.shake(t, .008f + .016f * u); f.blur = .016f; f.blast = .035f * during(t, 15.1f, 16.6f, .1f) }
         11 -> { f.look(-1.4f, 5.4f, 17.5f, -1.4f, 5.5f, 0f, .30f); f.hand(t, .003f); f.shake(t, .02f * jolt(t, CLACK, .25f)); f.blur = .006f }
-        12 -> { val u = ease(17.72f, 18.9f, t); f.look(-.45f, 5.5f, 9.8f, -.45f, 5.65f, 0f, .29f); f.to(u, -.45f, 5.5f, 8.8f, -.45f, 5.65f, 0f, .28f); f.shake(t, .02f * jolt(t, CLICK, .25f)); f.hand(t, .006f); f.blur = .012f }
+        12 -> { val u = ease(17.72f, 18.9f, t); f.look(-1.0f, 5.5f, 9.4f, -1.0f, 5.7f, 0f, .27f); f.to(u, -1.2f, 5.6f, 8.0f, -1.2f, 5.8f, 0f, .235f); f.shake(t, .02f * jolt(t, CLICK, .25f)); f.hand(t, .006f); f.blur = .012f }
         13 -> { val u = ease(FLING, 19.9f, t); f.look(-.1f, 5.4f, 11.0f, 1.2f, 5.7f, 0f, .30f); f.to(u, -.6f, 5.5f, 13.0f, 4.1f, 6.0f, -.6f, .33f); f.shake(t, .02f * jolt(t, FLING, .25f) + .035f * jolt(t, BONK, .3f)); f.hand(t, .006f); f.blur = .006f }
         14 -> { val u = ease(20.2f, 21.7f, t); f.look(7.6f, 5.6f, 11.5f, 8.7f, 6.2f, 0f, .30f); f.to(u, 7.8f, 5.7f, 10.6f, 8.6f, 6.25f, 0f, .29f); f.shake(t, .004f * ease(21.0f, 21.8f, t)); f.hand(t, .006f); f.blur = .008f }
         15 -> { val u = ease(CRASH, 23f, t); f.look(4.5f, 5.2f, 21f, 5.2f, 5.0f, -2f, .34f); f.to(u, 1.0f, 5.2f, 21f, -.8f, 4.8f, -2f, .36f); f.shake(t, .006f + .03f * jolt(t, 21.95f, .3f) + .02f * (jolt(t, 22.6f, .2f) + jolt(t, 22.8f, .2f))) }
         16 -> { val u = ease(22.95f, 24.35f, t); f.look(-2.6f, 4.6f, 9.6f, -2.9f, 5.7f, 0f, .30f); f.to(u, -2.7f, 4.6f, 8.6f, -2.9f, 5.75f, 0f, .30f); f.shake(t, .010f); f.hand(t, .01f); f.blur = .012f }
         17 -> { f.look(0f, 1.3f, 14.5f, -.2f, 4.6f, 0f, .42f); f.shake(t, .03f) }
-        18 -> { val u = ease(26f, 27.7f, t); f.look(.9f, 3.3f, 15.5f, .9f, 3.0f, 3f, .30f); f.to(u, .5f, 3.6f, 11.8f, .55f, 3.45f, 3f, .25f); f.hand(t, .004f); f.blur = .008f }
+        18 -> { val u = ease(25.85f, 26.6f, t); f.look(.9f, 3.3f, 15.5f, .9f, 3.0f, 3f, .30f); f.to(u, .35f, 3.8f, 11.6f, .42f, 3.72f, 3f, .195f); f.hand(t, .004f); f.blur = .008f }
         19 -> { val u = rush(27.72f, 28.1f, t); f.look(1.5f, 2.9f, 11.4f, 1.7f, 2.9f, 3f, .29f); f.to(u, 1.4f, 2.8f, 9.9f, 1.75f, 3.0f, 3f, .28f); f.tilt = .05f; f.hand(t, .010f); f.blur = .012f }
         20 -> { f.look(.6f, 3.4f, 15.5f, .7f, 3.0f, 3f, .30f); f.hand(t, .006f); f.shake(t, .014f * (jolt(t, STEP, .2f) + jolt(t, 29.3f, .2f))); f.blur = .006f }
         21 -> { val u = ease(30.0f, 30.4f, t) * (1 - ease(31.5f, 31.8f, t)); f.look(.2f, 3.3f, 18.0f, .1f, 3.45f, PZ, .30f); f.to(u, 1.5f, 3.1f, 16.2f, 1.1f, 3.3f, PZ, .285f); f.hand(t, .004f); f.blur = .008f }
-        else -> { val u = ease(DAY, 34f, t); f.look(.3f, 3.6f, 23f, .1f, 3.7f, PZ, .33f); f.to(u, -1.8f, 3.2f, 18.5f, -1.35f, 3.15f, PZ, .245f); f.to(ease(34.3f, 35.4f, t), .2f, 3.6f, 20.5f, .0f, 3.55f, PZ, .31f); f.hand(t, .003f); f.blur = .006f }
+        else -> { val u = ease(DAY, 34f, t); f.look(.3f, 3.6f, 23f, .1f, 3.7f, PZ, .33f); f.to(u, -1.8f, 3.2f, 18.5f, -1.35f, 3.15f, PZ, .245f); f.to(ease(34.3f, 35.05f, t), .2f, 3.6f, 20.5f, .0f, 3.55f, PZ, .31f); f.hand(t, .003f); f.blur = .006f }
     } }
 
     /** Where the guard's torch looks: in from the right, over all of them, away to the left; and back, because something creaked. */
