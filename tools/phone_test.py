@@ -97,14 +97,17 @@ class Phone:
         return [n for n in nodes if n.r > n.l and n.b > n.t and test(n)]
 
     def see(self, want, seconds=20, what=None, scroll=False):
-        end = time.time() + seconds; turn = 0
+        end = time.time() + (max(seconds, 90) if scroll else seconds); down = True; before = None
         while True:
-            hits = self.find(self.nodes(), want)
+            nodes = self.nodes(); hits = self.find(nodes, want)
             if hits: return hits[-1]
             if time.time() > end:
                 self.shot('missing'); self.health()
                 raise Broken('not on screen: %s. There is: %s' % (what or want, [n.text or n.desc for n in self.nodes() if n.text or n.desc]))
-            if scroll: self.swipe(down=turn % 8 < 4); turn += 1
+            if scroll:
+                now = [(n.text, n.y) for n in nodes]
+                if now == before: down = not down
+                before = now; self.swipe(down)
             else: time.sleep(0.4)
 
     def press(self, want, seconds=20, what=None, scroll=False):
@@ -206,7 +209,7 @@ def room(p):
     p.press(T('home.join')); p.see(T('join.go')); p.shot('join'); p.home()
     p.press(T('home.open')); p.press(lambda n: n.kind.endswith('EditText'), what='the name field')
     p.sh('input keyevent 123' + ' 67' * 12); p.write('Hana'); p.shot('open-room'); p.hide_keyboard()
-    p.press(T('open.go')); p.see(T('lobby.room'), 30); p.see('Hana'); p.shot('waiting-room')
+    p.press(T('open.go')); p.see(T('lobby.room'), 30); p.see('Hana'); p.shot('waiting-room'); changes(p)
     p.press(T('lobby.chat'), scroll=True); p.press(lambda n: n.kind.endswith('EditText'), what='the chat field'); p.write('hello'); p.press(T('chat.send')); p.hide_keyboard(); p.see('hello'); p.shot('chat'); p.back()
     p.press(T('lobby.tables'), scroll=True); p.see(T('mini.title')); p.shot('small-games')
     for g in ('cards', 'wheel', 'dice', 'feed', 'pairs'):
@@ -216,6 +219,20 @@ def room(p):
             if hit: p.tap(hit[-1].x, hit[-1].y); time.sleep(0.8)
         p.shot('small-' + g); p.back(); p.see(T('mini.title'))
     p.home()
+
+
+def changes(p):
+    """What Android changes under a running game: the game must still be there."""
+    old = p.sh('settings get system font_scale'); dpi = int(re.findall(r'\d+', p.sh('wm density'))[-1])
+    cut = 'com.android.internal.display.cutout.emulation.double'
+    for name, do, undo in (('dark', 'cmd uimode night yes', 'cmd uimode night no'),
+                           ('big-text', 'settings put system font_scale 1.3', 'settings put system font_scale ' + ('1.0' if old == 'null' else old)),
+                           ('big-everything', 'wm density %d' % (dpi * 9 // 8), 'wm density reset'),
+                           ('system-look', 'cmd overlay enable ' + cut, 'cmd overlay disable ' + cut)):  # what a new wallpaper sets off as well
+        p.say('%s: %s' % (name, p.sh(do) or 'ok')); time.sleep(3)
+        try: p.see(T('lobby.room'), what='the room after ' + name); p.shot('changed-' + name)
+        finally: p.sh(undo); time.sleep(3)
+        p.see(T('lobby.room'), what='the room after ' + name + ' was undone')
 
 
 def names(p, who):
