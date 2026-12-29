@@ -31,14 +31,14 @@ class Face(val w: Float, val d: Float, val top: Float, val chin: Float, val n: F
 /** The eight puppets. A new one needs a Face, a hat in gear(), a costume in body() and colours in paints(). */
 object Puppets {
     val FACES = arrayOf(
-        Face(.93f, .84f, 1.30f, .62f, 2.35f, .29f, .60f, .315f, .20f, .175f, .17f, .80f, .0f),
-        Face(1.02f, .88f, 1.12f, .66f, 2.7f, .32f, .50f, .30f, .14f, .20f, .15f, .66f, .05f),
-        Face(1.10f, .86f, 1.02f, .60f, 2.3f, .45f, .56f, .335f, .22f, .12f, .20f, .95f, .0f),
-        Face(1.00f, .88f, 1.10f, .58f, 2.15f, .33f, .47f, .32f, .13f, .12f, .19f, .86f, .0f),
-        Face(.90f, .84f, 1.18f, .66f, 2.3f, .30f, .56f, .29f, .16f, .13f, .16f, .84f, .0f),
-        Face(1.03f, .90f, 1.06f, .62f, 2.2f, .35f, .45f, .30f, .12f, .15f, .18f, .74f, .0f),
-        Face(1.00f, .86f, 1.16f, .60f, 2.5f, .34f, .54f, .33f, .15f, .22f, .22f, .92f, .0f),
-        Face(1.08f, .90f, 1.04f, .72f, 2.9f, .33f, .46f, .28f, .12f, .16f, .13f, .58f, -.10f))
+        Face(.93f, .84f, 1.30f, .62f, 2.35f, .29f, .60f, .315f, .20f, .175f, 0.24f, .80f, .0f),
+        Face(1.02f, .88f, 1.12f, .66f, 2.7f, .32f, .50f, .30f, .14f, .20f, 0.21f, .66f, .05f),
+        Face(1.10f, .86f, 1.02f, .60f, 2.3f, .45f, .56f, .335f, .22f, .12f, 0.27f, .95f, .0f),
+        Face(1.00f, .88f, 1.10f, .58f, 2.15f, .33f, .47f, .32f, .13f, .12f, 0.27f, .86f, .0f),
+        Face(.90f, .84f, 1.18f, .66f, 2.3f, .30f, .56f, .29f, .16f, .13f, 0.23f, .84f, .0f),
+        Face(1.03f, .90f, 1.06f, .62f, 2.2f, .35f, .45f, .30f, .12f, .15f, 0.25f, .74f, .0f),
+        Face(1.00f, .86f, 1.16f, .60f, 2.5f, .34f, .54f, .33f, .15f, .22f, 0.30f, .92f, .0f),
+        Face(1.08f, .90f, 1.04f, .72f, 2.9f, .33f, .46f, .28f, .12f, .16f, 0.18f, .58f, -.10f))
     /** Where the jaw hangs: the line the screws sit on. */
     const val HINGE = -.40f
 
@@ -133,7 +133,7 @@ object Puppets {
     }
     private fun Clay.ring(bone: Int, paint: Int, r: Float, t: Float, sx: Float, sz: Float) = sheet(bone, paint, 36, 12) { u, v, o -> val a = u * TAU; val b = v * TAU; val q = r + t * cos(b); o[0] = q * cos(a) * sx; o[1] = t * sin(b); o[2] = q * sin(a) * sz }
     private fun Clay.star(bone: Int, paint: Int, r: Float, t: Float) = sheet(bone, paint, 40, 8) { u, v, o -> val a = u * TAU; val b = (v - .5f) * TAU / 2; val q = r * (.74f + .26f * cos(a * 5)) * cos(b).coerceAtLeast(0f).pow(.7f); o[0] = q * sin(a); o[1] = q * cos(a); o[2] = t * sin(b) }
-    private fun Clay.fluff(bone: Int, paint: Int, r: Float) = sheet(bone, paint, 28, 18) { u, v, o -> val a = u * TAU; val b = (v - .5f) * TAU / 2; val q = r * (1 + .13f * sin(a * 7 + v * 9) * sin(b * 9) * cos(b)); o[0] = q * cos(b) * cos(a); o[1] = q * sin(b); o[2] = q * cos(b) * sin(a) }
+    private fun Clay.fluff(bone: Int, paint: Int, r: Float) = sheet(bone, paint, if (r > .12f) 28 else 16, if (r > .12f) 18 else 10) { u, v, o -> val a = u * TAU; val b = (v - .5f) * TAU / 2; val q = r * (1 + .13f * sin(a * 7 + v * 9) * sin(b * 9) * cos(b)); o[0] = q * cos(b) * cos(a); o[1] = q * sin(b); o[2] = q * cos(b) * sin(a) }
     /** Two puffed loops with a fold, and the knot. */
     private fun Clay.bow(bone: Int, paint: Int, x: Float, y: Float, z: Float, w: Float) {
         for (s in intArrayOf(-1, 1)) { set(x, y, z, ry = s * -.18f); sheet(bone, paint, 26, 18) { u, v, o ->
@@ -180,7 +180,7 @@ object Puppets {
     /** A snail of hair. */
     private fun Clay.curl(bone: Int, x: Float, y: Float, z: Float, r: Float, k: Int) { set(x, y, z, ry = x * .9f + if (z < -.3f) 3.14f * 0 else 0f, rx = -.35f)
         val dir = if (k % 2 == 0) 1 else -1; val path = FloatArray(27) { i -> val t = i / 3 / 8f; val a = dir * (t * 7.6f + k); val q = r * (1 - t * .86f); when (i % 3) { 0 -> cos(a) * q; 1 -> sin(a) * q; else -> t * r * .75f } }
-        tube(bone, P.INK, path, 9, 26) { t -> r * .46f * (1 - t * .35f) }; ball(bone, P.INK, r * .8f, r * .8f, r * .55f, 12, 8) }
+        tube(bone, P.INK, path, 9, 28) { t -> r * .46f * (1 - t * .35f) }; ball(bone, P.INK, r * .8f, r * .8f, r * .55f, 12, 8) }
 
     /** Where things sit on the head and the light their neighbours take away. */
     private fun Clay.rest(f: Face, kind: Int) {
@@ -231,8 +231,8 @@ object Puppets {
             val i = p * 12; for (k in 0..2) { o[i + k] = light(c, 16 - k * 8); o[i + 4 + k] = light(second, 16 - k * 8) }
             o[i + 3] = rough; o[i + 7] = pattern; o[i + 8] = felt; o[i + 9] = metal; o[i + 10] = bump; o[i + 11] = glow
         }
-        put(P.SKIN, color, .30f, .12f, bump = .055f); put(P.PALE, 0xFFFBF3E4.toInt(), .55f, .6f, bump = .16f)
-        put(P.EYE, C.WHITE, .04f, bump = 0f, second = w[6], pattern = Pattern.EYE); put(P.MOUTH, 0xFF8E1B2C.toInt(), .55f, .3f, pattern = Pattern.MOUTH); put(P.TONGUE, 0xFFF2607A.toInt(), .22f, bump = .10f); put(P.TOOTH, 0xFFFFF9EC.toInt(), .12f, bump = .01f)
+        put(P.SKIN, color, .20f, .05f, bump = .06f); put(P.PALE, 0xFFFBF3E4.toInt(), .55f, .6f, bump = .16f)
+        put(P.EYE, C.WHITE, .04f, bump = 0f, second = w[6], pattern = Pattern.EYE); put(P.MOUTH, 0xFF861426.toInt(), 1f, .3f, pattern = Pattern.MOUTH); put(P.TONGUE, 0xFFF0506C.toInt(), .24f, bump = .08f, pattern = Pattern.INNER); put(P.TOOTH, 0xFFFFF9EC.toInt(), .12f, bump = .01f)
         put(P.NOSE, if (color == C.TOMATO || kind == 0) C.MUSTARD else if (kind == 4) 0xFFFF7F9C.toInt() else 0xFFF0442C.toInt(), .14f, bump = .02f); put(P.INK, 0xFF2A2048.toInt(), if (kind == 5) .28f else .5f, if (kind == 5) .15f else .5f, bump = .12f)
         put(P.BRASS, 0xFFF0B24A.toInt(), .24f, metal = 1f, bump = .03f)
         val gloss = kind != 1 && kind != 4 && kind != 6

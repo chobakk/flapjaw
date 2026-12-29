@@ -79,13 +79,13 @@ class Actor(val color: Int, val kind: Int, private val seed: Int) {
             Mood.TALK -> { if (open < 0) mouth = if (still) .72f else talk(); val g = sin(t * 2.3f); val k = sin(t * 1.37f)
                 put(main, 1.12f + .10f * g, 1.02f + .24f * k, .72f, .75f + .3f * g, .1f); put(other, .98f, .62f + .12f * g, .55f, 1.9f, -.1f)
                 nod.to += -mouth * .10f + .05f * g; roll.to += .07f * k; twist.to += .10f * g; brow = .05f + mouth * .07f; bow.to += .05f }
-            Mood.WAVE -> { val s = if (still) .4f else sin(t * 9.5f); put(main, 1.36f + .10f * s, 2.02f, .42f, -.10f + .55f * s, .1f); smile = .55f; roll.to = -side * .13f; lean.to += side * -.04f; brow = .08f; if (open < 0) mouth = .46f + .1f * wave(.5f); squash.to = 0f }
+            Mood.WAVE -> { val s = if (still) .4f else sin(t * 9.5f); put(main, 1.52f + .10f * s, 1.92f, .55f, -.10f + .55f * s, .1f); smile = .55f; roll.to = -side * .13f; lean.to += side * -.04f; brow = .08f; if (open < 0) mouth = .46f + .1f * wave(.5f); squash.to = 0f }
             Mood.CHEER -> { val s = if (still) 0f else sin(t * 11f + seed); put(0, 1.30f + .07f * s, 2.18f, .35f, .15f + .2f * s, 0f); put(1, 1.30f - .07f * s, 2.18f, .35f, .15f - .2f * s, 0f); smile = .8f; lids = 1.05f; brow = .13f; eyes = 1.05f; if (open < 0) mouth = .80f + .16f * wave(1.4f); nod.to = -.10f; gy = .2f
                 if (!still && since > nextHop) { nextHop = since + .62f + .16f * rnd(floor(since * 3)); leap(3.3f + 1.7f * rnd(floor(since * 5))); twist.v += (rnd(since) - .5f) * 7 } }
             Mood.SULK -> { put(0, .30f, .74f, .80f, 4.3f, .2f); put(1, .27f, .60f, .84f, 4.3f, .2f); smile = 0f; lids = .40f; brow = -.05f; angle = -.36f; nod.to = .24f; bow.to = .13f; yaw.to = side * .32f; gx = -side * .75f; gy = -.12f; roll.to = side * .05f; droop.to = .55f; squash.to = -.045f + breath * .012f; if (open < 0) mouth = 0f }
             Mood.NERVOUS -> { val j = if (still) 0f else sin(t * 47f) * .010f; val q = if (still) 0f else sin(t * 6.1f) * .05f; put(0, .19f + q * .4f, 1.12f + q, 1.02f, -.5f, .25f); put(1, .19f - q * .4f, 1.12f - q, 1.02f, -.5f, .25f)
                 x.x += j * .25f; roll.to = j * 2; lids = 1.06f; smile = 0f; angle = .42f; brow = .09f; eyes = 1.06f; if (open < 0) mouth = if (still) .16f else .10f + .07f * abs(sin(t * 24f)); bow.to = .06f; squash.to = -.035f; if (!still) gx = if (sin(t * 3.7f) + sin(t * 1.9f) > 0) .85f else -.85f; yaw.to = gx * .12f }
-            Mood.LISTEN -> { put(main, 1.16f, 1.86f, .22f, -.42f, 0f); roll.to = -side * .19f; yaw.to = -side * .16f; bow.to = .05f; gx = -side * .5f; gy = .08f; brow = .09f; smile = .25f; lids = 1f; nod.to = .03f + .05f * sin(t * 1.7f).let { it * it * it }; if (open < 0) mouth = 0f; twist.to = side * .14f }
+            Mood.LISTEN -> { put(main, 1.34f, 1.72f, .50f, -.40f, 0f); roll.to = -side * .19f; yaw.to = -side * .16f; bow.to = .05f; gx = -side * .5f; gy = .08f; brow = .09f; smile = .25f; lids = 1f; nod.to = .03f + .05f * sin(t * 1.7f).let { it * it * it }; if (open < 0) mouth = 0f; twist.to = side * .14f }
         }
         if (mood != Mood.SULK && mood != Mood.NERVOUS) squash.to = breath * .010f
         if (open > .05f && mood != Mood.CHEER) { brow += open * .06f; nod.to -= open * .06f }
@@ -139,7 +139,7 @@ class Actor(val color: Int, val kind: Int, private val seed: Int) {
             val a = B.ARM + i; b.copy(root, a); b.turnX(a, bow.x); b.copy(a, B.HAND + i); b.reach(a, ax, ay, az, px, py, pz)
             val dx = px - ax; val dy = py - ay; val dz = pz - az; val far = sqrt(dx * dx + dy * dy + dz * dz); val slack = max(0f, 1.02f - far) * .42f + .05f
             b.bend[a * 4 + 2] = slack * s * mix(-.6f, 1f, ease(-.5f, .1f, dy)); b.bend[a * 4 + 3] = -slack * .6f
-            val g = B.HAND + i; b.move(g, px, py, pz); b.turnZ(g, -s * h[3].x); b.turnX(g, h[4].x)
+            val g = B.HAND + i; b.move(g, px, py, pz); b.turnZ(g, -s * h[3].x); b.turnY(g, s * -.75f * ease(2.1f, 2.75f, h[3].x) * ease(3.9f, 3.2f, h[3].x)); b.turnX(g, h[4].x)
             val q = B.FOOT + i; b.copy(root, q); b.move(q, s * .33f, .125f, .16f); b.turnX(q, foot[i].x); b.turnY(q, s * .16f) }
         for (i in 0..5) { val g = B.GEAR + i; if (!Puppets.pin(kind, i, o)) { b.copy(B.HEAD, g); continue }
             b.copy(B.HEAD, g); b.move(g, o[0], o[1], o[2]); b.turnZ(g, o[3]); b.turnX(g, o[4])
@@ -148,7 +148,7 @@ class Actor(val color: Int, val kind: Int, private val seed: Int) {
                 1, 6 -> { b.turnZ(g, -hx * .35f); b.turnX(g, hz * .3f); b.move(g, 0f, max(0f, hy * .55f), 0f) } // hats lift off on the way down
                 3 -> { b.turnZ(g, -hx * .6f); b.size(g, 1f, 1 + hy * .5f, 1f) }
                 4 -> { m[c] = hx * 1.5f + droop.x * s * .9f + if (i == 1) .16f + .1f * hy else -.03f; m[c + 1] = hz * 1.3f + droop.x * .6f - .10f; b.size(g, 1 - hy * .2f, (1 + hy * .7f) * mix(1f, .82f, droop.x), 1f)
-                    if (i == 1) { m[c] += .20f; m[c + 1] += .22f } }
+                    if (i == 1) { m[c] += .20f; m[c + 1] += .26f; b.turnZ(g, -.22f) } }
                 5 -> { b.move(g, hx * .16f, hy * .16f, hz * .1f); b.size(g, 1 - hy * .1f, 1 + hy * .25f, 1f) }
                 7 -> { b.turnZ(g, -hx * .5f); b.turnX(g, hz * .4f) ; b.size(g, 1f, 1 + hy * .3f, 1f) }
                 else -> { m[c] = hx * 1.7f + droop.x * (i - .5f) * .8f; m[c + 1] = hz * 1.6f + droop.x * .8f; b.size(g, 1f, 1 + hy * .5f, 1f) }

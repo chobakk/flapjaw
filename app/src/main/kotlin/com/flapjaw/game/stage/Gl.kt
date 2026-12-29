@@ -59,6 +59,7 @@ interface Gl {
     fun drawElements(mode: Int, count: Int, type: Int, from: Int)
     fun drawElementsInstanced(mode: Int, count: Int, type: Int, from: Int, times: Int)
     fun drawArrays(mode: Int, first: Int, count: Int)
+    fun readPixels(x: Int, y: Int, w: Int, h: Int, into: ByteBuffer)
 }
 
 /** The phone's own GL. Only on the GL thread. */
@@ -117,4 +118,5 @@ class PhoneGl : Gl {
     override fun drawElements(mode: Int, count: Int, type: Int, from: Int) = G.glDrawElements(mode, count, type, from)
     override fun drawElementsInstanced(mode: Int, count: Int, type: Int, from: Int, times: Int) = G.glDrawElementsInstanced(mode, count, type, from, times)
     override fun drawArrays(mode: Int, first: Int, count: Int) = G.glDrawArrays(mode, first, count)
+    override fun readPixels(x: Int, y: Int, w: Int, h: Int, into: ByteBuffer) = G.glReadPixels(x, y, w, h, G.GL_RGBA, G.GL_UNSIGNED_BYTE, into)
 }

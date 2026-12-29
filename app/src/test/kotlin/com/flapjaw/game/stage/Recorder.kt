@@ -77,4 +77,6 @@ class Recorder(f: File) : Gl {
     override fun drawElements(mode: Int, count: Int, type: Int, from: Int) = log("drawElements", mode, count, type, from)
     override fun drawElementsInstanced(mode: Int, count: Int, type: Int, from: Int, times: Int) = log("drawElementsInstanced", mode, count, type, from, times)
     override fun drawArrays(mode: Int, first: Int, count: Int) = log("drawArrays", mode, first, count)
+    /** Something grey, as if a picture had been there. */
+    override fun readPixels(x: Int, y: Int, w: Int, h: Int, into: ByteBuffer) { for (i in 0 until into.capacity()) into.put(i, 99) }
 }
