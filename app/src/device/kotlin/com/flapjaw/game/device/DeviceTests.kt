@@ -50,7 +50,7 @@ class DeviceTests : Instrumentation() {
     override fun onStart() {
         say("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), ${Build.MANUFACTURER} ${Build.MODEL}, ${Runtime.getRuntime().availableProcessors()} cores, heap ${Runtime.getRuntime().maxMemory() shr 20} MB")
         act = startActivitySync(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
-        if (Build.VERSION.SDK_INT < 28) check("probe", ::probe)
+        check("probe", ::probe)
         check("codec", ::codec); check("player", ::player); check("recorder", ::recorder); check("bed", ::bed); check("mediaSound", ::mediaSound)
         check("importTurned") { import("turned.mp4", 2500, 9000) }
         check("importHevc") { import("hevc.mp4", 1000, 6000) }
