@@ -1,0 +1,218 @@
+package com.flapjaw.game.play
+
+import com.flapjaw.game.model.*
+import com.flapjaw.game.net.*
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+import java.io.File
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.random.Random
+
+/** The phone that owns the room. Without a [hub] it is the shared-phone game. */
+class HostSession(gear: Gear, private val hub: Hub?, rnd: Random = Random.Default) : PhoneSession(gear), HubEvents {
+    private val engine = Engine(gear.device, hub?.code ?: "", gear.clips, rnd)
+    override val state get() = engine.state
+    override val isHost get() = true
+    val address: String get() = hub?.address.orEmpty()
+
+    /** A guest's connection. [device] is empty until it said a proper hello, and again once it left or a newer line took over. */
+    private inner class Peer(val id: Int) {
+        @Volatile var device = ""
+        val backlog = AtomicInteger()
+        val sent = HashSet<Int>()
+        val got = HashSet<Int>()
+        /** Parts being received or decoded. */
+        val taking: MutableSet<Int> = Collections.newSetFromMap(ConcurrentHashMap<Int, Boolean>())
+        val inbox = Inbox({ head, size -> expect(this, head, size) }, { head, out -> received(this, head, (out as Bytes).toByteArray()) })
+    }
+    private class Voice(val parts: List<Int>, val blob: Blob)
+
+    private val peers = ConcurrentHashMap<Int, Peer>()
+    private val keys = HashMap<String, String>()
+    private val voices = ArrayList<Voice>()
+    private val packs = HashMap<String, File>()
+    private val wanted = HashMap<String, MutableSet<Int>>()
+    private var shown: RoomState = engine.state
+    private var nextFilm: Int? = null
+    override val loading get() = nextFilm != null
+
+    init { hub?.start(this) }
+
+    private fun guests() = peers.values.filter { it.device.isNotEmpty() }
+
+    /** Runs a change and, if it did change something, shows it to everyone. */
+    private fun <R> change(f: Engine.() -> R): R {
+        val r = engine.f()
+        if (state !== shown) {
+            shown = state
+            forgetOldTakes(); voices.removeAll { v -> v.parts.none { it in takes } }
+            if (state.phase != Phase.PREMIERE) nextFilm = null
+            hub?.send(guests().map { it.id }, snapshot())
+            advertise()
+            tell()
+        }
+        return r
+    }
+    private fun snapshot() = JSONObject().put("t", "state").put("s", RoomJson.write(state))
+    private fun hostName() = state.players.firstOrNull { it.device == device }?.name.orEmpty()
+    private fun advertise() { hub?.advertise(hostName(), state.players.count { it.device.isNotEmpty() }) }
+
+    // ---- this phone ----
+    override fun addPlayer(name: String) = change { add(device, name) }
+    override fun removePlayer(id: Int) = change { remove(device, id) }
+    override fun renamePlayer(id: Int, name: String) = change { rename(device, id, name) }
+    override fun chat(playerId: Int, text: String) = change { chat(device, playerId, text) }
+    override fun mini(playerId: Int, move: String) = change { mini(device, playerId, move) }
+    override fun vote(playerId: Int, votedPart: Int) = change { vote(device, playerId, votedPart) }
+    override fun setRules(rules: Rules) = change { setRules(rules) }
+    override fun advance() = change { advance() }
+    override fun assign(partId: Int, playerId: Int) = change { assign(partId, playerId) }
+    override fun startRecording() = change { startRecording() }
+    override fun openVoting() = change { openVoting() }
+    override fun skipWaiting() = change { skipWaiting() }
+
+    override fun submit(partId: Int, performance: Performance) = change {
+        if (!submit(device, partId)) return@change
+        val ids = keep(partId, performance)
+        if (hub != null) work { runCatching { gear.encode(performance.pcm) }.onSuccess { bytes -> ui { publish(ids, bytes, performance) } } }
+    }
+
+    private fun keep(partId: Int, p: Performance): List<Int> = state.twins(partId).map { it.id }.onEach { takes[it] = p }
+
+    private fun publish(ids: List<Int>, bytes: ByteArray, p: Performance) {
+        if (ids.none { takes[it] === p }) return
+        voices += Voice(ids, Blob(JSONObject().put("kind", "voice").put("parts", JSONArray(ids)).put("fx", RoomJson.writeFx(p.fx)), bytes))
+        spread()
+    }
+
+    /** Every phone gets every voice it doesn't have yet. */
+    private fun spread() = voices.forEach { v -> hub?.send(guests().filter { it.sent.addAll(v.parts) }.map { it.id }, v.blob) }
+
+    /** Starts together: waits until all phones have the voices of this film, but no longer than ten seconds. */
+    override fun showFilm(index: Int) {
+        if (state.phase != Phase.PREMIERE || index !in state.films.indices) return
+        nextFilm = index
+        if (!showWhenReady()) {
+            tell()
+            val round = state.round
+            main.postDelayed({ if (!over && nextFilm == index && state.round == round) { nextFilm = null; change { showFilm(index) } } }, 10_000)
+        }
+    }
+    private fun showWhenReady(): Boolean {
+        val i = nextFilm ?: return false
+        val need = state.films[i].parts.filter { it.done }.map { it.id }
+        if (guests().any { !it.got.containsAll(need) }) return false
+        nextFilm = null; change { showFilm(i) }
+        return true
+    }
+
+    override fun leave() {
+        if (over) return
+        hub?.end(JSONObject().put("t", "bye").put("why", "left"))
+        shut()
+    }
+
+    // ---- guests; the on... functions run on network threads ----
+    override fun onMoved() = ui { tell() }
+
+    override fun onJson(peer: Int, o: JSONObject) {
+        val p = peers.getOrPut(peer) { Peer(peer) }
+        if (o.getString("t") == "blob") { if (p.device.isNotEmpty()) p.inbox.head(o); return }
+        // Someone who floods the main thread gets thrown out instead.
+        if (p.backlog.incrementAndGet() > 300) { hub?.drop(peer); return }
+        ui { p.backlog.decrementAndGet(); try { heard(p, o) } catch (_: JSONException) { hub?.drop(peer) } }
+    }
+    override fun onChunk(peer: Int, id: Int, frame: ByteArray) { peers[peer]?.inbox?.chunk(id, frame) }
+    override fun onGone(peer: Int) {
+        val p = peers.remove(peer) ?: return
+        p.inbox.drop()
+        ui {
+            val dev = p.device
+            if (dev.isEmpty() || guests().any { it.device == dev }) return@ui
+            change { phoneConnected(dev, false) }
+            if (state.players.none { it.device == dev }) keys.remove(dev)
+            showWhenReady()
+        }
+    }
+
+    private fun bye(p: Peer, why: String) { hub?.drop(p.id, JSONObject().put("t", "bye").put("why", why)) }
+
+    private fun heard(p: Peer, o: JSONObject) {
+        val t = o.getString("t")
+        if (t == "hello") { hello(p, o); return }
+        // The line may be gone by now, but what was said before that still counts (a goodbye above all).
+        val dev = p.device
+        if (dev.isEmpty()) return
+        when (t) {
+            "add" -> change { add(dev, o.getString("name"), o.getInt("id")) }
+            "remove" -> change { remove(dev, o.getInt("id")) }
+            "rename" -> change { rename(dev, o.getInt("id"), o.getString("name")) }
+            "chat" -> change { chat(dev, o.getInt("id"), o.getString("text")) }
+            "mini" -> change { mini(dev, o.getInt("id"), o.getString("move")) }
+            "vote" -> change { vote(dev, o.getInt("id"), o.getInt("part")) }
+            "giveUp" -> change { giveUp(dev, o.getInt("part")) }
+            "got" -> { p.got += o.getJSONArray("parts").ints().take(64); showWhenReady() }
+            "clip" -> sendClip(p, o.getString("id"))
+            "leave" -> { p.device = ""; keys.remove(dev); hub?.drop(p.id); change { phoneLeft(dev) }; showWhenReady() }
+        }
+    }
+
+    private fun hello(p: Peer, o: JSONObject) {
+        val dev = o.getString("device"); val key = o.getString("key")
+        if (o.optInt("v") != PROTOCOL) return bye(p, "version")
+        if (p.device.isNotEmpty() || peers[p.id] !== p) return
+        // Addresses change hands: this phone is looking for the room it was in, which was another one.
+        if (o.getString("room").let { it.isNotEmpty() && it != state.code }) { hub?.drop(p.id); return }
+        if (!dev.matches(Regex("[\\w-]{1,64}")) || key.length !in 8..64 || dev == device || (keys[dev] ?: key) != key) return bye(p, "no")
+        // The same phone on a new line: the old one is dead, we just haven't noticed yet.
+        guests().filter { it.device == dev }.forEach { it.device = ""; peers.remove(it.id); hub?.drop(it.id) }
+        if (guests().size >= MAX_PLAYERS - 1) return bye(p, "full")
+        keys[dev] = key; p.device = dev
+        val have = o.getJSONArray("have").ints().take(64)
+        p.sent += have; p.got += have
+        change { phoneConnected(dev, true) }
+        hub?.send(listOf(p.id), snapshot())
+        spread()
+    }
+
+    /** Asked before a voice comes in: only for a part of that phone that is still missing. */
+    private fun expect(p: Peer, head: JSONObject, size: Long): Bytes? {
+        val id = head.getInt("part"); val s = state; val part = s.part(id) ?: return null
+        val ok = s.phase == Phase.RECORDING && !part.done && size <= MAX_VOICE && s.player(part.playerId)?.device == p.device
+        return if (ok && p.taking.add(id)) Bytes() else null
+    }
+    private fun received(p: Peer, head: JSONObject, bytes: ByteArray) {
+        val id = head.getInt("part")
+        val fx = runCatching { RoomJson.readFx(head.getJSONArray("fx")) }.getOrDefault(emptyList())
+        work {
+            val pcm = decode(bytes)
+            ui {
+                p.taking.remove(id)
+                val dev = p.device
+                if (dev.isEmpty()) return@ui
+                if (pcm == null) { change { giveUp(dev, id) }; return@ui }
+                val take = Performance(fit(id, pcm), if (state.rules.effects) fx else emptyList())
+                change {
+                    if (submit(dev, id)) { val ids = keep(id, take); p.sent += ids; p.got += ids; publish(ids, bytes, take) }
+                }
+            }
+        }
+    }
+
+    /** Phones ask at nearly the same moment, so wait a blink and send one copy to all of them. */
+    private fun sendClip(p: Peer, id: String) {
+        if (state.films.none { it.clipId == id }) return
+        wanted[id]?.let { it += p.id; return }
+        wanted[id] = hashSetOf(p.id)
+        main.postDelayed({
+            val to = wanted.remove(id).orEmpty(); val c = clip(id)
+            if (!over && c?.kind == ClipKind.VIDEO) work {
+                val f = packs[id]?.takeIf { it.exists() } ?: runCatching { gear.pack(c) }.getOrNull()?.also { packs[id] = it }
+                if (f != null && f.length() in 1..MAX_FLAP) hub?.send(to, Blob(JSONObject().put("kind", "clip").put("id", id), f.length()) { f.inputStream() })
+            }
+        }, 300)
+    }
+}
