@@ -31,8 +31,9 @@ class Heist : Play(*CUES) {
         /** Rays of light, from wall to wall: x is always the hall's width; height and depth at both ends. The first one is good for toast. */
         private val RAYS = floatArrayOf(4.80f, 1.3f, 3.85f, 1.15f, .7f, 7f, 3.1f, 5.5f, 3.4f, 6.4f, .5f, 7.2f, 1.9f, 2.2f, 1.2f, 2.8f, 8.5f, -4f, 2.5f, -3f, 1.5f, -3.4f, 9.8f, -3.8f, 6.2f, -4.2f, 6.9f, -3.6f, 11f, -4f, 5f, -4f, 3.2f, -2.8f, 3.9f, -3.3f, .4f, 1.2f, 2.6f, 2f, 9.6f, -3.2f, 10.9f, -4.1f, 2.6f, 3f, .35f, 2.4f, 4.6f, -3.6f, 12f, -3.8f, 12.4f, -4f, 4.1f, -3.2f, 1.1f, 8.4f, 1.9f, 8.0f)
         private const val VIOLET = 0xFF9C7BF2.toInt(); private const val MINT = 0xFF35D3BD.toInt(); private const val PINK = 0xFFFF7FA6.toInt(); private const val YOLK = 0xFFFFBE2E.toInt(); private const val GOLD = HeistSet.GOLD; private const val LASER = 0xFFFF1838.toInt(); private const val DUST = 0xFFF4EEE8.toInt()
-        /** What plaster dust does not reach: eyes, the inside of the mouth. */
-        private val CLEAN = intArrayOf(P.EYE, P.MOUTH, P.TONGUE, P.TOOTH)
+        /** Where they stand on the roof and after the fall, in which order the dinosaur's bones come loose, and where the visitors are. */
+        private val ROOFX = floatArrayOf(-1.45f, .62f, 3.35f, -3.75f); private val DUSTX = floatArrayOf(0f, 1.95f, 3.95f, -2.25f); private val DUSTY = floatArrayOf(1.75f, FLOOR - .2f, FLOOR - .75f, FLOOR + .15f); private val DUSTZ = floatArrayOf(2.75f, 3.2f, 2.5f, 3.2f)
+        private val LATER = floatArrayOf(2f, 1f, 4f, 6f, 5f, 7f, 8f, 9f, 9f, 7f, 5f, 0f); private val GUESTX = floatArrayOf(-5.0f, -2.6f, .5f, 3.2f, 5.6f)
     }
     private val boss = Actor(VIOLET, 1, 0).apply { scale = BIG[0]; paints.paint(P.SUIT, 0xFF2C2358.toInt(), .7f, felt = .9f, bump = .2f).paint(P.COLLAR, 0xFFFFC52B.toInt(), .5f, felt = .6f, bump = .12f).paint(P.GEAR, 0xFF2A2050.toInt(), .6f, felt = .8f, bump = .18f).paint(P.TRIM, HeistSet.RED, .8f, felt = 1f, bump = .25f, glow = .04f).paint(P.NOSE, 0xFFFF5A4A.toInt(), .16f) }
     private val nerd = Actor(MINT, 5, 3).apply { scale = BIG[1]; paints.paint(P.SUIT, 0xFF2A3C86.toInt(), .8f, 0xFFFF9A3D.toInt(), Pattern.KNIT, felt = .9f, bump = .2f).paint(P.GEAR, 0xFFFF8A2E.toInt(), .25f, bump = .03f).paint(P.TRIM, 0xFFB8FF4A.toInt(), .2f, glow = 1.1f).paint(P.SHOE, 0xFFFF8A2E.toInt(), .3f).paint(P.NOSE, 0xFFFF9A5A.toInt(), .16f) }
@@ -83,7 +84,7 @@ class Heist : Play(*CUES) {
         a.speak(jaws[i], heat[i], if (t in 2.9f..11f || t > POSE) .55f else 1f) }
 
     /** Four heads around a hole in the roof, with the moon behind them. */
-    private fun roof(a: Actor, i: Int, t: Float) { a.on = null; val x = floatArrayOf(-1.45f, .62f, 3.35f, -3.75f)[i]; val u = rush(.05f + .13f * ((i + 1) % 4), .5f + .13f * ((i + 1) % 4), t)
+    private fun roof(a: Actor, i: Int, t: Float) { a.on = null; val x = ROOFX[i]; val u = rush(.05f + .13f * ((i + 1) % 4), .5f + .13f * ((i + 1) % 4), t)
         a.stand(x, HeistSet.TOP - .8f * (1 - u) + .75f, -5.9f + abs(x) * .32f - 2.4f * (1 - u), 0f); a.tipX = .95f * u - .25f; a.watch(0f, 2f, 3f); a.face(.08f, 0f, 1f, .2f); a.arm(0, .8f, 1.0f, .9f, .6f); a.arm(1, .8f, 1.0f, .9f, .6f); if (i == HUNGRY) a.jaw.to = .3f * abs(sin(t * 9f)) }
 
     private fun dangle(a: Actor, i: Int, t: Float) { val w = (ang(i, t) - ang(i, t - .05f)) / .05f; a.lean.to -= w * .16f; a.roll.to += w * .10f
@@ -154,13 +155,13 @@ class Heist : Play(*CUES) {
     private fun snackHand(a: Actor) = a.arm(1, .85f, 1.15f, .95f, .8f, .4f)
 
     /** After the dust: white all over, around the thing they came for. */
-    private fun dusty(a: Actor, i: Int, t: Float) { val x = floatArrayOf(0f, 1.95f, 3.95f, -2.25f)[i]; val z = floatArrayOf(2.75f, 3.2f, 2.5f, 3.2f)[i]; val y = floatArrayOf(1.75f, FLOOR - .2f, FLOOR - .75f, FLOOR + .15f)[i]; val at = 25.55f + .13f * ((i + 1) % 4); val up = spring(at, at + .3f, t); a.stand(x, mix(y - 3.6f, y, up), z, -x * .07f)
+    private fun dusty(a: Actor, i: Int, t: Float) { val x = DUSTX[i]; val z = DUSTZ[i]; val y = DUSTY[i]; val at = 25.55f + .13f * ((i + 1) % 4); val up = spring(at, at + .3f, t); a.stand(x, mix(y - 3.6f, y, up), z, -x * .07f)
         for (k in 0..1) a.arm(k, .85f, .8f, .5f, 2.4f); a.watch(0f, 2.6f, PZ + .5f); a.face(.12f, .1f, 1.05f, .1f)
         if (t < STEP) when (i) {
             BOSS -> { val take = ease(25.98f, 26.15f, t); a.nod.to = 0f; a.gazeX.to = .1f; a.gazeY.to = -.6f * (1 - take); a.arm(0, .10f, 1.05f, 1.35f, .3f, .4f, 1 - take); a.arm(1, 1.10f, 2.02f, .62f, -.25f, 0f, take); a.arm(0, .10f, .92f, 1.05f, -1.0f, .2f, take); a.face(.12f, .62f, .85f, 1f, take); a.roll.to = (-.16f + .08f * sin(t * 3.4f)) * take; a.gazeX.to = .7f * take; a.shut(during(t, 26.9f, 27.3f, .1f) + ease(27.75f, 28f, t)); a.squash.to = .02f * sin(t * 9f) * take }
             NERD -> { val mad = ease(27.6f, 27.8f, t); a.peek(-.8f, ease(26.3f, 26.6f, t)); a.face(.04f, .0f, .75f, 0f, ease(26.5f, 27f, t)); a.peek(-.35f, mad); a.face(.12f, -.35f, 1.1f, 0f, mad); a.arm(0, 1.05f, 1.45f, .85f, .9f, 0f, mad); a.arm(1, 1.0f, 1.75f, .6f, .3f, 0f, mad) }
             STRONG -> { val w = ease(26.7f, 27.1f, t); a.peek(-.8f); a.face(.14f, .62f, .75f, .7f, w); a.arm(0, .08f, 1.05f, 1.0f, -.8f, 0f, w); a.arm(1, .16f, .95f, 1.0f, -.8f, 0f, w); a.roll.to = .14f * w; a.squash.to = .03f * sin(t * 13f) * w }
-            else -> { a.peek(.8f); a.face(.10f, .2f, .95f, .1f); a.arm(1, .55f, 1.25f, .9f, -.2f); a.jaw.to = max(a.jaw.to, .22f * during(t, 26.5f, 27.6f)) } }
+            else -> { a.peek(.8f); a.face(.10f, .2f, .95f, .1f); a.arm(1, .55f, 1.25f, .9f, -.2f) } }
         else { a.see(i, 14f, 3f, 14f); a.peek(1f, .5f); a.face(.17f, .45f, 1.12f, 0f); a.squash.to = .10f * jolt(t, STEP, .3f) - .12f * ease(29.45f, 29.6f, t); a.arm(0, .95f, 1.75f, .5f, .3f); a.arm(1, .95f, 1.75f, .5f, .3f); a.shiver(t, 1f) } }
 
     /** Art. */
@@ -211,7 +212,7 @@ class Heist : Play(*CUES) {
         15 -> { val u = ease(CRASH, 23f, t); f.look(4.5f, 5.2f, 21f, 5.2f, 5.0f, -2f, .34f); f.to(u, 1.0f, 5.2f, 21f, -.8f, 4.8f, -2f, .36f); f.shake(t, .006f + .03f * jolt(t, 21.95f, .3f) + .02f * (jolt(t, 22.6f, .2f) + jolt(t, 22.8f, .2f))) }
         16 -> { val u = ease(22.95f, 24.35f, t); f.look(-2.6f, 4.6f, 9.6f, -2.9f, 5.7f, 0f, .30f); f.to(u, -2.7f, 4.6f, 8.6f, -2.9f, 5.75f, 0f, .30f); f.shake(t, .010f); f.hand(t, .01f); f.blur = .012f }
         17 -> { f.look(0f, 1.3f, 14.5f, -.2f, 4.6f, 0f, .42f); f.shake(t, .03f) }
-        18 -> { val u = ease(26f, 27.7f, t); f.look(.9f, 3.3f, 15.5f, .9f, 3.0f, 3f, .30f); f.to(u, .8f, 3.45f, 12.6f, .95f, 3.25f, 3f, .30f); f.hand(t, .004f); f.blur = .008f }
+        18 -> { val u = ease(26f, 27.7f, t); f.look(.9f, 3.3f, 15.5f, .9f, 3.0f, 3f, .30f); f.to(u, .5f, 3.6f, 11.8f, .55f, 3.45f, 3f, .25f); f.hand(t, .004f); f.blur = .008f }
         19 -> { val u = rush(27.72f, 28.1f, t); f.look(1.5f, 2.9f, 11.4f, 1.7f, 2.9f, 3f, .29f); f.to(u, 1.4f, 2.8f, 9.9f, 1.75f, 3.0f, 3f, .28f); f.tilt = .05f; f.hand(t, .010f); f.blur = .012f }
         20 -> { f.look(.6f, 3.4f, 15.5f, .7f, 3.0f, 3f, .30f); f.hand(t, .006f); f.shake(t, .014f * (jolt(t, STEP, .2f) + jolt(t, 29.3f, .2f))); f.blur = .006f }
         21 -> { val u = ease(30.0f, 30.4f, t) * (1 - ease(31.5f, 31.8f, t)); f.look(.2f, 3.3f, 18.0f, .1f, 3.45f, PZ, .30f); f.to(u, 1.5f, 3.1f, 16.2f, 1.1f, 3.3f, PZ, .285f); f.hand(t, .004f); f.blur = .008f }
@@ -252,7 +253,7 @@ class Heist : Play(*CUES) {
         val k = clock.bones; k.reset(0); k.move(0, 0f, 10.6f, HeistSet.BACK + .15f); if (ruin) k.turnZ(0, -.25f); for (b in 1..3) k.copy(0, b); k.turnZ(1, if (day) 1.9f else -.1f); k.turnZ(2, if (day) 2.6f else -t * .105f - .6f); k.turnZ(3, .20f * sin(t * PI.toFloat() * 2f / 1f * .5f))
         // The dinosaur: one arm short from the moment he is hugged, then in twelve pieces
         rex.seen = s in 1..20 || s == 21; val r = rex.bones; val near = ease(BONK - .02f, BONK + .06f, t); val shaky = ease(20.9f, CRASH, t)
-        for (b in 0..11) { val x = HeistSet.REX[b * 2]; val y = HeistSet.REX[b * 2 + 1]; r.reset(b); val u = t - CRASH - .035f * floatArrayOf(2f, 1f, 4f, 6f, 5f, 7f, 8f, 9f, 9f, 7f, 5f, 0f)[b]
+        for (b in 0..11) { val x = HeistSet.REX[b * 2]; val y = HeistSet.REX[b * 2 + 1]; r.reset(b); val u = t - CRASH - .035f * LATER[b]
             if (u <= 0) { val w = (.03f * jolt(t, BONK, .7f) * sin((t - BONK) * 24f) + .014f * shaky * sin(t * 37f + b)) * (y * .25f); r.move(b, RX + x + w * 2, y, RZ + w); if (b <= 1) { r.turnY(b, -.55f * near); r.turnZ(b, .10f * near) }; if (b == 1) r.turnZ(1, .10f + .32f * near + .05f * sin(t * 33f) * shaky) }
             else { val d = min(u, 1.1f); r.move(b, RX + x + (luck(b * 3f) - .62f) * 5f * d, fall(y - .35f, u) + .35f, RZ + (luck(b * 5f) - .2f) * 3.5f * d); r.turnZ(b, (luck(b * 7f) - .3f) * 5f * d); r.turnX(b, (luck(b * 9f) - .5f) * 2f * d)
                 if (b == 0) { r.reset(0); val q = min(1f, u / .42f); if (q < 1) { r.move(0, mix(RX + x, 9.9f, q), mix(y, 5.2f, q) + 1.6f * sin(q * 3.14f), mix(RZ, HeistSet.CZ + .9f, q)); r.turnZ(0, 5f * q) } else { val e = u - .42f; r.move(0, 9.9f - 1.5f * min(e, 1f), fall(5f, e) + .45f, HeistSet.CZ + .9f + 2f * min(1f, e)); r.turnZ(0, 5f + 2f * min(e, 1f)) } } } }
@@ -264,7 +265,7 @@ class Heist : Play(*CUES) {
         if (t < 26f && s != 17) { val c2 = rush(25.12f, 25.6f, t); q.move(3, -2.6f * c2, PTOP + .10f + 1.5f * sin(c2 * 3.1f) - 1.9f * c2 * c2, PZ - 1.2f * c2); q.turnZ(3, 1.9f * c2); q.size(3, .92f) } else q.none(3)
         val j = jars.bones; for (b in 0..1) j.reset(b); jars.seen = s in 1..18 || day; if (day) { j.move(1, .1f, FLOOR, PZ); j.size(1, 5.0f, 3.9f, 4.2f) } else j.none(1)
         val roll = drop(25.35f, 25.8f, t); if (t < 25.82f && s != 17) { j.move(0, -1.6f * ease(25.2f, 25.6f, t), PTOP + .02f - 2.2f * roll, PZ); j.turnZ(0, 1.8f * ease(25.25f, 25.75f, t) + .02f * sin(t * 50f) * during(t, 15.2f, 16.6f, .1f)); j.size(0, .72f, .95f, .72f) } else j.none(0)
-        guests.seen = day; val g = guests.bones; for (b in 0..6) g.reset(b); if (day) { g.move(0, .4f, 0f, PZ + 6.8f); for (b in 1..5) { val x = floatArrayOf(-5.0f, -2.6f, .5f, 3.2f, 5.6f)[b - 1]; g.move(b, x + .1f * sin(t * 1.3f + b), 1.35f + .10f * luck(b * 3f) + .05f * abs(sin(t * 2.1f + b * 2)), PZ + 9.6f + .4f * luck(b * 5f)); g.turnZ(b, .08f * sin(t * 1.1f + b)); g.size(b, .82f) } } }
+        guests.seen = day; val g = guests.bones; for (b in 0..6) g.reset(b); if (day) { g.move(0, .4f, 0f, PZ + 6.8f); for (b in 1..5) { val x = GUESTX[b - 1]; g.move(b, x + .1f * sin(t * 1.3f + b), 1.35f + .10f * luck(b * 3f) + .05f * abs(sin(t * 2.1f + b * 2)), PZ + 9.6f + .4f * luck(b * 5f)); g.turnZ(b, .08f * sin(t * 1.1f + b)); g.size(b, .82f) } } }
 
     /** Ropes, rays, and what they have in their hands. */
     private fun gear(t: Float, s: Int) { val r = ropes.bones; ropes.seen = t < WHITE
@@ -283,7 +284,7 @@ class Heist : Play(*CUES) {
         val b = strong.bones; val hug = t > 2.95f && t < 13.55f || t in 16.7f..17.3f || t in CRASH..WHITE; if (hug) { g.with(8, b, B.BODY); g.move(8, .10f, .74f, .98f); g.turnZ(8, .16f + .05f * sin(t * 4f)); g.size(8, 1.02f) } else g.none(8)
         // The most precious thing in the world
         val k = sock.bones; sock.seen = s != 0; k.reset(0); k.reset(1); val o = boss.bones; val take = ease(25.98f, 26.15f, t)
-        if (t < POSE) { k.none(1); val hx = o.x(B.HAND + 1, 0f, .30f, .1f); val hy = o.y(B.HAND + 1, 0f, .30f, .1f); val hz = o.z(B.HAND + 1, 0f, .30f, .12f); if (t < WHITE) k.none(0); k.move(0, mix(.42f, hx, take), mix(PTOP + .34f, hy + .10f, take), mix(PZ, hz, take)); k.turnZ(0, mix(-1.35f, .12f + .10f * sin(t * 4f), take)); k.turnX(0, mix(-.55f, 0f, take)); k.size(0, mix(.82f, .95f, take)); k.bend[0] = .10f * sin(t * 4f - 1) * take } else { k.none(0); k.with(1, o, B.FOOT + 1); if (s >= 21) Unit } }
+        if (t < POSE) { k.none(1); val hx = o.x(B.HAND + 1, 0f, .30f, .1f); val hy = o.y(B.HAND + 1, 0f, .30f, .1f); val hz = o.z(B.HAND + 1, 0f, .30f, .12f); if (t < WHITE) k.none(0); k.move(0, mix(.42f, hx, take), mix(PTOP + .34f, hy + .10f, take), mix(PZ, hz, take)); k.turnZ(0, mix(-1.35f, .12f + .10f * sin(t * 4f), take)); k.turnX(0, mix(-.55f, 0f, take)); k.size(0, mix(.82f, .95f, take)); k.bend[0] = .10f * sin(t * 4f - 1) * take } else { k.none(0); k.with(1, o, B.FOOT + 1) } }
 
     private fun air(f: Frame, t: Float, s: Int) { val q = f.puffs
         fun stars(at: Float, x: Float, y: Float, z: Float, k: Float, c: Int) { val u = t - at; if (u in 0f..0.35f) for (i in 0 until 10) { val a = i * .628f + at; val r = (.5f + 2f * rush(0f, .3f, u)) * k; q.add(Puffs.STREAK, x + cos(a) * r, y + sin(a) * r, z, .05f * k, c, 5f, 1 - u / .35f, 0f, .3f, cos(a) * .7f * k, sin(a) * .7f * k, 0f) } }

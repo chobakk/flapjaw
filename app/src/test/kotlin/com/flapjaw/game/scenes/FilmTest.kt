@@ -22,13 +22,13 @@ class FilmTest {
     private fun differ(a: IntArray, b: IntArray) = a.indices.count { a[it] != b[it] }
 
     @Test fun lineUp() {
-        assertEquals(listOf(2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 4), SceneBook.scenes.map { it.clip.roles.size }.sorted())
-        assertEquals(13, SceneBook.scenes.map { it.clip.id }.toSet().size)
+        assertEquals(listOf(2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 4, 4), SceneBook.scenes.map { it.clip.roles.size }.sorted())
+        assertEquals(14, SceneBook.scenes.map { it.clip.id }.toSet().size)
     }
 
     @Test fun cuesFitTheClip() {
         for (s in SceneBook.scenes) { val c = s.clip
-            assertTrue(c.id, c.lengthMs in 12_000..30_000)
+            assertTrue(c.id, c.lengthMs in 12_000..40_000)
             for (r in c.roles) {
                 assertTrue("${c.id} ${r.name}", r.cues.size in 2..4)
                 var last = 0

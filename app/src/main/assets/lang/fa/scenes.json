@@ -25,6 +25,17 @@
 "scenes.foglane.mum":"مامان","scenes.foglane.mum.blurb":"قدش از خانه‌ها بلندتر است و نگران همه.",
 "scenes.foglane.mum.1":"توی تاریکی نعره بزن","scenes.foglane.mum.2":"شامت سرد شد!","scenes.foglane.mum.3":"پس کلاه تو کو؟",
 
+"scenes.heist.title":"دزدی تر و تمیز",
+"scenes.heist.premise":"چهار دزد، یک گنج بی‌قیمت و فقط یک قانون: هیس!",
+"scenes.heist.boss":"رئیس","scenes.heist.boss.blurb":"فکر همه‌جا را کرده، جز آن یکی لنگهٔ جورابش.",
+"scenes.heist.boss.1":"نقشهٔ نابغه‌ات را پچ‌پچ کن","scenes.heist.boss.2":"هیس!","scenes.heist.boss.3":"آخ آخ، له شدم!","scenes.heist.boss.4":"از ذوق گریه کن: جورابم!",
+"scenes.heist.nerd":"مخ گروه","scenes.heist.nerd.blurb":"برای هر کاری یک دستگاه دارد. همه‌شان هم بوق می‌زنند.",
+"scenes.heist.nerd.1":"یواشکی پز دستگاهت را بده","scenes.heist.nerd.2":"هیس به خودت!","scenes.heist.nerd.3":"نه! دایناسوره نه!","scenes.heist.nerd.4":"این همه بدبختی برای یه جوراب؟!",
+"scenes.heist.strong":"زوربازو","scenes.heist.strong.blurb":"پیانو را با یک دست بلند می‌کند. فقط بلد نیست سالم زمین بگذارد.",
+"scenes.heist.strong.1":"پچ‌پچ کن: خرسه مال من نیست","scenes.heist.strong.2":"از همه بلندتر بگو هیس!","scenes.heist.strong.3":"از اول همین‌جوری بود!","scenes.heist.strong.4":"از لای دندان: دستم شکست!",
+"scenes.heist.hungry":"شکمو","scenes.heist.hungry.blurb":"برای گنج آمده. محض احتیاط ساندویچ هم آورده.",
+"scenes.heist.hungry.1":"بابت قار و قور شکمت عذر بخواه","scenes.heist.hungry.2":"ساااااکت!","scenes.heist.hungry.3":"نه! ساندویچم نه!","scenes.heist.hungry.4":"از لای دندان: پس ناهار چی شد؟",
+
 "scenes.rent.title": "موعد اجاره",
  "scenes.rent.premise": "فانوس دریایی مال ماه است. نگهبان اجاره را نداده.",
  "scenes.rent.moon": "ماه",
