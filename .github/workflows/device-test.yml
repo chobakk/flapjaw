@@ -72,19 +72,22 @@ jobs:
           # The two tools look in different places by themselves
           export ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p "$ANDROID_AVD_HOME"
           echo no | $S/avdmanager create avd -n t -k "$I" -d '${{ matrix.phone }}'
-          sed -i '/^vm.heapSize/d' "$ANDROID_AVD_HOME/t.avd/config.ini"; echo 'vm.heapSize=${{ matrix.heap }}' >> "$ANDROID_AVD_HOME/t.avd/config.ini"
           $ANDROID_HOME/emulator/emulator -version | head -1
           nohup $ANDROID_HOME/emulator/emulator -avd t -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -allow-host-audio -memory 3072 -cores 3 > emulator.log 2>&1 &
           export PATH=$ANDROID_HOME/platform-tools:$PATH; echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           sleep 10; pgrep -f 'qemu-system' > /dev/null || { cat emulator.log; exit 1; }
-          timeout 300 adb wait-for-device || { cat emulator.log; exit 1; }; timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done' || { tail -50 emulator.log; exit 1; }
+          up() { timeout 300 adb wait-for-device && timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done' || { tail -50 emulator.log; exit 1; }; }
+          up
+          # The emulator picks this by itself; Android has to start over to take another
+          adb root; sleep 3; adb wait-for-device; adb shell setprop dalvik.vm.heapsize ${{ matrix.heap }}m; adb shell setprop sys.boot_completed 0; adb shell stop; sleep 3; adb shell start; up
+          adb unroot || true; sleep 3; adb wait-for-device
           adb shell settings put global hide_error_dialogs 1; adb shell settings put system screen_off_timeout 1800000
           adb emu avd hostmicon || true
           adb shell getprop | grep -E 'dalvik.vm.heap|ro.build.fingerprint'; sleep 20
       - name: Inside the app
         if: matrix.part == 'inside'
         run: |
-          adb install -r -g build/flapjaw.apk; adb install -r -g build/devicetest.apk; adb logcat -c
+          adb install -r -g build/flapjaw.apk; adb install -r -g build/devicetest.apk; adb logcat -c || true
           timeout 1500 adb shell am instrument -w com.flapjaw.game.devicetest/com.flapjaw.game.device.DeviceTests | tee inside.txt || true
           mkdir -p build/phone; adb logcat -d -v time > build/phone/logcat-inside.txt; cp inside.txt build/phone/
           grep -i 'audio\|pulse' emulator.log | head; pactl list short clients; pactl list short source-outputs
