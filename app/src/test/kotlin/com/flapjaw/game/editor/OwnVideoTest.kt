@@ -129,7 +129,7 @@ class OwnVideoTest {
     @Test fun pickedFromTheRulesOfARunningGame() {
         act = Shot.app(); tap("Play on this phone"); act.session!!.addPlayer("Mira"); act.go(RulesScreen((act.top as LobbyScreen).g)); settle(); tap("Your own video")
         val ask = shadowOf(act).nextStartedActivityForResult; assertEquals("video/*", ask.intent.type); shadowOf(act).receiveResult(ask.intent, android.app.Activity.RESULT_OK, Intent().setData(video)); scenes()
-        pick(0); assertFalse(has("own.room")); tap("Use it in this game"); until("the lobby") { act.top is LobbyScreen }; assertEquals(ClipStore.videos(act).map { it.id }, act.session!!.state.rules.clipIds); assertEquals(1, act.session!!.state.players.size); act.home()
+        pick(0); assertFalse(has("own.room")); tap("Use it in this game"); until("the lobby") { act.top is LobbyScreen }; assertEquals(ClipStore.videos(act).map { it.id }, act.session!!.state.rules.clipIds); assertEquals(1, act.session!!.state.players.size); act.go(RulesScreen((act.top as LobbyScreen).g)); look("rules"); act.home()
     }
 
     @Test fun nothingFoundNothingHeard() {
