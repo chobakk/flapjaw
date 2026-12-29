@@ -12,6 +12,8 @@ internal object Viewing : Film("viewing", 21500,
     Voice("buyer", C.TEAL, 2500, 4300, 10300, 12500, 18800, 20700),
     Voice("ghost", 0xFFC9D8FF.toInt(), 4500, 6300, 8100, 10100, 12600, 14200, 17000, 19000)) {
 
+    override val light = Light(250f, -200f, 0xFFFFE9B0.toInt(), 0.16f, 0xFF2A2060.toInt(), 0.2f)
+
     override fun Pen.play(t: Float) {
         val dawn = t > 18.2f
         c.drawColor(if (dawn) 0xFFCDB8FF.toInt() else 0xFF9C86DC.toInt())

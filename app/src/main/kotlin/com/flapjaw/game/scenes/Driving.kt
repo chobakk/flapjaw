@@ -14,6 +14,8 @@ internal object Driving : Film("driving", 22500,
 
     private fun road(t: Float) = if (t < GO) 0f else { val u = t - GO; 230 * u + 62 * u * u }
 
+    override val light = Light(250f, -200f, 0xFFFFE9B0.toInt(), 0.16f, 0xFF2A2060.toInt(), 0.2f)
+
     override fun Pen.play(t: Float) {
         c.drawColor(C.SKY)
         when { t < CLIFF -> drive(t); t < LAND - 0.35f -> air(t); else -> park(t) }

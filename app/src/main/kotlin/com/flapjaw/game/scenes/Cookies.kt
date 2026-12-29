@@ -13,6 +13,8 @@ internal object Cookies : Film("cookies", 23000,
     Voice("constable", 0xFF6EC4EA.toInt(), 4600, 6300, 9900, 11600, 15700, 17000),
     Voice("jar", C.PINK, 2800, 4700, 8000, 9900, 17300, 18900, 20800, 22400)) {
 
+    override val light = Light(250f, -200f, 0xFFFFE9B0.toInt(), 0.16f, 0xFF2A2060.toInt(), 0.2f)
+
     override fun Pen.play(t: Float) {
         c.drawColor(0xFF26235A.toInt())
         if (t in 12.7f..14.05f) return lens(t)

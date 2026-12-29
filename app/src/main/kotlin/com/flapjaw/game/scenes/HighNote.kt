@@ -14,6 +14,8 @@ internal object HighNote : Film("highnote", 20800,
     Voice("diva", C.LILAC, 2200, 4500, 5900, 8600, 11300, 14600, 18000, 18900),
     Voice("maestro", C.LIME, 500, 1900, 4400, 6100, 8500, 10300, 15800, 17500)) {
 
+    override val light = Light(250f, -200f, 0xFFFFE9B0.toInt(), 0.16f, 0xFF2A2060.toInt(), 0.2f)
+
     override fun Pen.play(t: Float) {
         val big = during(t, NOTE, 14.7f, 0.3f); val ruin = t > FALLS
         c.drawColor(DUSK)

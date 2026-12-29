@@ -16,6 +16,8 @@ internal object Portrait : Film("portrait", 23000,
 
     private val cry = floatArrayOf(0f, 0f, 0f, 1f); private val sneeze = floatArrayOf(0f, 0.25f, 1f, 0.5f); private val finale = floatArrayOf(1f, 0.3f, 0.3f, 0.3f)
 
+    override val light = Light(250f, -200f, 0xFFFFE9B0.toInt(), 0.16f, 0xFF2A2060.toInt(), 0.2f)
+
     override fun Pen.play(t: Float) {
         when {
             t in SHOT1 + 0.1f..5.8f -> print(t, SHOT1, cry)

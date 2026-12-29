@@ -13,6 +13,8 @@ internal object Lift : Film("lift", 22300,
     Voice("lady", C.LILAC, 2500, 4200, 4900, 7000, 10800, 12500, 18800, 20700),
     Voice("plant", C.LIME, 8700, 10500, 12400, 14100, 17300, 19000)) {
 
+    override val light = Light(250f, -200f, 0xFFFFE9B0.toInt(), 0.16f, 0xFF2A2060.toInt(), 0.2f)
+
     override fun Pen.play(t: Float) {
         c.drawColor(C.MUSTARD)
         push()
@@ -38,7 +40,7 @@ internal object Lift : Film("lift", 22300,
         box(260f, 110f, 540f, 480f, NIGHT, 0f)
         if (open > 0f) {
             for (i in 0..16) ball(270f + 260 * rnd(i), 130f + 230 * rnd(i + 30), 2f + 2 * rnd(i + 5), 2f + 2 * rnd(i + 5), CREAM, 0f)
-            at(455f, 205f, -20f) { ball(0f, 0f, 34f, 34f, C.PINK, 5f); shape(0, 0f) { }; stroke(C.INK, 11f); c.drawArc(-58f, -14f, 58f, 14f, -20f, 220f, false, p); stroke(C.MUSTARD, 5f); c.drawArc(-58f, -14f, 58f, 14f, -20f, 220f, false, p) }
+            at(455f, 205f, -20f) { ball(0f, 0f, 34f, 34f, C.PINK, 5f); stroke(C.INK, 11f); c.drawArc(-58f, -14f, 58f, 14f, -20f, 220f, false, p); stroke(C.MUSTARD, 5f); c.drawArc(-58f, -14f, 58f, 14f, -20f, 220f, false, p) }
             for (i in 0..3) { val x = 240f + (i * 110 + t * 16) % 400; blob(C.WHITE, 5f, x - 70, 480f, x - 58, 432f, x - 10, 410f, x + 44, 430f, x + 66, 480f) }
             if (t in 15.6f..17f) { val b = 560 - (t - 15.6f) * 270; at(b, 300f + 8 * wave(t, 1f), 0f, 1f) { ball(0f, 0f, 26f, 13f, C.WHITE, 5f); poly(C.WHITE, 4f, -2f, -4f, 20f, -34 * wave(t, 2.4f), 14f, -4f); poly(ORANGE, 3f, -24f, -4f, -44f, 2f, -24f, 5f); eye(-15f, -4f, 6f, -0.4f, 0f, 0f, C.WHITE) } }
         }

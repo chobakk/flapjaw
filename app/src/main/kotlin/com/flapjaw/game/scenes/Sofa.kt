@@ -19,6 +19,8 @@ internal object Sofa : Film("sofa", 22300,
     /** When each lost thing comes out. */
     private val finds = floatArrayOf(8.3f, 8.9f, 9.7f, 10.5f, 11.0f, 11.5f, 11.9f, 12.3f, 12.7f, 13.0f, 13.3f)
 
+    override val light = Light(250f, -200f, 0xFFFFE9B0.toInt(), 0.16f, 0xFF2A2060.toInt(), 0.2f)
+
     override fun Pen.play(t: Float) {
         c.drawColor(0xFF8ADCCB.toInt())
         push()

@@ -16,6 +16,8 @@ internal object Hug : Film("hug", 19800,
     /** x, y, angle of each spine, from the foot of the cactus. */
     private val spines = floatArrayOf(-62f, -60f, 180f, -62f, -110f, 180f, 62f, -40f, 0f, 62f, -92f, 0f, 62f, -136f, 0f, -62f, -230f, 184f, -56f, -262f, 200f, 62f, -236f, -4f, 56f, -266f, -22f, -26f, -300f, -112f, 26f, -300f, -68f)
 
+    override val light = Light(250f, -200f, 0xFFFFE9B0.toInt(), 0.16f, 0xFF2A2060.toInt(), 0.2f)
+
     override fun Pen.play(t: Float) {
         if (t in 14f..BANG) return closeUp(t)
         c.drawColor(0xFFFFB55C.toInt())

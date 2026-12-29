@@ -1,6 +1,5 @@
 package com.flapjaw.game.scenes
 
-import com.flapjaw.game.scenes.Rent.sea
 import com.flapjaw.game.ui.C
 import kotlin.math.abs
 
@@ -11,6 +10,8 @@ private const val ICE = 0xFFE4F6FF.toInt(); private const val DEEP_ICE = 0xFF86C
 internal object RightOfWay : Film("berg", 19600,
     Voice("captain", C.TOMATO, 900, 3000, 5000, 7300, 9200, 10700, 15600, 17300),
     Voice("berg", 0xFF6EC4EA.toInt(), 3100, 5000, 7000, 8900, 10700, 12600, 17000, 18800)) {
+
+    override val light = Light(250f, -200f, 0xFFFFE9B0.toInt(), 0.16f, 0xFF2A2060.toInt(), 0.2f)
 
     override fun Pen.play(t: Float) {
         c.drawColor(0xFFFFD98A.toInt())
