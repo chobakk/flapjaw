@@ -12,6 +12,8 @@ import java.nio.ByteBuffer
 import kotlin.concurrent.thread
 
 private const val MAX_FRAME = 300_000
+/** What a guest has to say is short; only the host sends whole rooms. */
+const val MAX_GUEST_NEWS = 20_000
 /** Largest .flap file that travels between phones. */
 const val MAX_FLAP = 80L shl 20
 private const val CHUNK = 32 * 1024
@@ -30,11 +32,13 @@ class Blob(val head: JSONObject, val size: Long, val open: () -> InputStream) {
  * Two phones talking over a socket, on two threads. A frame is 4 bytes of length, a type byte and data; length 0 is a ping.
  * Callbacks come on the reader thread, and an exception in one ends the connection; onClosed comes once, last.
  */
-class Pipe(private val socket: Socket, private val onJson: (JSONObject) -> Unit, private val onChunk: (Int, ByteArray) -> Unit, private val onClosed: () -> Unit) : Closeable {
+class Pipe(private val socket: Socket, private val onJson: (JSONObject) -> Unit, private val onChunk: (Int, ByteArray) -> Unit, private val onClosed: () -> Unit, private val maxNews: Int = MAX_FRAME) : Closeable {
     private class Job(val id: Int, val blob: Blob) { var input: InputStream? = null; var left = blob.size }
 
     private val lock = Object()
     private val news = ArrayDeque<ByteArray>()
+    /** The last snapshot of the room that was put in [news]. */
+    private var snapshot: ByteArray? = null
     private val jobs = ArrayDeque<Job>()
     private var nextJob = 1
     private var finishing = false
@@ -46,9 +50,12 @@ class Pipe(private val socket: Socket, private val onJson: (JSONObject) -> Unit,
 
     fun send(o: JSONObject) = synchronized(lock) {
         if (finishing) return
+        val f = encode(o)
+        // Each snapshot is complete, so an older one still waiting is of no use
+        if (o.optString("t") == "state") { news.removeAll { it === snapshot }; snapshot = f }
         // Too far behind to ever catch up; it can reconnect and get a fresh snapshot.
         if (news.size > 500) { close(); return }
-        news.add(encode(o)); lock.notify()
+        news.add(f); lock.notify()
     }
     fun send(b: Blob) = synchronized(lock) { if (!finishing) { jobs.add(Job(nextJob++, b)); lock.notify() } }
 
@@ -64,13 +71,14 @@ class Pipe(private val socket: Socket, private val onJson: (JSONObject) -> Unit,
                 val f = readFrame(input)
                 when {
                     f.isEmpty() -> {}
-                    f[0] == JSON -> onJson(JSONObject(f.decodeToString(1)))
+                    f[0] == JSON && f.size <= maxNews -> onJson(JSONObject(f.decodeToString(1)))
                     f[0] == BLOB && f.size > 5 -> onChunk(ByteBuffer.wrap(f, 1, 4).int, f)
                     else -> break
                 }
             }
         } catch (_: Exception) { // a broken line or nonsense from the other side: either way this is over
         } catch (_: OutOfMemoryError) {
+        } catch (_: StackOverflowError) { // JSON nested to blow the parser
         }
         close(); onClosed()
     }

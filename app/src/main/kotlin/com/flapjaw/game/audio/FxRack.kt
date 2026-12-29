@@ -49,6 +49,7 @@ object FxRack {
         val peaks = FloatArray(x.size / LIMIT_BLOCK + 1)
         for (i in x.indices) { x[i] /= g; val b = i / LIMIT_BLOCK; peaks[b] = max(peaks[b], abs(x[i])) }
         val limit = limiterCurve(peaks)
+        y = FloatArray(0) // 40 MB for a long clip, and the result needs room
         return ShortArray(x.size) { val b = it / LIMIT_BLOCK; toShort(x[it] * (limit[b] + (limit[b + 1] - limit[b]) * (it % LIMIT_BLOCK) / LIMIT_BLOCK)) }
     }
 

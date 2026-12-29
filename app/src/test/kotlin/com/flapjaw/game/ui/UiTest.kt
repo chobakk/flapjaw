@@ -113,6 +113,15 @@ class UiTest {
         T.userFile(act, "fa").delete()
     }
 
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun sharedPersian() { start("f-"); T.load(act, "fa"); act.home(); sharedWalk(listOf("مینا", "سارا", "امیرحسین")) }
+    @Test fun roomsPersian() {
+        start("g-"); T.load(act, "fa"); act.prefs.name = "مینا"; act.home(); tap("home.open"); shot("01-open"); act.back(); tap("home.join"); shot("02-join"); act.back()
+        val s = FakeSession(act, true, "KWMP", listOf("سارا", "رضا")); s.addPlayer("مینا"); Game(act, s, false).open(); shot("03-lobby"); tap("rules.change"); shot("04-rules")
+        act.go(com.flapjaw.game.mini.MiniScreen(act, s)); shot("05-mini"); act.back()
+        act.go(com.flapjaw.game.update.AboutScreen(act)); shot("06-about"); act.back(); act.go(SettingsScreen(act)); shot("07-settings"); act.back()
+        act.go(com.flapjaw.game.editor.ClipsScreen(act)); shot("08-films"); act.back(); act.go(LanguageScreen(act)); shot("09-language"); act.back(); act.go(MicScreen(act)); shot("10-mic")
+    }
+
     /** Pages that only several phones have, as host and as guest. */
     @Test fun rooms() {
         start("b-"); act.prefs.name = "Mira"
@@ -181,6 +190,68 @@ class UiTest {
         start("y-"); val s = FakeSession(act, true, ""); s.addPlayer("Mira"); s.addPlayer("Jonas"); Game(act, s, true).open(); s.cast(); s.startRecording(); val r = on<RecordScreen>()
         tap("gate.go", "Mira"); tap("card.record.now"); s.done(s.state.films[0].parts[0].id); settle()
         assertEquals(RecordScreen.Step.GATE, r.step); assertEquals("Jonas", s.state.player(r.part!!.playerId)!!.name)
+    }
+
+    /** A call in the middle of "Record again" must not cost the take that was there before. */
+    @Test fun interruptedRedoKeepsTheOldTake() {
+        start("w-"); val s = FakeSession(act, true, ""); s.addPlayer("Mira"); Game(act, s, true).open(); s.cast(); s.startRecording(); val r = on<RecordScreen>(); val id = r.part!!.id
+        r.took(voice(4000)); settle(); val old = g(r).takes[id]!!
+        fun taping() { tap("review.redo"); var n = 0; while (r.step == RecordScreen.Step.COUNT && n++ < 200) ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS); assertEquals(RecordScreen.Step.TAPE, r.step) }
+        taping(); r.paused(); settle(); assertEquals(RecordScreen.Step.REVIEW, r.step); assertSame(old, g(r).takes[id]); sees("rec.left")
+        taping(); val am = shadowOf(act.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager)
+        am.lastAudioFocusRequest.listener.onAudioFocusChange(android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT); settle()
+        assertEquals(RecordScreen.Step.REVIEW, r.step); assertSame(old, g(r).takes[id]); sees("rec.fail")
+        assertNull("the old take must not start playing into a call", find(T("busy.mix"))); assertNull(find(T("review.playing")))
+        tap("review.send"); assertNull("only the session keeps it", g(r).takes[id])
+    }
+
+    /** Going away while a voice is being mixed must not leave the page saying that it plays. */
+    @Test fun boothForgetsAfterAPause() {
+        start("w-"); val s = FakeSession(act, true, ""); s.addPlayer("Mira"); Game(act, s, true).open(); s.cast(); s.startRecording(); val r = on<RecordScreen>()
+        r.took(voice(4000)); settle(); tap("review.fx"); find(T("booth.try"))!!.performClick(); r.paused(); settle()
+        assertEquals(RecordScreen.Step.BOOTH, r.step); assertNull(find(T("busy.mix"))); assertNull(find(T("review.playing"))); sees("booth.try.more")
+    }
+
+    /** A voice that comes in after the film was mixed without it must still be heard. */
+    @Test fun lateVoiceIsMixedIn() {
+        start("w-"); val s = FakeSession(act, false, "KWMP", listOf("Jonas", "Tilly")); s.addPlayer("Mira"); Game(act, s, false).open(); s.cast(); s.startRecording(); on<RecordScreen>()
+        s.skipWaiting(); val p = on<PremiereScreen>(); val part = s.state.films[0].parts[0]
+        settle(14_000); Thread.sleep(1500); settle()
+        fun mixed(): Any? = PremiereScreen::class.java.getDeclaredField("loaded").apply { isAccessible = true }.get(p)
+        val early = mixed(); assertNotNull(early)
+        s.voices[part.id] = Performance(voice(4000).copyOf(msToSamples(SceneBookClip(s).lengthMs)), emptyList())
+        s.showFilm(0); settle(3500); film(p); assertNotSame(early, mixed())
+    }
+
+    /** The next film gets mixed while the credits run; "again" at that moment must not play its sound over this film. */
+    @Test fun againWhileTheNextFilmIsMixed() {
+        start("w-"); val s = FakeSession(act, true, "", listOf("Jonas")); s.addPlayer("Mira"); Game(act, s, true).open(); s.setRules(s.state.rules.copy(mode = GameMode.VERSUS)); s.cast(duel = true); s.startRecording(); s.skipWaiting()
+        val p = on<PremiereScreen>(); tap("premiere.go"); settle(3500); film(p); if (p.step == PremiereScreen.Step.FILM) p.finished()
+        val loaded = PremiereScreen::class.java.getDeclaredField("loaded").apply { isAccessible = true }
+        fun first() = (loaded.get(p) as Triple<*, *, *>?)?.first
+        s.showFilm(0); assertEquals(PremiereScreen.Step.TITLE, p.step)
+        loaded.set(p, Triple(1, ShortArray(10), emptyList<FloatArray>())) // film 2 is ready before the title is over
+        settle(3500); film(p); assertEquals(0, first())
+    }
+
+    /** Phones record normal talk at about 200 of 32768 (Android asks for 2500 at 90 dB), which the mixer brings up: no reason to complain. */
+    @Test fun onlySilenceIsCalledQuiet() {
+        start("w-"); val s = FakeSession(act, true, ""); s.addPlayer("Mira"); Game(act, s, true).open(); s.cast(); s.startRecording(); val r = on<RecordScreen>()
+        r.took(ShortArray(msToSamples(6000)) { if (it / RATE % 3 == 1) (400 * kotlin.math.sin(it / 30.0)).toInt().toShort() else (it % 5).toShort() }); settle(); assertNull(find(T("review.quiet")))
+        r.took(ShortArray(msToSamples(6000)) { (it % 5).toShort() }); settle(); sees("review.quiet")
+    }
+
+    /** A film whose sound could not be kept says so instead of flashing by. */
+    @Test fun emptyReelSaysSo() {
+        start("w-"); val c = com.flapjaw.game.scenes.SceneBook.scenes[0].clip; val f = File(act.cacheDir, "none.aac").apply { writeBytes(ByteArray(0)) }
+        act.go(ReplayScreen(act, Reel("1-0", Film(0, c.id, emptyList()), c, emptyMap(), emptyList(), f))); Thread.sleep(300); settle(); sees("busy.fail")
+    }
+
+    /** One picture per frame, however often the film was started over. */
+    @Test fun stageTicksOnce() {
+        start("w-"); val st = StageView(act); act.root.addView(st, 400, 300); st.load(com.flapjaw.game.scenes.SceneBook.scenes[0].clip)
+        var asked = 0; repeat(5) { st.halt(); st.run { asked++; 0 } }
+        repeat(10) { ShadowLooper.idleMainLooper(45, TimeUnit.MILLISECONDS) }; st.halt(); assertTrue("$asked", asked in 5..15)
     }
 
     @Test fun everyTextExists() {

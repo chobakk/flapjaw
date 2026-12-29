@@ -22,25 +22,32 @@ abstract class Layered(act: MainActivity) : Screen(act) {
     private var layer: FrameLayout? = null
     private var shade: View? = null
     private var stopJob: (() -> Unit)? = null
+    private var canStop = true
     abstract fun page(): View
     final override fun content(): View = FrameLayout(act).also { layer = it; shade = null; it.addView(page(), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
 
     fun sheet(box: View) {
         closeSheet(); val l = layer ?: return
-        val s = FrameLayout(act).apply { setBackgroundColor(0xCC1C1633.toInt()); isClickable = true }
+        l.getChildAt(0).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        val s = FrameLayout(act).apply { setBackgroundColor(0xCC1C1633.toInt()); isClickable = true; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
         s.addView(scroll(FrameLayout(act).apply { addView(box, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER).apply { val m = act.dp(16); setMargins(m, m, m, m) }) }))
         shade = s; l.addView(s)
     }
-    fun closeSheet() { shade?.let { layer?.removeView(it) }; shade = null }
+    fun closeSheet() {
+        shade?.let { act.hideKeyboard(); layer?.removeView(it); layer?.getChildAt(0)?.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO }; shade = null
+    }
+    fun confirm(question: String, yes: String, onYes: () -> Unit) =
+        sheet(panel(title(question, 28), button(yes, C.INK) { closeSheet(); onYes() }, button(T("app.cancel")) { closeSheet() }, gap = 14))
 
     /**
      * Runs [work] off the main thread under a progress card with a cancel button. It reports (what it is doing, 0..1), and
      * that call throws [Cancelled] once the player has had enough. [then] gets null as result when it failed.
+     * Work that must not be left half known, like saving, is not [stoppable].
      */
-    fun <R : Any> task(label: String, work: (step: (String, Float) -> Unit) -> R, then: (R?, Throwable?) -> Unit) {
+    fun <R : Any> task(label: String, work: (step: (String, Float) -> Unit) -> R, stoppable: Boolean = true, then: (R?, Throwable?) -> Unit) {
         val say = text(label, 19, bold = true); val bar = Bar(act)
-        var off = false
-        sheet(panel(say, bar.size(h = 28), button(T("app.cancel")) { stopJob?.invoke() }, gap = 16))
+        var off = false; canStop = stoppable
+        sheet(panel(*listOfNotNull(say, bar.size(h = 28), if (stoppable) button(T("app.cancel")) { stopJob?.invoke() } else null).toTypedArray(), gap = 16))
         stopJob = { off = true; stopJob = null; closeSheet() }
         var last = 0L
         thread(name = "clip work", priority = Thread.NORM_PRIORITY - 1) {
@@ -56,7 +63,7 @@ abstract class Layered(act: MainActivity) : Screen(act) {
     }
 
     override fun backPressed(): Boolean {
-        stopJob?.let { it(); return true }
+        stopJob?.let { if (canStop) it(); return true }
         if (shade != null) { closeSheet(); return true }
         return false
     }
@@ -65,7 +72,7 @@ abstract class Layered(act: MainActivity) : Screen(act) {
     fun icon(kind: Int, label: String, fill: Int = C.WHITE, onTap: () -> Unit) = button("", fill, onTap = onTap).apply { contentDescription = label; foreground = Glyph(kind, if (fill == C.INK) C.WHITE else C.INK, act.dp(1).toFloat()) }.size(56, 56)
 
     /** Plus or minus. */
-    fun sign(s: String, label: String, onTap: () -> Unit) = button(s, sp = 26, onTap = onTap).apply { contentDescription = label; setPadding(0, 0, act.dp(3), act.dp(5)) }.size(56, 56)
+    fun sign(s: String, label: String, onTap: () -> Unit) = button(s, onTap = onTap).glyph(label, 26).size(56, 56)
 
     /** Less padding, for several buttons in a row. */
     fun Button.snug(): Button = apply { setPadding(act.dp(6), act.dp(6), act.dp(9), act.dp(9)) }
@@ -138,7 +145,7 @@ class Slider(ctx: Context, value: Float, label: String, onChange: (Float) -> Uni
 
 /** Plays sound with the picture on its clock. */
 class Reel(private val stage: StageView, private val onTick: (Int) -> Unit, private val onStop: () -> Unit) {
-    private val player = PcmPlayer(); private var from = 0
+    private val player = PcmPlayer(stage.context); private var from = 0
     var playing = false; private set
     /** [pcm] is the sound of the whole clip. */
     fun play(pcm: ShortArray, fromMs: Int) {
@@ -151,7 +158,7 @@ class Reel(private val stage: StageView, private val onTick: (Int) -> Unit, priv
 }
 
 /** The film as it will sound in the game, with nonsense where the players go. Slow. */
-fun trial(bed: ShortArray, clip: Clip): ShortArray = Mixer.mix(bed, clip.roles.mapIndexed { i, r -> Mumble.voice(r, clip.lengthMs, i + 1) })
+fun trial(bed: ShortArray, clip: Clip): ShortArray = Mixer.mix(bed.size, clip.roles.asSequence().mapIndexed { i, r -> Mumble.voice(r, clip.lengthMs, i + 1) }) { bed }
 
 /** One picture from a clip, for lists. Video stills are made once and kept next to the clip. */
 fun poster(ctx: Context, clip: Clip): View {
@@ -165,7 +172,8 @@ fun poster(ctx: Context, clip: Clip): View {
                 // Under another name first, so a half-written picture is never picked up
                 runCatching { val t = File.createTempFile("still", null, dir); t.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 85, it) }; t.renameTo(f) }
             }
-            val b = if (f.exists()) f.readBytes().let { BitmapFactory.decodeByteArray(it, 0, it.size) } else null; if (b != null) post { setImageBitmap(b) }
+            // The film can be deleted while this runs
+            val b = runCatching { f.readBytes().let { BitmapFactory.decodeByteArray(it, 0, it.size) } }.getOrNull(); if (b != null) post { setImageBitmap(b) }
         }
     }
 }

@@ -52,14 +52,15 @@ class EditorScreen(act: MainActivity, private val id: String) : Layered(act) {
         if (edit.now.lengthMs == 0) return column(bar(T("editor.clips")), text(T("editor.gone")))
         val u = icon(Glyph.UNDO, T("editor.undo")) { edit.undo(); reel?.stop(); pick = null; role = role.coerceIn(0, maxOf(0, edit.now.roles.size - 1)); refresh() }
         u.isEnabled = edit.canUndo; u.alpha = if (edit.canUndo) 1f else 0.45f; undo = u
-        val back = button(if (T.rtl) "→" else "←") { act.onBackPressed() }.apply { contentDescription = T("app.back") }.size(56, 56)
-        val top = row(back, title(T("editor.edit_clip"), 22).stretch(), u, button(T("editor.save"), C.INK, 20) { save() }, gap = 8)
+        val top = row(back(), title(T("editor.edit_clip"), 22).stretch(), u, button(T("editor.save"), C.INK, 20) { save() }, gap = 8)
         val tabs = choice(listOf("editor.lines", "editor.voices", "editor.story", "editor.sound").map { T(it) }, tab) { reel?.stop(); edit.settle(); tab = it; refresh() }.snug()
         stage = null; tracks = null
         val page = column(top, tabs, gap = 10, pad = 16)
         fun add(v: View, gap: Int = 10) = page.addView(v, (v.layoutParams as? LinearLayout.LayoutParams ?: LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)).apply { topMargin = act.dp(gap) })
         when (tab) { 0 -> lines(::add); 1 -> add(scroll(voices()).fill()); 2 -> add(scroll(story()).fill()); else -> soundTab(::add) }
-        return page
+        // Large text on a small phone leaves no room for the picture; then the page moves instead
+        val big = act.resources.configuration.run { screenHeightDp / fontScale < 400 }
+        return if (big && (tab == 0 || tab == 3)) scroll(page) else page
     }
 
     // ---- shared picture and playback ----
@@ -114,9 +115,8 @@ class EditorScreen(act: MainActivity, private val id: String) : Layered(act) {
         val (a, _) = stepper(T("editor.start"), T("editor.start_less"), T("editor.start_more"), { clockText(cue().startMs, true) }) { set(edit.now.resizeCue(p, startMs = cue().startMs + it), "start") }
         val (b, _) = stepper(T("editor.end"), T("editor.end_less"), T("editor.end_more"), { clockText(cue().endMs, true) }) { set(edit.now.resizeCue(p, endMs = cue().endMs + it), "end") }
         sheet(panel(text(T("editor.who"), 17, bold = true), HorizontalScrollView(act).apply { isHorizontalScrollBarEnabled = false; addView(who) }, text(T("editor.hint_label"), 17, bold = true), hint, a, b,
-            button(T("editor.done"), C.INK) { edit.settle(); act.root.requestFocus(); hideKeyboard(hint); closeSheet(); t.pick = p; t.role = p.role; t.onEdit(); t.invalidate() }, gap = 10))
+            button(T("editor.done"), C.INK) { edit.settle(); closeSheet(); t.pick = p; t.role = p.role; t.onEdit(); t.invalidate() }, gap = 10))
     }
-    private fun hideKeyboard(v: View) { (act.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(v.windowToken, 0) }
 
     // ---- voices ----
     private fun voices(): View {
@@ -192,7 +192,7 @@ class EditorScreen(act: MainActivity, private val id: String) : Layered(act) {
         val write = { s: Sound? ->
             task(T("editor.saving"), { _ ->
                 ClipStore.save(act, id, d, s?.let { File(dir, "bed.part").also { f -> MediaKit.writeSound(Pcm.bed(it.mix, it.voice, d), f, act.cacheDir) } })
-            }) { c, _ -> if (c == null) toast(T("editor.not_saved")) else { saved = true; toast(T("editor.saved")); act.replace(ClipScreen(act, c.id)) } }
+            }, stoppable = false) { c, _ -> if (c == null) toast(T("editor.not_saved")) else { saved = true; toast(T("editor.saved")); act.replace(ClipScreen(act, c.id)) } }
         }
         if (hasSound) soundThen { write(it) } else write(null)
     }

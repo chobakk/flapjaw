@@ -53,8 +53,9 @@ class JoinRoomScreen(act: MainActivity) : DoorScreen(act) {
     override fun content(): View {
         list = null
         if (working.isNotEmpty()) return waiting()
-        val field = input(T("join.code"), code, 60) { code = it.trim() }.apply {
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        val field = input(T("join.code"), code, 60) { code = latin(it.trim()) }.apply {
+            // "Visible password" makes keyboards open with Latin letters, also on a Persian phone
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             typeface = Fonts.display(act); textSize = 34f; gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_GRAVITY; textDirection = View.TEXT_DIRECTION_LTR
         }
         val rooms = Slot(act, { near }) { column(title(T("join.near"), 27), *(if (near.isEmpty()) listOf<View>(text(T("join.near.none"))) else near.map(::room)).toTypedArray(), pad = 0, gap = 8) }.also { list = it }
@@ -66,6 +67,8 @@ class JoinRoomScreen(act: MainActivity) : DoorScreen(act) {
         return panel(row(PuppetView(act, C.PLAYERS[k], k).size(56, 56), column(title(T("join.room", r.hostName), 23), text(T("join.count", r.players, MAX_PLAYERS), 15), pad = 0, gap = 0).stretch(), title(r.code, 23).size(-2)))
             .apply { isFocusable = true; setOnClickListener { join(r.address.ifEmpty { r.code }) } }
     }
+    /** Persian and Arabic digits, as typed into an address. */
+    private fun latin(s: String) = s.map { c -> if (c.isDigit()) '0' + Character.digit(c, 10) else if (c == '٫' || c == '٬') '.' else c }.joinToString("")
     private fun join(where: String) = enter(T("join.busy")) { ok, no -> Sessions.join(act, where, ok, no) }
 
     override fun onShow() { if (watch == null) watch = Sessions.nearby(act) { near = it; list?.update() } }

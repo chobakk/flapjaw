@@ -11,7 +11,7 @@ import com.flapjaw.game.play.localPlayers
 import com.flapjaw.game.play.votesFor
 
 /** Parts that can get votes this round. */
-fun RoomState.ballot(): List<Part> = films.flatMap { f -> f.parts.filter { it.playerId >= 0 && (rules.mode != GameMode.VERSUS || it.role == f.duelRole) } }
+fun RoomState.ballot(): List<Part> = films.flatMap { f -> f.parts.filter { it.playerId >= 0 && (f.duelRole < 0 || it.role == f.duelRole) } }
 
 /** Just the spoken stretches of a take, one after the other. */
 fun spoken(pcm: ShortArray, cues: List<Cue>): ShortArray {
@@ -30,7 +30,7 @@ class VoteScreen(g: Game) : GameScreen(g) {
     private var chosen = -1
     private var hearing = -1
     private val sent = HashSet<Int>()
-    private val player = PcmPlayer()
+    private val player = PcmPlayer(act)
     init { pick() }
     override val color get() = if (gate) voter!!.color else if (voter != null) C.LILAC else C.SKY
 

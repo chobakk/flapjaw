@@ -18,7 +18,7 @@ import java.io.FileNotFoundException
 class FlapProvider : ContentProvider() {
     companion object {
         const val AUTHORITY = "com.flapjaw.game.flap"
-        fun fileName(title: String) = title.map { if (it.isLetterOrDigit() || it == ' ' || it == '-') it else '-' }.joinToString("").trim().ifEmpty { "clip" } + ".flap"
+        fun fileName(title: String) = title.map { if (it.isLetterOrDigit() || it == ' ' || it == '-') it else '-' }.joinToString("").trim().ifEmpty { "film" } + ".flap"
         /** [ClipStore.pack] the clip first. */
         fun send(clip: Clip): Intent {
             val uri = Uri.Builder().scheme("content").authority(AUTHORITY).appendPath(clip.id).appendPath(fileName(clip.title)).build()

@@ -11,11 +11,12 @@ import com.flapjaw.game.T
 import com.flapjaw.game.audio.*
 import com.flapjaw.game.model.*
 import com.flapjaw.game.play.loading
+import com.flapjaw.game.play.votesFor
 import java.io.File
 
 /** The screen, with the cast below it moving their jaws to their own voices. */
 class Cinema(private val s: Screen, private val clip: Clip, private val film: Film, cast: Map<Int, Player>, private val onSkip: () -> Unit) {
-    private val player = PcmPlayer()
+    private val player = PcmPlayer(s.act)
     private val stage = StageView(s.act).apply { load(clip) }
     private val faces = film.parts.mapNotNull { cast[it.playerId] }.distinct().associateWith { s.face(it) }
     private val rest: List<View>
@@ -62,13 +63,14 @@ fun Screen.credits(clip: Clip, film: Film, cast: Map<Int, Player>): View = colum
 }.toTypedArray(), pad = 0, gap = 4)
 
 /** The mixed film: the bed, every voice with its effects, and a mumble where nobody recorded. Off the main thread. */
-fun mixFilm(act: com.flapjaw.game.MainActivity, clip: Clip, film: Film, voices: Map<Int, Performance>): Pair<ShortArray, List<FloatArray>> {
-    val size = msToSamples(clip.lengthMs); val mouths = MutableList(clip.roles.size) { FloatArray(0) }
-    val sound = film.parts.filter { it.role in clip.roles.indices }.map { p ->
-        val v = voices[p.id]?.let { FxRack.apply(if (it.pcm.size == size) it.pcm else it.pcm.copyOf(size), it.fx) } ?: Mumble.voice(clip.roles[p.role], clip.lengthMs, p.id)
+fun mixFilm(clip: Clip, film: Film, voices: Map<Int, Performance>, bed: () -> ShortArray): Pair<ShortArray, List<FloatArray>> {
+    val mouths = MutableList(clip.roles.size) { FloatArray(0) }
+    // A sequence, so that only one voice is in memory at a time
+    val sound = film.parts.asSequence().filter { it.role in clip.roles.indices }.map { p ->
+        val v = voices[p.id]?.let { FxRack.apply(it.pcm, it.fx) } ?: Mumble.voice(clip.roles[p.role], clip.lengthMs, p.id)
         mouths[p.role] = Mixer.mouth(v); v
     }
-    return Mixer.mix(Bed.of(act, clip), sound) to mouths
+    return Mixer.mix(msToSamples(clip.lengthMs), sound, bed) to mouths
 }
 
 /** Title card, film, credits; again for each film the host puts on. */
@@ -102,7 +104,8 @@ class PremiereScreen(g: Game) : GameScreen(g) {
 
     private fun start() {
         note = ""; called = false; titleAt = SystemClock.uptimeMillis(); to(Step.TITLE)
-        if (loaded?.first == index) roll() else prepare(index)
+        // A voice that was still on its way when the film was mixed early may be here by now
+        if (loaded?.first == index && film?.let { voices(it).size <= heard } == true) roll() else { loaded = null; prepare(index) }
     }
 
     /** Collects the voices, waiting a while for those still on their way to this phone, then mixes. */
@@ -111,21 +114,24 @@ class PremiereScreen(g: Game) : GameScreen(g) {
         if (loaded?.first == i || making == i) return
         asked = since; making = i
         val c = session.clip(f.clipId)
-        val voices = f.parts.mapNotNull { p -> session.performance(p.id)?.let { p.id to it } }.toMap()
+        val voices = voices(f)
         val missing = c == null || f.parts.any { it.playerId >= 0 && it.id !in voices }
         if (missing && !session.isHost && SystemClock.uptimeMillis() - since < 12_000) {
             act.root.postDelayed({ if (making == i && asked == since && visible) { making = -1; prepare(i, since) } }, 400); return
         }
         if (c == null) return made(i, null, f, null)
         Work.run({
-            val (pcm, mouths) = mixFilm(act, c, f, voices)
+            val (pcm, mouths) = mixFilm(c, f, voices) { Bed.of(act, c) }
             val file = File(act.cacheDir, "reel-${st.round}-$i.aac")
             // Watching again later is a bonus; a full disk or a stubborn encoder must not stop the premiere
-            try { file.writeBytes(Codec.encode(pcm)) } catch (e: Exception) { file.delete() }
+            try { file.delete(); Codec.encode(pcm).let { if (it.isNotEmpty()) file.writeBytes(it) } } catch (e: Throwable) { file.delete() }
             Triple(pcm, mouths, file)
-        }) { r -> made(i, r, f, c) }
+        }) { r -> if (r != null) heard = voices.size; made(i, r, f, c) }
     }
     private var asked = 0L
+    /** How many players' voices are in [loaded]. */
+    private var heard = 0
+    private fun voices(f: Film) = f.parts.mapNotNull { p -> session.performance(p.id)?.let { p.id to it } }.toMap()
 
     private fun made(i: Int, r: Triple<ShortArray, List<FloatArray>, File>?, f: Film, c: Clip?) {
         if (making == i) making = -1
@@ -133,7 +139,7 @@ class PremiereScreen(g: Game) : GameScreen(g) {
         if (r != null && c != null) {
             loaded = Triple(i, r.first, r.second)
             val key = "${st.round}-$i"
-            if (r.third.exists() && g.reels.none { it.key == key }) g.reels += Reel(key, f, c, cast(f), r.second, r.third)
+            if (r.third.exists()) { g.reels.removeAll { it.key == key }; g.reels += Reel(key, f, c, cast(f), r.second, r.third) }
         }
         if (step == Step.TITLE && i == index) { if (r == null) { note = T(if (c == null) "film.missing" else "busy.fail"); to(Step.CREDITS) } else roll() }
     }
@@ -141,8 +147,10 @@ class PremiereScreen(g: Game) : GameScreen(g) {
     private fun roll() {
         val now = run
         act.root.postDelayed({ if (run == now && step == Step.TITLE && g.front) {
-            step = Step.FILM; refresh(); val l = loaded
-            if (l == null) to(Step.CREDITS) else cinema?.play(l.second, l.third) { if (step == Step.FILM && index == l.first) finished() }
+            // The next film may have been finished in the meantime and taken this one's place
+            val l = loaded?.takeIf { it.first == index } ?: return@postDelayed prepare(index)
+            step = Step.FILM; refresh()
+            cinema?.play(l.second, l.third) { if (step == Step.FILM && index == l.first) finished() }
         } }, maxOf(0L, titleAt + 3000 - SystemClock.uptimeMillis()))
     }
     fun finished() { to(Step.CREDITS); if (index + 1 < st.films.size) { val next = index + 1; act.root.postDelayed({ if (step == Step.CREDITS && visible) prepare(next) }, 1500) } }
@@ -159,7 +167,7 @@ class PremiereScreen(g: Game) : GameScreen(g) {
             Step.FILM -> if (c == null || f == null) View(act) else Cinema(this, c, f, cast(f)) { finished() }.also { cinema = it }.view
             Step.CREDITS -> page(head(""), column(*(if (note.isEmpty()) emptyArray() else arrayOf<View>(tag(note, C.PINK))), if (c != null && f != null) credits(c, f, cast(f)) else View(act), pad = 0),
                 slot({ listOf(session.isHost, hostName, st.films.size, called) }) { control(listOfNotNull(
-                    if (index + 1 < st.films.size) button(T("premiere.next"), C.MUSTARD, 28) { show(index + 1) } else button(T("premiere.vote"), C.MUSTARD, 28) { session.openVoting() },
+                    if (index + 1 < st.films.size) button(T("premiere.next"), C.MUSTARD, 28) { show(index + 1) } else button(T(if (st.players.any { st.votesFor(it.id).isNotEmpty() }) "premiere.vote" else "premiere.on"), C.MUSTARD, 28) { session.openVoting() },
                     if (st.films.size > 1) row(*st.films.filter { it.index <= index }.map { x -> button(T("premiere.again.n", x.index + 1), sp = 18) { show(x.index) } }.toTypedArray(), gap = 8, even = true)
                     else button(T("premiere.again"), sp = 19) { show(index) })) })
         }
@@ -189,7 +197,7 @@ class ReplayScreen(act: com.flapjaw.game.MainActivity, private val reel: Reel) :
     }
     private fun play() { cinema?.stop(); ended = false; refresh(); pcm?.let { p -> val c = cinema; c?.play(p, reel.mouths) { if (cinema === c) end() } } }
     private fun end() { cinema?.stop(); cinema = null; ended = true; refresh() }
-    override fun onShow() { if (pcm == null) Work.run({ Codec.decode(reel.file.readBytes()) }) { if (visible) { pcm = it; failed = it == null; if (it == null) refresh() else play() } } }
+    override fun onShow() { if (pcm == null) Work.run({ Codec.decode(reel.file.readBytes()) }) { if (visible) { pcm = it?.takeIf { x -> x.isNotEmpty() }; failed = pcm == null; if (failed) refresh() else play() } } }
     override fun onHide() { cinema?.stop(); cinema = null }
     override fun paused() { if (cinema != null) end() }
     override fun backPressed(): Boolean = (cinema?.full == true).also { if (it) cinema?.full(false) }

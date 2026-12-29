@@ -68,7 +68,7 @@ class LanguageScreen(act: MainActivity) : Screen(act) {
 
     private fun export(code: String) {
         picking = false; refresh()
-        act.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, "flapjaw-$code.json")) { r ->
+        act.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, "ververoo-$code.json")) { r ->
             val uri = r?.data ?: return@launch
             try {
                 (act.contentResolver.openOutputStream(uri) ?: throw IOException()).use { it.write(Lang.export(code).toByteArray()) }
@@ -100,7 +100,7 @@ class MicScreen(act: MainActivity) : Screen(act) {
     override val color = C.PINK
     private val beats = List(8) { 1500 + it * 700 }
     private val length = beats.last() + 900
-    private val recorder = Recorder(act); private val player = PcmPlayer()
+    private val recorder = Recorder(act); private val player = PcmPlayer(act)
     private var take: ShortArray? = null
     private var takeDelay = 0
     private var clock: (() -> Int)? = null

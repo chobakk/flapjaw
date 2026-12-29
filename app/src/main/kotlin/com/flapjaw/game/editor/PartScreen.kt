@@ -80,7 +80,7 @@ class PartScreen(act: MainActivity, private val uri: Uri, private val info: Vide
                 MediaKit.frames(act, uri, s.pics.indices.map { a + (len.toLong() * (2 * it + 1) / (2 * s.pics.size)).toInt() }, 120, false) { i, b -> still(); s.post { if (n == look) { s.pics[i] = b; s.invalidate() } } }
                 if (info.hasSound) MediaKit.sound(act, uri, a, len, { rate -> SoundTrack(rate, len, false).also { t -> s.post { if (n == look) s.peaks = t.peaks } } }) { still(); s.postInvalidate() }
             } catch (e: Cancelled) {
-            } catch (e: Exception) { android.util.Log.w("flapjaw", "strip", e) } // the strip works without
+            } catch (e: Throwable) { android.util.Log.w("flapjaw", "strip", e) } // the strip works without; big frames can run out of memory
         }
     }
 
@@ -114,6 +114,7 @@ class PartScreen(act: MainActivity, private val uri: Uri, private val info: Vide
 
     override fun onHide() { halt(); look++; pane?.release(); pane = null }
     override fun paused() = halt()
+    override fun closed() { super.closed(); if (uri.scheme == "file") File(uri.path).delete() } // our copy, see MediaKit.local
 }
 
 class NoRoom : IOException()

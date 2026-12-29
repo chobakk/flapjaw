@@ -1,6 +1,7 @@
 package com.flapjaw.game.play
 
 import com.flapjaw.game.model.*
+import com.flapjaw.game.ui.ballot
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -46,6 +47,13 @@ class EngineTest {
             assertEquals(if (n == 1) 0 else n * 5, e.state.players.sumOf { it.score })
             e.advance(); assertEquals(Phase.LOBBY, e.state.phase); assertEquals(0, e.state.players.sumOf { it.score })
         }
+    }
+
+    /** One person starts a VERSUS game alone, which is played as a party; someone who walks in later must find something to vote for. */
+    @Test fun lateGuestCanVoteInALoneDuel() {
+        val e = room(1, Rules(mode = GameMode.VERSUS)); e.advance(); e.startRecording(); e.submitAll()
+        val late = e.add("p9", "Late"); e.openVoting(); assertEquals(Phase.VOTING, e.state.phase)
+        assertEquals(e.state.votesFor(late), e.state.ballot().map { it.id })
     }
 
     @Test fun freshClipsComeFirst() {

@@ -39,7 +39,7 @@ internal object RoomJson {
     fun writeFx(fx: List<FxSlot>) = list(fx) { JSONObject().put("fx", it.fx).put("amount", it.amount.toDouble()) }
     fun readFx(a: JSONArray): List<FxSlot> {
         require(a.length() <= MAX_FX)
-        return a.objects { FxSlot(it.getString("fx").also { id -> require(id.length <= 32) }, it.getDouble("amount").toFloat().coerceIn(0f, 1f)) }
+        return a.objects { FxSlot(it.getString("fx").also { id -> require(id.length <= 32) }, it.getDouble("amount").toFloat().also { a -> require(!a.isNaN()) }.coerceIn(0f, 1f)) }
     }
 
     private fun <E> list(items: List<E>, f: (E) -> JSONObject) = JSONArray().also { a -> items.forEach { a.put(f(it)) } }

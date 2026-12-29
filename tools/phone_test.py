@@ -78,8 +78,10 @@ class Phone:
     def shot(self, name):
         self.n += 1
         path = os.path.join(self.out, '%02d-%s.png' % (self.n, name))
-        with open(path, 'wb') as f: f.write(self.adb('exec-out', 'screencap', '-p'))
+        png = self.adb('exec-out', 'screencap', '-p')
+        with open(path, 'wb') as f: f.write(png)
         self.say('shot ' + os.path.basename(path)); self.health()
+        return int.from_bytes(png[16:20], 'big'), int.from_bytes(png[20:24], 'big')
 
     def tap(self, x, y): self.sh('input tap %d %d' % (x, y)); time.sleep(0.35)
     def back(self): self.sh('input keyevent 4'); time.sleep(0.5)
@@ -242,9 +244,14 @@ def play(p, who, tag=''):
     p.shot(tag + 'premiere'); first = True
     while True:
         p.press(T('premiere.go') if first else T('premiere.next')); time.sleep(1); p.shot(tag + 'title-card')
-        p.see(T('cinema.full'), 90); time.sleep(2); p.shot(tag + 'film')
+        n = p.see(T('cinema.full'), 90)
         if first and not tag:
-            p.press(T('cinema.full')); time.sleep(3); p.shot('full-screen'); p.press(T('cinema.exit')); time.sleep(1)
+            # Without a look in between: reading a moving screen can take as long as the film
+            p.tap(n.x, n.y); time.sleep(2); wide = p.shot('full-screen')
+            if wide[0] < wide[1]: raise Broken('full screen is still upright')
+            out = p.find(p.nodes(), T('cinema.exit'))
+            if out: p.tap(out[0].x, out[0].y); time.sleep(1)
+        p.shot(tag + 'film')
         if first and not tag: p.see(lambda n: n.text in (T('premiere.vote'), T('premiere.next')), 60, 'the end of the film')
         else: p.press(T('cinema.skip'))
         p.see(lambda n: n.text in (T('premiere.vote'), T('premiere.next')), 20, 'what comes after the film'); p.shot(tag + 'credits'); first = False
@@ -272,8 +279,8 @@ def record(p, who, tag):
         p.see(T('review.send'), 90)
         if turn == 0: p.shot(tag + 'review')
         if turn == 1 and not tag:
-            p.press(T('review.fx')); p.see(T('booth.try')); p.press(T('fx.giant'), scroll=True); p.swipe(False); p.press(T('fx.echo'), scroll=True); p.swipe(False); p.shot('booth')
-            p.press(T('booth.try'), scroll=True); time.sleep(3); p.shot('booth-hear'); p.press(T('booth.done')); p.see(T('review.fx.n', 2)); p.shot('review-with-effects')
+            p.press(T('review.fx'), scroll=True); p.see(T('booth.try')); p.press(T('fx.giant'), scroll=True); p.swipe(False); p.press(T('fx.echo'), scroll=True); p.swipe(False); p.shot('booth')
+            p.press(T('booth.try'), scroll=True); time.sleep(3); p.shot('booth-hear'); p.press(T('booth.done')); p.see(T('review.fx.n', 2), scroll=True); p.shot('review-with-effects')
         p.press(T('review.send')); turn += 1; time.sleep(0.5)
 
 

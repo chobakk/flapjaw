@@ -96,6 +96,8 @@ object Codec {
         }
         // A frame holds 1024 samples, so a few bytes can't claim a long voice and its large buffer
         if (frames.size * 1024L < samples) return null
+        // Nor may a short one keep the decoder busy with millions of tiny frames; eight times the usual number is plenty
+        if (frames.size * 128L > samples + LEAD + TAIL + SLACK) return null
         return Voice(samples, frames.toIntArray(), bytes.size)
     }
 

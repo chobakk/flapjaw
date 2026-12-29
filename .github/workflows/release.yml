@@ -1,5 +1,5 @@
-name: Release Flapjaw
-run-name: Flapjaw ${{ inputs.version }}${{ inputs.publish && '' || ' (trial)' }}
+name: Release Ververoo
+run-name: Ververoo ${{ inputs.version }}${{ inputs.publish && '' || ' (trial)' }}
 on:
   workflow_dispatch:
     inputs:
@@ -44,7 +44,7 @@ jobs:
           path: /home/runner/flapjaw-libs # the cache silently skips paths with ..
           key: libs-${{ hashFiles('tools/**') }}
       - run: tools/fetch-libs.sh "$FLAPJAW_LIB"
-      - run: ./build.sh test
+      - run: tools/check_lang.py && ./build.sh test
       - name: Build and sign
         env:
           KEY: ${{ secrets.SIGNING_KEY }}
@@ -56,7 +56,7 @@ jobs:
           rm "$FLAPJAW_KEYSTORE"
           tools/release-file.sh "$NOTES"
       - uses: actions/upload-artifact@v4
-        with: { name: flapjaw, path: build/release/ }
+        with: { name: ververoo, path: build/release/ }
       - name: Publish
         if: inputs.publish
-        run: gh release create "v$VERSION" build/release/* --target "$GITHUB_SHA" --title "Flapjaw $VERSION" --notes "$NOTES"
+        run: gh release create "v$VERSION" build/release/* --target "$GITHUB_SHA" --title "Ververoo $VERSION" --notes "$NOTES"

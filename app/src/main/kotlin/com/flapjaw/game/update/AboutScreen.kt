@@ -56,12 +56,12 @@ class AboutScreen(act: MainActivity) : Screen(act) {
 
     private fun install(r: Release) {
         say(T("about.downloading", 0), true)
-        Updater.install(act, r, { p -> say(if (p < 100) T("about.downloading", p) else T("about.confirm"), true) }) { say(T(it), false) }
+        Updater.install(act, r, { p -> say(if (p < 100) T("about.downloading", p) else T("about.confirm"), p < 100) }) { say(T(it), false) }
     }
 
     private fun browse(url: String) {
         try { act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: ActivityNotFoundException) { toast(url) }
     }
 
-    override fun closed() { if (busy) Updater.cancel() }
+    override fun closed() = Updater.cancel()
 }
