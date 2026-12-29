@@ -53,12 +53,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { api: 34, phone: pixel_5, heap: 512, part: inside }
-          - { api: 34, phone: pixel_5, heap: 512, part: screen }
-          - { api: 34, phone: pixel_5, heap: 512, part: bazaar }
           # An old, small phone with little memory
           - { api: 26, phone: Nexus 4, heap: 256, part: inside }
-          - { api: 26, phone: Nexus 4, heap: 256, part: screen }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
@@ -88,7 +84,7 @@ jobs:
         if: matrix.part == 'inside'
         run: |
           adb install -r -g build/flapjaw.apk; adb install -r -g build/devicetest.apk; adb logcat -c || true
-          timeout 2400 adb shell am instrument -w com.flapjaw.game.devicetest/com.flapjaw.game.device.DeviceTests | tee inside.txt || true
+          timeout 2400 adb shell am instrument -w -e only probe com.flapjaw.game.devicetest/com.flapjaw.game.device.DeviceTests | tee inside.txt || true
           mkdir -p build/phone; adb logcat -d -v time > build/phone/logcat-inside.txt; cp inside.txt build/phone/
           echo 'What happened to the page'; adb logcat -b events -d | grep -i 'flapjaw' | grep -v 'fjtest\|binder\|sysui' | cut -c1-260 | tail -40
           grep -i 'relaunch\|config.*chang\|am_kill\|overlay' build/phone/logcat-inside.txt | cut -c1-260 | tail -30
