@@ -3,7 +3,9 @@
 
 package com.flapjaw.game.audio
 
+import com.flapjaw.game.model.Clip
 import com.flapjaw.game.model.Cue
+import com.flapjaw.game.model.micOpen
 import com.flapjaw.game.model.Role
 import org.junit.Assert.*
 import org.junit.Test
@@ -19,6 +21,26 @@ class DspTest {
         b.put("RIFF".toByteArray()).putInt(36 + 2 * x.size).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(RATE).putInt(2 * RATE).putShort(2).putShort(16).put("data".toByteArray()).putInt(2 * x.size)
         for (v in x) b.putShort(v)
         File("build/sound/$name.wav").writeBytes(b.array())
+    }
+
+    /** Only the orange parts are recorded: nobody's voice may land on the next player's lines. */
+    @Test fun onlyTheOwnLinesAreKept() {
+        fun clip(length: Int, vararg cues: List<Cue>) = Clip("x", "", "", length, cues.map { Role("", "", 0, it) })
+        val c = clip(10_000, listOf(Cue(1000, 2000), Cue(2500, 3000), Cue(6000, 7000)), listOf(Cue(3050, 5900), Cue(8000, 9900)))
+        assertEquals("room for a late word, but not in the other's line", listOf(750 until 3100, 5900 until 7400), c.micOpen(0))
+        assertEquals(listOf(2950 until 6000, 7750 until 10_000), c.micOpen(1))
+        assertEquals("both talk at once", listOf(400 until 1600), clip(2000, listOf(Cue(500, 1500)), listOf(Cue(300, 1700))).micOpen(0))
+        val x = ShortArray(msToSamples(10_000)) { 9000 }; keepOnly(x, c.micOpen(0))
+        for (ms in 0 until 10_000 step 10) assertEquals("at $ms ms", ms in 750 until 3100 || ms in 5900 until 7400, x[msToSamples(ms) + 5] != 0.toShort())
+        assertEquals("the line itself is untouched", 9000, x[msToSamples(1500)].toInt())
+        val none = ShortArray(500) { 9 }; keepOnly(none, emptyList()); assertTrue(none.all { it == 0.toShort() })
+        keepOnly(ShortArray(msToSamples(1000)), c.micOpen(0)) // a take that ended early
+    }
+
+    /** Silenced stretches must not make the room noise inside the lines pass for talking. */
+    @Test fun silencedStretchesDoNotRaiseTheNoise() {
+        val n = Noise(3); val x = ShortArray(msToSamples(12_000)) { val on = it / RATE in listOf(4, 6); if (it / RATE !in 3..7) 0 else (n.next() * 500 + if (on) 9000 * sin(it / 40.0) else 0.0).toInt().toShort() }
+        val m = Mixer.mouth(x); assertEquals("mouth on noise", 0f, m[5 * 50 + 25]); assertTrue(m[4 * 50 + 25] > 0.5f)
     }
 
     @Test fun seventeenEffectsWithNames() {
