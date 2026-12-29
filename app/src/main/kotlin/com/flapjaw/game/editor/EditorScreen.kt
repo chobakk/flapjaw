@@ -47,12 +47,12 @@ class EditorScreen(act: MainActivity, private val id: String) : Layered(act) {
     }
 
     private fun clip() = ClipJson.clip(id, dir, edit.now)
-    private fun set(d: Draft, key: String? = null) { edit.set(d, key); undo?.isEnabled = true; undo?.alpha = 1f }
+    private fun set(d: Draft, key: String? = null) { edit.set(d, key); undo?.isEnabled = true }
 
     override fun page(): View {
         if (edit.now.lengthMs == 0) return column(bar(T("editor.clips")), text(T("editor.gone")))
         val u = icon(Glyph.UNDO, T("editor.undo")) { edit.undo(); reel?.stop(); pick = null; role = role.coerceIn(0, maxOf(0, edit.now.roles.size - 1)); refresh() }
-        u.isEnabled = edit.canUndo; u.alpha = if (edit.canUndo) 1f else 0.45f; undo = u
+        u.isEnabled = edit.canUndo; undo = u
         val top = row(back(), title(T("editor.edit_clip"), 22).stretch(), u, button(T("editor.save"), C.INK, 20) { save() }, gap = 8)
         val tabs = choice(listOf("editor.lines", "editor.voices", "editor.story", "editor.sound").map { T(it) }, tab) { reel?.stop(); tools.stop(); edit.settle(); tab = it; refresh() }.snug()
         stage = null; tracks = null
@@ -88,7 +88,7 @@ class EditorScreen(act: MainActivity, private val id: String) : Layered(act) {
         }
         add(row(play, time.stretch(), sign("−", T("editor.zoom_out")) { t.zoom(0.6f) }, sign("+", T("editor.zoom_in")) { t.zoom(1.6f) }, gap = 8), 10)
         val needed = 72 + 54 * edit.now.roles.size; val room = ((act.resources.configuration.screenHeightDp - 340) * 0.6f).toInt().coerceAtLeast(126)
-        add(ScrollView(act).apply { isVerticalScrollBarEnabled = false; addView(t) }.size(h = minOf(needed, room)), 10)
+        add(ScrollView(act).trimmed(up = true).apply { isVerticalScrollBarEnabled = false; addView(t) }.size(h = minOf(needed, room)), 10)
 
         val newLine = button(T("editor.add_line"), sp = 18) {
             val got = edit.now.roles.getOrNull(t.role)?.let { edit.now.addCue(t.role, head) }
@@ -96,8 +96,8 @@ class EditorScreen(act: MainActivity, private val id: String) : Layered(act) {
         }
         val change = button(T("editor.edit_line"), sp = 18) { t.pick?.let { lineSheet(t, it) } }
         val remove = button(T("editor.delete_line"), sp = 18) { t.pick?.let { set(edit.now.deleteCue(it)); t.pick = null; t.onEdit(); t.invalidate() } }
-        val onPick = { pick = t.pick; role = t.role; val on = t.pick != null; for (b in listOf(change, remove)) { b.isEnabled = on; b.alpha = if (on) 1f else 0.45f }
-            undo?.isEnabled = edit.canUndo; undo?.alpha = if (edit.canUndo) 1f else 0.45f }
+        val onPick = { pick = t.pick; role = t.role; val on = t.pick != null; for (b in listOf(change, remove)) { b.isEnabled = on }
+            undo?.isEnabled = edit.canUndo }
         t.onEdit = onPick; t.onScrub = { if (r.playing) r.stop(); head = it; time.text = clockText(it, true); stage?.still(it) }
         onPick()
         add(row(newLine, change, remove, gap = 6, even = true).snug(), 10)
@@ -119,7 +119,7 @@ class EditorScreen(act: MainActivity, private val id: String) : Layered(act) {
         val hint = input(T("editor.hint"), cue().hint, HINT_LEN) { set(edit.now.hintCue(p, it), "hint") }
         val (a, _) = stepper(T("editor.start"), T("editor.start_less"), T("editor.start_more"), { clockText(cue().startMs, true) }) { set(edit.now.resizeCue(p, startMs = cue().startMs + it), "start") }
         val (b, _) = stepper(T("editor.end"), T("editor.end_less"), T("editor.end_more"), { clockText(cue().endMs, true) }) { set(edit.now.resizeCue(p, endMs = cue().endMs + it), "end") }
-        sheet(panel(text(T("editor.who"), 17, bold = true), HorizontalScrollView(act).apply { isHorizontalScrollBarEnabled = false; addView(who) }, text(T("editor.hint_label"), 17, bold = true), hint, a, b,
+        sheet(panel(text(T("editor.who"), 17, bold = true), HorizontalScrollView(act).trimmed(up = false).apply { isHorizontalScrollBarEnabled = false; addView(who) }, text(T("editor.hint_label"), 17, bold = true), hint, a, b,
             button(T("editor.done"), C.INK) { edit.settle(); closeSheet(); t.pick = p; t.role = p.role; t.onEdit(); t.invalidate() }, gap = 10))
     }
 

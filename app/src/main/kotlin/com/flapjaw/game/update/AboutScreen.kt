@@ -11,6 +11,7 @@ import com.flapjaw.game.Shop
 import com.flapjaw.game.T
 import com.flapjaw.game.ui.C
 import com.flapjaw.game.ui.LicenceScreen
+import com.flapjaw.game.ui.Poster
 import com.flapjaw.game.ui.Screen
 
 class AboutScreen(act: MainActivity) : Screen(act) {
@@ -24,7 +25,7 @@ class AboutScreen(act: MainActivity) : Screen(act) {
         fillUpdate()
         return scroll(column(
             bar(T("about.title")),
-            title(T("app.name"), 72),
+            Poster(act, T("app.name"), 84),
             text(T("about.what")),
             update,
             *(if (Shop.SELLS) arrayOf(button(T("shop.title")) { Shop.open(act) }) else emptyArray()),

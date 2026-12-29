@@ -438,7 +438,7 @@ class MiniScreen(act: MainActivity, private val session: Session) : Screen(act) 
         if (x.id !in tapped) feed(x.id, sinceOpen(time())) // Screen readers click without a touch
     }.apply {
         minHeight = act.dp(92); maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(act.dp(8), act.dp(8), act.dp(10), act.dp(10))
-        setOnTouchListener { v, e -> if (e.actionMasked == MotionEvent.ACTION_DOWN && v.isEnabled) { v.isEnabled = false; v.alpha = 0.45f; feed(x.id, sinceOpen(e.eventTime)) }; true }
+        setOnTouchListener { v, e -> if (e.actionMasked == MotionEvent.ACTION_DOWN && v.isEnabled) { v.isEnabled = false; feed(x.id, sinceOpen(e.eventTime)) }; true }
     }
     private fun sinceOpen(at: Long) = if (openedAt == 0L) -1 else (at - openedAt).toInt().coerceAtLeast(0)
     /** Each phone times its own players, so a slow connection costs nobody the round. */

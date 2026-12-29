@@ -5,7 +5,9 @@ const val BONES = 28
 const val PAINTS = 14
 
 /** Patterns a paint can carry, see albedo() below. */
-object Pattern { const val PLAIN = 0f; const val STRIPES = 1f; const val DOTS = 2f; const val EYE = 3f; const val MOUTH = 4f; const val WOOD = 5f; const val VELVET = 6f; const val KNIT = 7f; const val SWIRL = 8f; const val CHECK = 9f; const val GLOW = 10f; const val INNER = 11f }
+object Pattern { const val PLAIN = 0f; const val STRIPES = 1f; const val DOTS = 2f; const val EYE = 3f; const val MOUTH = 4f; const val WOOD = 5f; const val VELVET = 6f; const val KNIT = 7f; const val SWIRL = 8f; const val CHECK = 9f; const val GLOW = 10f; const val INNER = 11f
+    /** For rooms only. */
+    const val BRICK = 12f; const val FOAM = 13f; const val STARS = 14f; const val LEADER = 15f; const val PLANK = 16f; const val MIRROR = 17f }
 
 object Shaders {
     private const val HEAD = "#version 300 es\nprecision highp float;\nprecision highp int;\n"
@@ -25,7 +27,20 @@ vec3 bent(out vec3 slope) {
 vec3 placed(vec3 p) { int b = int(aTag.x)*3; vec4 v = vec4(p, 1.0); return vec3(dot(uBone[b], v), dot(uBone[b+1], v), dot(uBone[b+2], v)); }
 """
 
-    /** Everything solid. */
+    private const val SHADOW = """
+float shadow(vec3 p, vec3 n) {
+  vec4 q = uLit*vec4(p + n*.035, 1.0); vec3 c = q.xyz/q.w*.5 + .5;
+  if (q.w <= 0.0 || c.x <= 0.0 || c.y <= 0.0 || c.x >= 1.0 || c.y >= 1.0) return 1.0;
+  c.z -= .0006; const float t = 1.6/1024.0; float s = 0.0;
+  s += texture(uShade, c)*2.0;
+  s += texture(uShade, c + vec3( t, t*.4, 0.)); s += texture(uShade, c + vec3(-t, -t*.4, 0.));
+  s += texture(uShade, c + vec3(-t*.4, t, 0.)); s += texture(uShade, c + vec3(t*.4, -t, 0.));
+  s += texture(uShade, c + vec3( t*1.9, -t*1.1, 0.))*.5; s += texture(uShade, c + vec3(-t*1.9, t*1.1, 0.))*.5;
+  s += texture(uShade, c + vec3( t*1.1, t*1.9, 0.))*.5; s += texture(uShade, c + vec3(-t*1.1, -t*1.9, 0.))*.5;
+  return s/8.0;
+}"""
+
+    /** Puppets, and the boxes they stand on. */
     const val SOLID_V = HEAD + BONE + """
 uniform vec4 uPaint[${PAINTS * 3}];
 out vec3 vPos; out vec3 vN; out vec4 vAt; out vec2 vSkin;
@@ -59,18 +74,7 @@ out vec4 outColor;
 
 vec4 grain(vec3 p, vec3 w) { return texture(uNoise, p.yz)*w.x + texture(uNoise, p.zx + .37)*w.y + texture(uNoise, p.xy + .71)*w.z; }
 
-float shadow(vec3 p, vec3 n) {
-  vec4 q = uLit*vec4(p + n*.035, 1.0); vec3 c = q.xyz/q.w*.5 + .5;
-  if (q.w <= 0.0 || c.x <= 0.0 || c.y <= 0.0 || c.x >= 1.0 || c.y >= 1.0) return 1.0;
-  c.z -= .0006; const float t = 1.6/1024.0; float s = 0.0;
-  s += texture(uShade, c)*2.0;
-  s += texture(uShade, c + vec3( t, t*.4, 0.)); s += texture(uShade, c + vec3(-t, -t*.4, 0.));
-  s += texture(uShade, c + vec3(-t*.4, t, 0.)); s += texture(uShade, c + vec3(t*.4, -t, 0.));
-  s += texture(uShade, c + vec3( t*1.9, -t*1.1, 0.))*.5; s += texture(uShade, c + vec3(-t*1.9, t*1.1, 0.))*.5;
-  s += texture(uShade, c + vec3( t*1.1, t*1.9, 0.))*.5; s += texture(uShade, c + vec3(-t*1.1, -t*1.9, 0.))*.5;
-  return s/8.0;
-}
-
+""" + SHADOW + """
 float box(vec3 r, vec3 l, vec2 half_, float soft) {
   vec3 x = normalize(cross(vec3(0.,1.,0.), l)), y = cross(l, x); float d = dot(r, l);
   vec2 q = abs(vec2(dot(r, x), dot(r, y))/max(d, .05)); vec2 e = smoothstep(half_ + soft, half_ - soft, q);
@@ -153,6 +157,89 @@ void main() {
   outColor = vec4(sqrt(c), pat == 5 ? 1.0 - mix(.10, .62, pow(edge, 2.2))*(1.0 - rough*.8)*(1.15 - .5*fine.a) : 1.0);
 }"""
 
+    /** Rooms. Cheaper than SOLID, because they fill the screen. aTag.w above 0 makes a lamp blink in turn with its neighbours. */
+    const val ROOM_V = HEAD + BONE + """
+uniform vec4 uPaint[${PAINTS * 3}]; uniform vec4 uL[12];
+out vec3 vPos; out vec3 vN; out vec3 vAt; out vec3 vSkin;
+flat out vec4 vA; flat out vec4 vB; flat out vec4 vC;
+void main() {
+  int b = int(aTag.x)*3; vec3 r0 = uBone[b].xyz, r1 = uBone[b+1].xyz, r2 = uBone[b+2].xyz, n = aNrm.xyz;
+  vN = vec3(dot(cross(r1, r2), n), dot(cross(r2, r0), n), dot(cross(r0, r1), n)); vN *= inversesqrt(max(dot(vN, vN), 1e-12));
+  vPos = placed(aPos); vAt = aPos; float turn = float(aTag.w)*.125 - uL[0].w*1.3; vSkin = vec3(float(aTag.z)/255.0, aNrm.w, aTag.w == 0u ? 1.0 : .22 + 1.1*pow(.5 + .5*cos(turn*6.2832), 3.0));
+  int q = int(aTag.y)*3; vA = uPaint[q]; vB = uPaint[q+1]; vC = uPaint[q+2]; gl_Position = uSee*vec4(vPos, 1.0);
+}"""
+
+    /** uAir, one room's own light: 0 its place along the house, wash from below, haze, 0; 1 from above; 2 from below; 3/4 a lamp and its reach, colour; 5/6 another; 7 colour of the page. */
+    const val ROOM_F = HEAD + """
+precision highp sampler2DShadow;
+in vec3 vPos; in vec3 vN; in vec3 vAt; in vec3 vSkin;
+flat in vec4 vA; flat in vec4 vB; flat in vec4 vC;
+uniform vec4 uL[12]; uniform vec4 uSpots[8]; uniform vec4 uAir[8]; uniform mat4 uLit;
+uniform highp sampler2D uNoise; uniform sampler2DShadow uShade;
+out vec4 outColor;
+""" + SHADOW + """
+float one(vec2 g) { return fract(sin(dot(g, vec2(12.99, 78.23)))*43758.5); }
+void lamp(vec4 at, vec3 tint, vec3 N, vec3 V, float soft, float tight, inout vec3 d, inout vec3 s) {
+  vec3 l = at.xyz - vPos; float q = dot(l, l); l *= inversesqrt(q); float a = 1.0/(1.0 + q/(at.w*at.w)); a *= a; float n = dot(N, l);
+  d += tint*a*max(0.0, (n + soft)/(1.0 + soft)); s += tint*a*pow(max(0.0, dot(N, normalize(l + V))), tight)*step(0.0, n);
+}
+void main() {
+  vec3 N = normalize(vN), V = uL[0].xyz - vPos; float far = length(V); V /= far; if (dot(N, V) < 0.0) N = normalize(N - V*dot(N, V)*1.02);
+  int pat = int(vB.w + .5); vec3 base = vA.rgb, extra = vec3(0.0); float rough = vA.a, felt = vC.x, metal = vC.y, ao = vSkin.x;
+  vec3 at = vec3(vPos.x - uAir[0].x, vPos.yz), w = abs(N); vec2 uv = pat == 14 ? at.xy : pat == 6 ? at.xy + at.z*.7 : w.y > .6 ? at.xz : w.x > .7 ? at.zy : at.xy;
+  vec4 n = texture(uNoise, uv*.21), f = texture(uNoise, uv*1.7);
+
+  if (pat == 5) {
+    float row = floor(at.x/.62), along = at.z*.42 + row*3.7, seam = abs(fract(at.x/.62) - .5)*2.0, cut = abs(fract(along*.35) - .5)*2.0;
+    vec4 g = texture(uNoise, vec2(at.x*.9 + row*.31, at.z*.045 + row*.17)), h = texture(uNoise, vec2(at.x*3.1, at.z*.13 + row*.4));
+    base *= .62 + .5*fract(sin(row*12.99 + floor(along*.35)*4.1)*43758.5); base = mix(base, base*.45, smoothstep(.45, .75, g.r)*.7)*(.8 + .4*h.a);
+    float gap = max(smoothstep(.968, .995, seam), smoothstep(.990, .998, cut)); base *= (1.0 - .7*gap)*mix(1.0, .45, smoothstep(2.0, 13.0, at.z)); rough = mix(rough, .7, gap) + (h.g - .5)*.18;
+    N = normalize(N + vec3((g.g - .5)*.10, 0.0, (h.b - .5)*.04));
+    for (int i = 0; i < 8; i++) { vec2 d = (vPos.xz - uSpots[i].xy)/max(uSpots[i].z, .01); ao *= 1.0 - uSpots[i].w*exp(-dot(d, d)*1.6); }
+  }
+  else if (pat == 12) {
+    vec2 g = uv/vec2(1.05, .40); g.x += floor(g.y)*.5 + (n.r - .5)*.05; vec2 c = floor(g), q = fract(g) - .5; vec2 e = smoothstep(vec2(.5), vec2(.455, .40), abs(q)); float in_ = e.x*e.y, r = one(c);
+    base = mix(vB.rgb, base*(.55 + .75*r)*(r > .86 ? .55 : 1.0), in_)*(.62 + .75*f.a); N = normalize(N + vec3(sign(q)*(1.0 - e)*.55, 0.0) + (f.rgb - .5)*.35); ao *= mix(.45, 1.0, in_);
+  }
+  else if (pat == 13) { /* wedges of foam, each tile turned against the next */
+    vec2 g = uv/1.15; vec2 c = floor(g), q = fract(g) - .5; bool lie = mod(c.x + c.y, 2.0) > .5; float r = (lie ? q.y : q.x)*4.0, s = fract(r) - .5; float up = 1.0 - abs(s)*2.0;
+    N = normalize(N + (lie ? vec3(0., sign(s), 0.) : vec3(sign(s), 0., 0.))*.85*smoothstep(0.0, .14, abs(s)) + (f.rgb - .5)*.20); ao *= .20 + .80*up; vec2 e = smoothstep(vec2(.5), vec2(.485), abs(q)); ao *= mix(.4, 1.0, e.x*e.y); base *= .85 + .3*one(c);
+  }
+  else if (pat == 14) { /* a night cloth sewn full of lamps */
+    vec2 g = uv*1.05, c = floor(g), q = fract(g) - .5; float r = one(c), z = one(c + 7.7); q -= (vec2(z, one(c + 3.1)) - .5)*.6; float d = length(q);
+    extra = mix(vec3(1.0, .78, .42), vec3(.60, .75, 1.0), step(.6, z))*(smoothstep(.052, .014, d)*3.2 + .05/(1.0 + d*d*190.0))*step(.36, r)*(.35 + .65*pow(.5 + .5*sin(uL[0].w*(.8 + 2.0*z) + r*40.0), 2.0));
+  }
+  else if (pat == 15) { /* the strip before a film: a hand going round */
+    vec2 q = vAt.xy*vec2(vC.z*20.0, 1.0); float r = length(q), a = fract(atan(q.x, q.y)/6.2832 - uL[0].w*.45), t = floor(uL[0].w*12.0); float ring = smoothstep(.022, .010, abs(r - .74)) + smoothstep(.018, .008, abs(r - .62)) + smoothstep(.010, .004, min(abs(q.x), abs(q.y)));
+    vec3 c = mix(vec3(1.0, .74, .42), vec3(.60, .42, .24), smoothstep(.0, .012, a)*a*step(r, 5.0)); c *= 1.0 - .75*min(1.0, ring); c *= .92 + .08*one(vec2(t, 3.0)); c *= 1.0 - step(.9965, one(vec2(floor(q.x*70.0), t)))*.5; extra = c*vC.w*smoothstep(1.02, .6, abs(vAt.y))*mix(.55, 1.0, exp(-dot(vAt.xy, vAt.xy)));
+  }
+  else if (pat == 17) { /* a mirror: the dark of the room, two slanting streaks, warm along the bulbs */
+    vec2 q = vAt.xy - vec2(0., 3.45); float r = q.x*.8 + q.y; extra = mix(vec3(.020, .018, .040), vec3(.10, .085, .13), clamp(q.y*.3 + .5, 0.0, 1.0)) + vec3(.16, .14, .15)*(smoothstep(.0, .05, r - .5)*smoothstep(.75, .7, r - .5)*.6 + smoothstep(.0, .04, r - 1.5)*smoothstep(.25, .21, r - 1.5)*.4);
+    vec2 e = smoothstep(vec2(.9, .7), vec2(1.95, 1.65), abs(q)); extra += uAir[4].rgb*.22*max(e.x, e.y*step(0.0, q.y))*(.8 + .4*n.r); }
+  else if (pat == 16) { vec2 g = uv.yx; vec4 h = texture(uNoise, vec2(g.x*.10, g.y*1.6)), k = texture(uNoise, vec2(g.x*.4, g.y*5.0)); base *= .55 + .55*h.r + .35*k.g; }
+  else if (pat == 1) base = mix(base, vB.rgb, smoothstep(-.12, .12, sin(vAt.y*18.0)));
+  else if (pat == 2) { vec2 g = vec2(atan(vAt.x, vAt.z)*2.55 + floor(vAt.y*4.6)*.5, vAt.y*4.6); g = fract(g) - .5; base = mix(base, vB.rgb, smoothstep(.27, .22, length(g))); }
+  else { base *= .82 + .36*n.a; N = normalize(N + (f.rgb - .5)*vC.z*2.0); }
+
+  float NV = clamp(dot(N, V), 0.0, 1.0), edge = 1.0 - NV; vec3 L = normalize(uL[1].xyz - vPos), H = normalize(L + V); float tight = exp2(9.0 - rough*7.5), shine = mix(.9, .04, smoothstep(0.0, .9, rough));
+  float cone = smoothstep(uL[3].w, uL[2].w, dot(-L, uL[3].xyz)), NL = dot(N, L), soft = mix(.1, .35, felt), lit = 0.0;
+  if (cone > .001) lit = max(0.0, (NL + soft)/(1.0 + soft))*cone*(uL[1].w > 0.0 && NL > -.35 ? mix(1.0, shadow(vPos, normalize(vN)), uL[1].w) : 1.0);
+  vec3 key = uL[2].rgb*lit, d = key, s = key*pow(max(0.0, dot(N, H)), tight);
+  lamp(uAir[3], uAir[4].rgb, N, V, soft, tight, d, s); lamp(uAir[5], uAir[6].rgb, N, V, soft, tight, d, s);
+  /* The page's colour climbs the back wall from lamps behind the boards */
+  float wash = uAir[0].y*smoothstep(-1.5, -5.5, at.z)*exp(-max(0.0, vPos.y)*.23)*(.45 + .55*max(0.0, dot(N, normalize(vec3(0., -.5, .85)))));
+  d += (mix(uAir[2].rgb, uAir[1].rgb, N.y*.5 + .5) + uAir[7].rgb*wash)*ao*ao;
+  vec3 c = base*d*mix(1.0, .10, metal);
+  if (pat == 6) { float e = edge*edge; c = c*(.40 + .45*NV) + vB.rgb*(key*1.1 + d*.35)*(e*e*1.5 + e*.22)*(.7 + .6*f.a); }
+  c += s*mix(vec3(shine), base*2.2, metal)*ao;
+  if (metal > .1 || vA.a < .5) { vec3 R = reflect(-V, N); float win = smoothstep(.55, .95, dot(R, normalize(L + vec3(-.1, .1, .3)))); vec3 m = mix(uAir[2].rgb, uAir[1].rgb, smoothstep(-.4, .7, R.y))*1.6 + uL[2].rgb*win*(pat == 5 ? .05 : .7)*mix(.25, 1.0, cone) + uAir[4].rgb*smoothstep(.7, 1.0, dot(R, normalize(uAir[3].xyz - vPos)))*(pat == 5 ? .06 : .6) + uAir[7].rgb*smoothstep(.6, .1, abs(R.x + .85))*.35;
+    c += m*mix(vec3(.05 + .75*pow(edge, 5.0))*(1.0 - rough), base*1.5, metal)*ao; }
+  c += vA.rgb*(pat == 15 ? 0.0 : vC.w)*vSkin.z*(pat == 10 ? .45 + .55*NV*NV : 1.0) + extra;
+  c = mix(c, uAir[7].rgb*.10 + uAir[1].rgb*.18, uAir[0].z*smoothstep(0.0, 11.0, -at.z));
+  c = min(max(c, 0.0), 60.0); c /= 1.0 + max(c.r, max(c.g, c.b));
+  outColor = vec4(sqrt(c), pat == 5 ? 1.0 - mix(.10, .62, pow(edge, 2.2))*(1.0 - rough*.8)*(1.15 - .5*f.a) : 1.0);
+}"""
+
     const val SHADE_V = HEAD + BONE + "void main() { vec3 s; gl_Position = uSee*vec4(placed(bent(s)), 1.0); }"
     const val SHADE_F = HEAD + "void main() {}"
 
@@ -180,9 +267,9 @@ void main() {
   o = vec4(squeeze(c/16.0*uPx.w + open_(texture(uFine, vUv).rgb)), 1.0);
 }"""
 
-    /** Smooths jagged edges, adds the glow, and develops the film. uPx: 1/size, glow, 1 = cut-out with a clear background. uTint: shade towards the edges, exposure, time, 0. */
-    const val LAST_F = HEAD + OPEN + """
-in vec2 vUv; uniform highp sampler2D uPic; uniform highp sampler2D uGlow; uniform highp sampler2D uNoise; uniform vec4 uPx; uniform vec4 uTint; out vec4 o;
+    /** Smooths jagged edges, adds the glow, and develops the film. uPx: 1/size, glow, 1 = cut-out with a clear background. uTint: shade towards the edges, exposure, time, 0. uFocus.w 0: all is sharp. */
+    const val LAST_F = HEAD + OPEN + Air.SOFT + """
+in vec2 vUv; uniform highp sampler2D uPic; uniform highp sampler2D uGlow; uniform highp sampler2D uNoise; uniform highp sampler2D uFar; uniform vec4 uPx; uniform vec4 uTint; out vec4 o;
 float lum(vec3 c) { return dot(c, vec3(.3, .59, .11)); }
 vec3 smoothed() {
   vec2 p = uPx.xy; vec3 m = texture(uPic, vUv).rgb;
@@ -198,6 +285,7 @@ vec3 smoothed() {
 vec3 curve(vec3 x) { return clamp((x*(2.51*x + .03))/(x*(2.43*x + .59) + .14), 0.0, 1.0); }
 void main() {
   bool cut = uPx.w > .5; vec4 raw = texture(uPic, vUv); vec3 c = open_(cut ? raw.rgb : smoothed());
+  if (uFocus.w > 0.0) c = mix(c, open_(texture(uFar, vUv).rgb), soft(texture(uDeep, vUv).r));
   if (uPx.z > 0.0) c += open_(texture(uGlow, vUv).rgb)*uPx.z;
   vec2 v = vUv - .5; float edge = dot(v, v); if (!cut) c *= mix(1.0, .28, smoothstep(.12, .62, edge)*uTint.x);
   c *= uTint.y;

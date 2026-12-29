@@ -11,6 +11,7 @@ import com.flapjaw.game.audio.RATE
 import com.flapjaw.game.audio.Recorder
 import com.flapjaw.game.audio.Sfx
 import com.flapjaw.game.audio.msToSamples
+import com.flapjaw.game.stage.*
 import com.flapjaw.game.update.AboutScreen
 import org.json.JSONException
 import org.json.JSONObject
@@ -25,13 +26,13 @@ class SettingsScreen(act: MainActivity) : Screen(act) {
         panel(title(T("set.language"), 28), button(Lang.name(T.code), C.MUSTARD, 26) { act.go(LanguageScreen(act)) }, gap = 10),
         toggle(T("set.sound"), T("set.sound.more"), act.prefs.sound) { act.prefs.sound = it; Sfx.load(act); act.tune() },
         panel(title(T("set.mic"), 28), text(T("set.mic.why")), button(T("set.mic.open"), C.PINK) { act.go(MicScreen(act)) }, gap = 10),
-        button(T("about.title"), sp = 26) { act.go(AboutScreen(act)) }, pad = 0, gap = 14))
+        button(T("about.title"), C.VELVET, 24) { act.go(AboutScreen(act)) }, pad = 0, gap = 14))
 }
 
 class LicenceScreen(act: MainActivity) : Screen(act) {
     override val color = C.SKY
-    override fun content() = page(bar(T("set.fonts")), column(*listOf("Lalezar" to "fonts/Lalezar-OFL.txt", "Vazirmatn" to "fonts/Vazirmatn-OFL.txt", "pyannote segmentation 3.0" to "voices/pyannote-MIT.txt", "3D-Speaker CAM++" to "voices/CAMPlusPlus-Apache.txt").flatMap { (n, f) ->
-        listOf(title(n, 30), text(act.assets.open(f).use { it.readBytes().decodeToString() }, 13).apply { textDirection = View.TEXT_DIRECTION_LTR })
+    override fun content() = page(bar(T("set.fonts")), column(*listOf("Lalezar" to "fonts/Lalezar-OFL.txt", "Vazirmatn" to "fonts/Vazirmatn-OFL.txt", "pyannote segmentation 3.0" to "voices/pyannote-MIT.txt", "3D-Speaker CAM++" to "voices/CAMPlusPlus-Apache.txt").map { (n, f) ->
+        panel(title(n, 30), text(act.assets.open(f).use { it.readBytes().decodeToString() }, 13).apply { textDirection = View.TEXT_DIRECTION_LTR })
     }.toTypedArray(), pad = 0))
 }
 
@@ -62,7 +63,7 @@ class LanguageScreen(act: MainActivity) : Screen(act) {
     override fun content(): View = if (picking) page(bar(T("lang.which")), Flow(act).set(
         Locale.getISOLanguages().filter { it != "en" }.map { it to Lang.name(it) }.filter { (c, n) -> n.lowercase() != c }.sortedBy { it.second }.map { (c, n) -> button(n, sp = 18) { export(c) } }))
     else page(bar(T("set.language")), column(
-        *Lang.found(act).map { c -> button(Lang.name(c), if (c == T.code) C.INK else C.WHITE, 24) { use(c) } }.toTypedArray(),
+        *Lang.found(act).map { c -> button(Lang.name(c), if (c == T.code) C.MUSTARD else C.VELVET, 24) { use(c) } }.toTypedArray(),
         panel(title(T("lang.own"), 28), text(T("lang.own.why")), button(T("lang.save"), C.LIME, 20) { picking = true; refresh() }, button(T("lang.load"), C.SKY, 20) { load() }, fill = C.WHITE, gap = 12),
         pad = 0, gap = 10))
 
@@ -108,6 +109,8 @@ class MicScreen(act: MainActivity) : Screen(act) {
     private var takeDelay = 0
     private var clock: (() -> Int)? = null
     private var note = ""
+    /** Listens along. The mouth to clap to stays on the page: the theatre is a picture or two behind it, which would spoil the measuring. */
+    override val show get() = Show(Place.STUDIO, color, listOf(Doll(C.TOMATO, 1, Mood.LISTEN) { if (take == null && clock != null) recorder.level else 0f }), calm = !tall)
 
     override fun content(): View {
         val delay = text(T("mic.now", act.prefs.micDelayMs), 18, bold = true)
@@ -120,25 +123,25 @@ class MicScreen(act: MainActivity) : Screen(act) {
                 val r = act.dp(8).toFloat(); val p = android.graphics.Paint(1)
                 beats.forEachIndexed { i, b ->
                     val x = width / 2f + (i - 3.5f) * r * 3.4f * (if (T.rtl) -1 else 1)
-                    p.color = C.INK; c.drawCircle(x, height - r * 2, r, p); p.color = if (b <= t) C.TOMATO else C.WHITE; c.drawCircle(x, height - r * 2, r * 0.7f, p)
+                    p.color = C.INK; c.drawCircle(x, height - r * 2.4f, r, p); p.color = if (b <= t) C.TOMATO else C.WHITE; c.drawCircle(x, height - r * 2.4f, r * 0.7f, p)
                 }
                 if (clock != null) postInvalidateOnAnimation()
             }
-        }.size(h = 230)
+        }.size(h = 230).apply { background = Ticket(C.SKY, act.dp(1).toFloat()) }
         val slide = slider(400, act.prefs.micDelayMs, T("set.mic")) { act.prefs.micDelayMs = it; delay.text = T("mic.now", it) }
         return page(bar(T("set.mic")), column(
             text(note.ifEmpty { T("mic.how") }, 18, bold = note.isNotEmpty()), beat,
             if (clock != null) button(T("mic.stop")) { stop(); refresh() } else button(T(if (take == null) "mic.clap" else "mic.again"), if (take == null) C.INK else C.WHITE) { withMic { record() } },
             delay, slide, text(T("mic.slide"), 16),
-            button(T("mic.play"), if (take == null) C.WHITE else C.INK, enabled = take != null && clock == null) { play() }, pad = 0))
+            button(T("mic.play"), if (take == null) C.WHITE else C.INK, enabled = take != null && clock == null) { play() }, *(if (tall && act.world.view != null) arrayOf(onStage { View(act) }.apply { minimumHeight = act.dp(150) }.fill()) else emptyArray()), pad = 0))
     }
 
     private fun record() {
-        stop(); note = T("mic.listening"); takeDelay = act.prefs.micDelayMs; clock = { recorder.positionMs }; refresh()
+        stop(); note = T("mic.listening"); takeDelay = act.prefs.micDelayMs; clock = { recorder.positionMs }; act.world.live(true); refresh()
         recorder.start(length, { heard(it) }, { stop(); note = T("rec.fail"); refresh() })
     }
     fun heard(pcm: ShortArray) {
-        clock = null; take = pcm
+        clock = null; take = pcm; act.world.live(false)
         val late = clapDelay(pcm, beats)
         if (late == null) note = T("mic.none") else { act.prefs.micDelayMs = (takeDelay + late).coerceIn(0, 400); note = T("mic.set") }
         refresh()
@@ -148,7 +151,7 @@ class MicScreen(act: MainActivity) : Screen(act) {
         clock = { player.positionMs }; note = T("mic.check"); refresh()
         player.play(shift(t, act.prefs.micDelayMs - takeDelay)) { clock = null; refresh() }
     }
-    private fun stop() { recorder.cancel(); player.stop(); clock = null; note = "" }
+    private fun stop() { act.world.live(false); recorder.cancel(); player.stop(); clock = null; note = "" }
     override fun paused() { if (clock != null) { stop(); refresh() } }
     override fun onHide() = stop()
     override fun backPressed() = shut()

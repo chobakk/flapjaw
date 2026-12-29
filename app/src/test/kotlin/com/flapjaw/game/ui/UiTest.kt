@@ -39,7 +39,7 @@ class UiTest {
     /** Frames come only as test time passes; otherwise a running film would keep the looper busy for ever. */
     private fun calm() { org.robolectric.shadows.ShadowChoreographer.setPaused(true); org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(40)) }
     private fun settle(ms: Long = 0) { repeat(4) { Thread.sleep(20); ShadowLooper.idleMainLooper(45, TimeUnit.MILLISECONDS) }; if (ms > 0) ShadowLooper.idleMainLooper(ms, TimeUnit.MILLISECONDS) }
-    private fun shot(name: String, still: Boolean = false) { if (!still) settle(); Shot.save(act.root, prefix + name) }
+    private fun shot(name: String, still: Boolean = false) { if (!still) settle(); Shot.save(act.root, prefix + name, if (still) 0 else 600) }
     private fun all(v: View = act.root): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
     private fun find(s: String) = all().lastOrNull { it.isShown && ((it as? TextView)?.text?.toString() == s || it.contentDescription?.toString() == s) }
     private fun tap(key: String, vararg a: Any) {
@@ -129,6 +129,9 @@ class UiTest {
         act.go(com.flapjaw.game.mini.MiniScreen(act, s)); shot("05-mini"); act.back()
         act.go(com.flapjaw.game.update.AboutScreen(act)); shot("06-about"); act.back(); act.go(SettingsScreen(act)); shot("07-settings"); act.back()
         act.go(com.flapjaw.game.editor.ClipsScreen(act)); shot("08-films"); act.back(); act.go(LanguageScreen(act)); shot("09-language"); act.back(); act.go(MicScreen(act)); shot("10-mic")
+        // The gold of a slider grows from the right, where its knob comes from
+        val bar = all().filterIsInstance<android.widget.SeekBar>().first(); bar.progress = bar.max / 2; val b = android.graphics.Bitmap.createBitmap(bar.width, bar.height, android.graphics.Bitmap.Config.ARGB_8888); bar.draw(android.graphics.Canvas(b))
+        assertEquals(listOf(C.INK, C.MUSTARD), listOf(bar.width / 4, bar.width * 3 / 4).map { b.getPixel(it, bar.height / 2) })
     }
 
     /** Pages that only several phones have, as host and as guest. */
@@ -275,6 +278,15 @@ class UiTest {
         start("w-"); val st = StageView(act); act.root.addView(st, 400, 300); st.load(com.flapjaw.game.scenes.SceneBook.scenes[0].clip)
         var asked = 0; repeat(5) { st.halt(); st.run { asked++; 0 } }
         repeat(10) { ShadowLooper.idleMainLooper(45, TimeUnit.MILLISECONDS) }; st.halt(); assertTrue("$asked", asked in 5..15)
+    }
+
+    /** On a real screen a still must not hold up the page: it comes from the background, and then it is the same picture. */
+    @Test fun stillsComeFromTheBackground() {
+        start("w-"); val pic = DrawnPicture(act, com.flapjaw.game.scenes.SceneBook.scenes[0].clip); pic.show(5000, false, null, -1); pic.view.layout(0, 0, 400, 300)
+        fun shot(chip: Boolean): IntArray { val b = android.graphics.Bitmap.createBitmap(400, 300, android.graphics.Bitmap.Config.ARGB_8888); pic.view.draw(object : android.graphics.Canvas(b) { override fun isHardwareAccelerated() = chip }); return IntArray(400 * 300).also { b.getPixels(it, 0, 400, 0, 0, 400, 300) } }
+        val want = shot(false); assertEquals("a plain card at first", 1, shot(true).toSet().size)
+        var got = shot(true); for (i in 0..600) { if (got.contentEquals(want)) break; Thread.sleep(50); ShadowLooper.idleMainLooper(45, TimeUnit.MILLISECONDS); got = shot(true) }
+        assertArrayEquals(want, got)
     }
 
     @Test fun everyTextExists() {

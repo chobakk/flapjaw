@@ -27,14 +27,14 @@ class Recorder(private val ctx: Context) {
     /** Callbacks on the main thread. onDone gets a take of exactly lengthMs, already shifted by Prefs.micDelayMs; onFail also comes when a call cuts in. */
     fun start(lengthMs: Int, onDone: (ShortArray) -> Unit, onFail: () -> Unit) {
         cancel()
-        val t = Take(worker, lengthMs, Prefs(ctx).micDelayMs.coerceIn(-1000, 1000), onDone, onFail); take = t; worker = t
+        val t = Take(worker, lengthMs, Prefs(ctx).micDelayMs.coerceIn(-1000, 1000), onDone, onFail); take = t; worker = t; Sfx.hush(true)
         // Android hands an app silence instead of an error while a call has the microphone, so this is the only sign
         Focus.take(ctx, this, true) { if (t.live) { cancel(); onFail() } }
         t.start()
     }
 
     /** Abandon. No callback. */
-    fun cancel() { take?.live = false; take = null; Focus.drop(this) }
+    fun cancel() { if (take?.live == true) Sfx.hush(false); take?.live = false; take = null; Focus.drop(this) }
 
     private inner class Take(private var before: Thread?, val lengthMs: Int, val delayMs: Int, val onDone: (ShortArray) -> Unit, val onFail: () -> Unit) : Thread("recorder") {
         @Volatile var live = true
@@ -47,7 +47,7 @@ class Recorder(private val ctx: Context) {
             before?.join(1000); before = null // it may still hold the microphone
             val pcm = try { capture()?.let { trimTake(it, msToSamples(delayMs), msToSamples(lengthMs)) } } catch (e: OutOfMemoryError) { Log.w("flapjaw", "recording", e); null }
             level = 0f
-            main.post { if (live) { live = false; Focus.drop(this@Recorder); if (pcm == null) onFail() else onDone(pcm) } }
+            main.post { if (live) { live = false; Sfx.hush(false); Focus.drop(this@Recorder); if (pcm == null) onFail() else onDone(pcm) } }
         }
 
         /** The take plus the microphone's delay, or null when cancelled or the microphone gave up. */
