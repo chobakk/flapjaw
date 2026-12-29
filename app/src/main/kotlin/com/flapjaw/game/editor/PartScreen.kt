@@ -1,0 +1,149 @@
+package com.flapjaw.game.editor
+
+import android.net.Uri
+import android.os.SystemClock
+import android.view.View
+import android.widget.Button
+import android.widget.TextView
+import com.flapjaw.game.MainActivity
+import com.flapjaw.game.T
+import com.flapjaw.game.audio.msToSamples
+import com.flapjaw.game.model.Cue
+import com.flapjaw.game.model.MAX_CLIP_MS
+import com.flapjaw.game.model.Role
+import com.flapjaw.game.ui.*
+import java.io.File
+import java.io.IOException
+import kotlin.concurrent.thread
+
+const val MIN_PART_MS = 3000
+/** The strip shows this much at a time; longer videos get a slider to move along. */
+private const val WINDOW_MS = 270_000
+
+/** Keeps a part inside the video and between the shortest and longest clip; the handle being moved ([moved]: 0 start, 1 end, 2 both) wins. */
+fun fitPart(start: Int, end: Int, moved: Int, was: Pair<Int, Int>, total: Int): Pair<Int, Int> = when (moved) {
+    0 -> { val s = start.coerceIn(0, maxOf(0, was.second - MIN_PART_MS)); s to minOf(was.second, s + MAX_CLIP_MS) }
+    1 -> { val e = end.coerceIn(minOf(total, was.first + MIN_PART_MS), total); maxOf(was.first, e - MAX_CLIP_MS) to e }
+    else -> { val len = was.second - was.first; val s = start.coerceIn(0, maxOf(0, total - len)); s to s + len }
+}
+
+/** Choose which part of a video becomes the clip. */
+class PartScreen(act: MainActivity, private val uri: Uri, private val info: VideoInfo) : Layered(act) {
+    override val color = C.TEAL
+    private var part = 0 to minOf(info.durationMs, 45_000)
+    private var from = 0
+    private var pane: MoviePane? = null
+    private var strip: PartStrip? = null
+    private var playing = false
+    private var refreshTimes = {}
+    private var play: Button? = null
+    private var length: TextView? = null
+    /** Goes up when the strip moves along the video, so readers of the old stretch stop. */
+    @Volatile private var look = 0
+
+    override fun page(): View {
+        val p = MoviePane(act, 1f) { it.setDataSource(act, uri) }; pane = p; p.minimumHeight = act.dp(200)
+        val s = PartStrip(act); strip = s
+        s.contentDescription = T("editor.part_strip"); s.onChange = { a, b, m -> move(a, b, m) }
+        val (row1, show1) = stepper(T("editor.start"), T("editor.start_less"), T("editor.start_more"), { clockText(part.first, true) }) { move(part.first + it, part.second, 0) }
+        val (row2, show2) = stepper(T("editor.end"), T("editor.end_less"), T("editor.end_more"), { clockText(part.second, true) }) { move(part.first, part.second + it, 1) }
+        val len = text("", 17, bold = true); length = len
+        refreshTimes = { show1(); show2(); len.text = T("editor.length", clockText(part.second - part.first, true)) }
+        val b = icon(Glyph.PLAY, T("editor.play")) { if (playing) halt() else run() }; play = b
+        val page = column(bar(T("editor.choose_part")), p.fill(), row(b, len.stretch(), gap = 12), s, gap = 10)
+        if (info.durationMs > WINDOW_MS) page.addView(row(text(T("editor.along"), 15, bold = true), Slider(act, from.toFloat() / (info.durationMs - WINDOW_MS), T("editor.along")) { slide(it) }.stretch(), gap = 8))
+        for (v in listOf(row1, row2, button(T("editor.use_part"), C.INK) { use() })) page.addView(v, android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = act.dp(8) })
+        window(); refreshTimes(); p.show(part.first, false)
+        return scroll(page) // only moves on small screens
+    }
+
+    private fun move(a: Int, b: Int, moved: Int) {
+        halt(); part = fitPart(a, b, moved, part, info.durationMs)
+        strip?.apply { start = part.first; end = part.second; invalidate() }
+        refreshTimes(); pane?.show(if (moved == 1) part.second else part.first, false)
+    }
+    private fun slide(f: Float) {
+        halt(); from = ((info.durationMs - WINDOW_MS) * f).toInt()
+        // Bring the part along, so it is always in view
+        part = fitPart(part.first.coerceIn(from, maxOf(from, from + WINDOW_MS - (part.second - part.first))), 0, 2, part, info.durationMs)
+        window(); refreshTimes(); pane?.show(part.first, false)
+    }
+
+    /** Pictures and loudness for the stretch on the strip, filled in as they are read. */
+    private fun window() {
+        val s = strip ?: return; val a = from; val len = minOf(info.durationMs - a, WINDOW_MS); val n = ++look
+        s.from = a; s.to = a + len; s.start = part.first; s.end = part.second; s.peaks = null; s.pics.fill(null); s.invalidate()
+        fun still() { if (n != look) throw Cancelled() }
+        thread(name = "strip") {
+            Thread.sleep(250); if (n != look) return@thread // the slider is still moving
+            try {
+                MediaKit.frames(act, uri, s.pics.indices.map { a + (len.toLong() * (2 * it + 1) / (2 * s.pics.size)).toInt() }, 120, false) { i, b -> still(); s.post { if (n == look) { s.pics[i] = b; s.invalidate() } } }
+                if (info.hasSound) MediaKit.sound(act, uri, a, len, { rate -> SoundTrack(rate, len, false).also { t -> s.post { if (n == look) s.peaks = t.peaks } } }) { still(); s.postInvalidate() }
+            } catch (e: Cancelled) {
+            } catch (e: Exception) { android.util.Log.w("flapjaw", "strip", e) } // the strip works without
+        }
+    }
+
+    private fun run() {
+        val p = pane ?: return; val b = play ?: return; playing = true; b.foreground = Glyph(Glyph.PAUSE, C.INK, act.dp(1).toFloat()); b.contentDescription = T("editor.pause")
+        val t0 = SystemClock.uptimeMillis()
+        p.postOnAnimation(object : Runnable { override fun run() {
+            if (!playing) return
+            val t = part.first + (SystemClock.uptimeMillis() - t0).toInt()
+            if (t >= part.second) { halt(); return }
+            p.show(t, true); strip?.apply { head = t; invalidate() }; p.postOnAnimation(this)
+        } })
+    }
+    private fun halt() {
+        if (!playing) return; playing = false
+        play?.apply { foreground = Glyph(Glyph.PLAY, C.INK, act.dp(1).toFloat()); contentDescription = T("editor.play") }
+        strip?.apply { head = -1; invalidate() }; pane?.show(part.first, false)
+    }
+
+    private fun use() {
+        halt(); look++
+        val (a, b) = part
+        task(T("editor.step_picture"), { step -> Importer.run(act, uri, info, a, b, step) }) { id, bad -> when {
+            id != null -> act.replace(EditorScreen(act, id))
+            bad is TooBig -> toast(T("editor.too_big"))
+            bad is OutOfMemoryError -> toast(T("editor.no_memory"))
+            bad is NoRoom -> toast(T("editor.no_room"))
+            else -> toast(T("editor.import_failed"))
+        } }
+    }
+
+    override fun onHide() { halt(); look++; pane?.release(); pane = null }
+    override fun paused() = halt()
+}
+
+class NoRoom : IOException()
+
+/** Turns a part of a video into an unfinished clip with suggested lines. */
+object Importer {
+    fun run(act: MainActivity, uri: Uri, info: VideoInfo, startMs: Int, endMs: Int, step: (String, Float) -> Unit): String {
+        val len = endMs - startMs; val id = newClipId(); val root = ClipStore.root(act)
+        if (root.usableSpace < MAX_VIDEO_BYTES + msToSamples(len) * 4L) throw NoRoom()
+        val tmp = File(root, ".new-$id").apply { mkdirs() }
+        try {
+            val offset = MediaKit.picture(act, uri, info, startMs, endMs, File(tmp, "video.mp4")) { step(T("editor.step_picture"), it * 0.35f) }
+            if (!ClipStore.canShow(File(tmp, "video.mp4"))) throw IOException("unreadable result")
+            val raw = MediaKit.sound(act, uri, startMs, len, { SoundTrack(it, len, true) }) { step(T("editor.step_sound"), 0.35f + it * 0.1f) }
+            val cues = split(tmp, raw, len) { step(T("editor.step_voices"), 0.45f + it * 0.55f) }
+            val draft = Draft(roles = listOf(Role(T("editor.voice_n", 1), "", C.PLAYERS[0], cues)), lengthMs = len, offsetMs = offset, author = clean(act.prefs.name, NAME_LEN))
+            File(tmp, "draft.json").writeText(ClipJson.write(draft, id))
+            if (!tmp.renameTo(File(root, id))) throw IOException("rename")
+            return id
+        } finally { tmp.deleteRecursively() }
+    }
+
+    /** Writes mix.pcm and voice.pcm and returns where somebody seems to talk. A video without sound gets silence. */
+    fun split(dir: File, raw: SoundTrack?, len: Int, step: (Float) -> Unit): List<Cue> {
+        val size = msToSamples(len)
+        val l = if (raw == null) ShortArray(size) else Pcm.toAppRate(raw.l, raw.rate, size)
+        val r = raw?.r?.let { Pcm.toAppRate(it, raw.rate, size) }
+        val voice = if (raw == null) ShortArray(size) else VoiceSplit.voice(l, r, step)
+        if (r != null) for (i in l.indices) l[i] = ((l[i] + r[i]) / 2).toShort()
+        Pcm.write(File(dir, "mix.pcm"), l); Pcm.write(File(dir, "voice.pcm"), voice)
+        return tidy(SpeechFinder.find(voice, l).map { Cue(it.first, it.last) }, len)
+    }
+}
