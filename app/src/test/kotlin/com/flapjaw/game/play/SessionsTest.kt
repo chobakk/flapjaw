@@ -131,6 +131,82 @@ class SessionsTest {
         h.leave()
     }
 
+    private fun Socket.say(s: String) = Pipe.writeFrame(getOutputStream(), byteArrayOf(1) + s.toByteArray())
+    private val badHello = """{"t":"hello","v":1,"device":"liar","key":"12345678","room":"","have":[]}"""
+
+    /** JSON nested so deep that the parser runs out of stack ended the app; a huge chat line fills the memory. */
+    @Test fun poisonedJson() {
+        val (h, dial) = host(); h.addPlayer("Ana"); val crashes = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
+        val old = Thread.getDefaultUncaughtExceptionHandler(); Thread.setDefaultUncaughtExceptionHandler { _, e -> crashes += e }
+        try {
+            val w = dial(); w.say("""{"t":""" + "[".repeat(19_000)); Thread.sleep(500)
+            val deep = dial(); deep.say("[".repeat(290_000)); Thread.sleep(500); assertEquals(emptyList<Throwable>(), crashes)
+            val v = dial(); v.say(badHello); v.say("""{"t":"add","id":5000,"name":"Eve"}"""); wait("Eve") { h.state.players.size == 2 }
+            v.say("""{"t":"chat","id":5000,"text":"${"x".repeat(100_000)}"}"""); wait("Eve thrown out", 5) { !h.state.players[1].connected }; assertTrue(h.state.chat.isEmpty())
+            listOf(w, deep, v).forEach { it.close() }
+        } finally { Thread.setDefaultUncaughtExceptionHandler(old) }
+        h.leave()
+    }
+
+    /** "NaN" can be read as a number but not written, so passing it on to the other phones threw on the host's main thread. */
+    @Test fun effectThatIsNotANumber() {
+        val (h, dial) = host(); h.addPlayer("Ana"); val w = dial(); w.say(badHello); w.say("""{"t":"add","id":5000,"name":"Eve"}"""); wait("Eve") { h.state.players.size == 2 }
+        h.setRules(Rules(clipIds = listOf("a2"))); h.advance(); h.startRecording()
+        val part = h.state.films[0].parts.first { it.playerId == 5000 }.id
+        w.say("""{"t":"blob","blob":1,"size":4,"kind":"voice","part":$part,"fx":[{"fx":"robot","amount":"NaN"}]}"""); Pipe.writeFrame(w.getOutputStream(), byteArrayOf(2, 0, 0, 0, 1, 1, 2, 3, 4))
+        wait("the voice") { h.state.part(part)!!.done }; assertEquals(emptyList<FxSlot>(), h.performance(part)!!.fx)
+        w.close(); h.leave()
+    }
+
+    /** The host's own encoder fails: its empty voice broke every guest's line, again after each reconnect. */
+    @Test fun hostCannotEncode() {
+        val hub = Hub(RuntimeEnvironment.getApplication(), "BCDF"); val fine = gear("host", true)
+        val h = HostSession(Gear(fine.device, fine.key, fine.cache, fine.clips, fine.clip, fine.pack, fine.install, { ByteArray(0) }, fine.decode), hub); open += h
+        h.addPlayer("Ana"); val g = guest("a") { lan.dial(Lan.parse("127.0.0.1:${hub.port}")!!) }; g.addPlayer("Cy"); wait("Cy") { h.state.players.size == 2 }
+        var trouble = false; g.listen { if (g.problem != null) trouble = true }
+        h.setRules(Rules(clipIds = listOf("a2"))); h.advance(); h.startRecording(); same("recording"); record(h); record(g)
+        wait("premiere") { g.state.phase == Phase.PREMIERE }; h.showFilm(0); wait("film", 8) { g.state.playCount == 1 }
+        assertFalse(trouble); assertFalse(g.loading); h.leave()
+    }
+
+    /** A vote cast while the line was dead got lost, while both phones went on waiting for the other. */
+    @Test fun voteSurvivesALostLine() {
+        val (h, dial) = host(); val ana = h.addPlayer("Ana"); val g = guest("a", dial = dial); val cy = g.addPlayer("Cy"); wait("Cy") { h.state.players.size == 2 }
+        h.setRules(Rules(clipIds = listOf("a2"))); h.advance(); h.startRecording(); same("recording"); record(h); record(g)
+        wait("premiere") { h.state.phase == Phase.PREMIERE }; h.openVoting(); same("voting")
+        lines["a"]!!.close(); wait("both notice") { g.problem != null && !h.state.player(cy)!!.connected }
+        g.vote(cy, g.state.votesFor(cy).first()); wait("the vote") { cy in h.state.voted }
+        h.vote(ana, h.state.votesFor(ana).first()); assertEquals(listOf(1, 1), h.state.players.map { it.score }); same("results"); h.leave()
+    }
+
+    /** A phone that can't show the film would never hand in its voice. */
+    @Test fun filmThatWontPlayHere() {
+        val (h, dial) = host(); h.addPlayer("Ana"); h.addPlayer("Bo")
+        val g = GuestSession(gear("a").let { Gear(it.device, it.key, it.cache, it.clips, it.clip, it.pack, { null }, it.encode, it.decode) }) { _, _ -> dial() }; open += g
+        g.start({ it.addPlayer("Cy") }, { fail(it) }); wait("Cy") { h.state.players.size == 3 }
+        h.setRules(Rules(clipIds = listOf("vid"))); h.advance(); h.startRecording(); record(h)
+        wait("premiere") { h.state.phase == Phase.PREMIERE }; assertEquals(1, h.state.films[0].parts.count { it.playerId < 0 }); assertNull(g.problem); h.leave()
+    }
+
+    /** The host opened a new room: the old address answers but turns us away. That must end some time. */
+    @Test fun givesUpOnARoomThatIsGone() {
+        val (h, dial) = host(); var stranger = false; val other = Hub(RuntimeEnvironment.getApplication(), "ZZZZ"); val o = HostSession(gear("other"), other)
+        val g = GuestSession(gear("a"), 4_000_000_000) { _, _ -> (if (stranger) lan.dial(Lan.parse("127.0.0.1:${other.port}")!!) else dial()).also { lines["a"] = it } }
+        var ready = false; g.start({ ready = true }, { fail(it) }); wait("in") { ready }
+        stranger = true; lines["a"]!!.close(); wait("the end", 15) { g.problem == "play.roomGone" }
+        g.leave(); o.leave(); h.leave()
+    }
+
+    /** A phone on bad Wi-Fi needs the newest snapshot, not the five hundred before it. */
+    @Test fun slowPhoneSkipsOldNews() {
+        val server = java.net.ServerSocket(0); val far = Socket("127.0.0.1", server.localPort); var gone = false
+        val p = Pipe(server.accept(), {}, { _, _ -> }, { gone = true }); p.start()
+        val pad = "x".repeat(50_000); repeat(700) { p.send(JSONObject().put("t", "state").put("n", it).put("pad", pad)) }
+        val from = java.io.DataInputStream(far.getInputStream()); var last = -1; var count = 0
+        while (last < 699) { val f = Pipe.readFrame(from); if (f.isNotEmpty()) { last = JSONObject(f.decodeToString(1)).getInt("n"); count++ } }
+        assertFalse(gone); assertTrue("$count sent", count < 700); p.close(); far.close(); server.close()
+    }
+
     /** A guest that lies: other people's players, wrong types, garbage, too much. The room must not care. */
     @Test fun liar() {
         val (h, dial) = host()

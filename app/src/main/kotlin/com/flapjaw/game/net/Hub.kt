@@ -29,7 +29,7 @@ class Hub(private val ctx: Context, val code: String) {
     private val pipes = ConcurrentHashMap<Int, Pipe>()
     private val lock = lan.multicastLock()
     @Volatile private var closed = false
-    private var ears: DatagramSocket? = null
+    @Volatile private var ears: DatagramSocket? = null
     val port: Int get() = server.localPort
     /** What a guest can type to get here. Follows the phone when it changes Wi-Fi or turns on its hotspot. */
     @Volatile var address = ownAddress(); private set
@@ -49,8 +49,9 @@ class Hub(private val ctx: Context, val code: String) {
                 if (pipes.size >= 24) { s.close(); continue }
                 val id = next++
                 try {
-                    val pipe = Pipe(s, { o -> if (o.getString("t") == "peek") drop(id, JSONObject(ad)) else events.onJson(id, o) }, { b, f -> events.onChunk(id, b, f) }, { pipes.remove(id); events.onGone(id) })
+                    val pipe = Pipe(s, { o -> if (o.getString("t") == "peek") drop(id, JSONObject(ad)) else events.onJson(id, o) }, { b, f -> events.onChunk(id, b, f) }, { pipes.remove(id); events.onGone(id) }, MAX_GUEST_NEWS)
                     pipes[id] = pipe; pipe.start()
+                    if (closed) pipe.finish() // came in while end() was hanging up on the others
                 } catch (_: Exception) { pipes.remove(id); s.close() }
             }
         }

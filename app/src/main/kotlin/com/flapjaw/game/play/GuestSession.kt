@@ -12,14 +12,12 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.concurrent.thread
 import kotlin.random.Random
 
-/** Long enough for a phone call in the middle of a game. */
-private const val GIVE_UP_NS = 300_000_000_000L
-
 /**
  * A phone in someone else's room. Shows the host's snapshots, sends wishes, and calls again when the line drops.
  * [dial] blocks and gets the number of failed calls in a row and the code of the room we were in ("" at first).
+ * [patience], in ns, is long enough for a phone call in the middle of a game.
  */
-class GuestSession(gear: Gear, private val dial: (Int, String) -> Socket) : PhoneSession(gear) {
+class GuestSession(gear: Gear, private val patience: Long = 300_000_000_000L, private val dial: (Int, String) -> Socket) : PhoneSession(gear) {
     override var state = RoomState(); private set
     override val isHost get() = false
     override val loading get() = state.phase == Phase.PREMIERE && state.films.any { f -> f.parts.any { it.done && it.id !in takes && it.id !in broken } }
@@ -32,9 +30,14 @@ class GuestSession(gear: Gear, private val dial: (Int, String) -> Socket) : Phon
     /** First snapshot on a new line still to come. */
     private var fresh = true
     @Volatile private var tries = 0
+    @Volatile private var deadline = 0L
     /** Own takes the host has not confirmed yet. */
     private val unsent = HashMap<Int, Blob>()
+    /** The same for votes: who for which part. */
+    private val votes = HashMap<Int, Int>()
     private val broken = HashSet<Int>()
+    /** Films this phone could not take in or can't show. */
+    private val unplayable = HashSet<String>()
     private val asked: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
     /** The newest snapshot as the network thread knows it, a little ahead of [state]. */
     @Volatile private var seen = state
@@ -63,11 +66,12 @@ class GuestSession(gear: Gear, private val dial: (Int, String) -> Socket) : Phon
         pipe = null
         if (ended) return
         if (onFail != null) return end("play.noConnection")
+        // Lines that never brought a snapshot (another room at the old address) don't start the clock again
+        if (problem == null) deadline = System.nanoTime() + patience
         problem = "play.reconnecting"; tell()
         val code = state.code
         thread(name = "flapjaw-redial") {
-            val until = System.nanoTime() + GIVE_UP_NS
-            while (!over && !ended && System.nanoTime() < until) {
+            while (!over && !ended && System.nanoTime() < deadline) {
                 Thread.sleep(1_000)
                 try { arrived(dial(tries++, code)); return@thread } catch (_: Exception) {}
             }
@@ -96,24 +100,37 @@ class GuestSession(gear: Gear, private val dial: (Int, String) -> Socket) : Phon
         state = s; problem = null
         forgetOldTakes()
         unsent.keys.retainAll { id -> s.part(id)?.let { !it.done && it.playerId >= 0 } == true }
+        votes.entries.removeAll { (p, part) -> s.phase != Phase.VOTING || p in s.voted || s.part(part) == null }
         tries = 0
-        if (fresh) { fresh = false; unsent.values.forEach { pipe?.send(it) } }
-        s.films.map { it.clipId }.distinct().forEach { if (clip(it) == null && asked.add(it)) say("clip") { put("id", it) } }
+        if (fresh) { fresh = false; unsent.values.forEach { pipe?.send(it) }; votes.forEach { (p, part) -> sayVote(p, part) } }
+        passOn()
+        s.films.map { it.clipId }.distinct().forEach { if (it !in unplayable && clip(it) == null && asked.add(it)) say("clip") { put("id", it) } }
         val ready = onReady; onReady = null; onFail = null
         ready?.invoke(this)
         tell()
     }
 
+    /** Nobody here can speak to a film this phone can't show, so the app mumbles and the room doesn't wait. */
+    private fun passOn() {
+        if (state.phase != Phase.RECORDING) return
+        state.films.filter { it.clipId in unplayable }.flatMap { it.parts }.filter { !it.done && state.player(it.playerId)?.device == device }.forEach { p -> say("giveUp") { put("part", p.id) } }
+    }
+    private fun noFilm(id: String) { unplayable += id; passOn() }
+
     private fun expect(head: JSONObject, size: Long): OutputStream? = when (head.getString("kind")) {
         "voice" -> if (size <= MAX_VOICE && head.getJSONArray("parts").ints().any { seen.part(it) != null }) Bytes() else null
-        "clip" -> if (size <= MAX_FLAP && head.getString("id") in asked && gear.cache.usableSpace > size * 3) Download(File.createTempFile("clip", ".flap", gear.cache)) else null
+        "clip" -> head.getString("id").let { id -> when {
+            size > MAX_FLAP || id !in asked -> null
+            gear.cache.usableSpace <= size * 3 -> { ui { noFilm(id) }; null }
+            else -> Download(File.createTempFile("clip", ".flap", gear.cache))
+        } }
         else -> null
     }
 
     private fun received(head: JSONObject, out: OutputStream) {
         if (out is Download) work {
             val c = runCatching { gear.install(out.file) }.getOrNull(); out.file.delete()
-            if (c != null) ui { keepClip(head.getString("id"), c); tell() }
+            ui { head.getString("id").let { if (c != null) keepClip(it, c) else noFilm(it) }; tell() }
         }
         else {
             val ids = head.getJSONArray("parts").ints(); val fx = RoomJson.readFx(head.getJSONArray("fx"))
@@ -142,7 +159,8 @@ class GuestSession(gear: Gear, private val dial: (Int, String) -> Socket) : Phon
     override fun renamePlayer(id: Int, name: String) = say("rename") { put("id", id); put("name", name) }
     override fun chat(playerId: Int, text: String) = say("chat") { put("id", playerId); put("text", text) }
     override fun mini(playerId: Int, move: String) = say("mini") { put("id", playerId); put("move", move) }
-    override fun vote(playerId: Int, votedPart: Int) = say("vote") { put("id", playerId); put("part", votedPart) }
+    override fun vote(playerId: Int, votedPart: Int) { votes[playerId] = votedPart; sayVote(playerId, votedPart) }
+    private fun sayVote(playerId: Int, part: Int) = say("vote") { put("id", playerId); put("part", part) }
 
     override fun submit(partId: Int, performance: Performance) {
         val part = state.part(partId) ?: return

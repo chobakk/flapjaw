@@ -24,6 +24,8 @@ class HostSession(gear: Gear, private val hub: Hub?, rnd: Random = Random.Defaul
         val backlog = AtomicInteger()
         val sent = HashSet<Int>()
         val got = HashSet<Int>()
+        /** Films it asked for; each is sent once per line. */
+        val films = HashSet<String>()
         /** Parts being received or decoded. */
         val taking: MutableSet<Int> = Collections.newSetFromMap(ConcurrentHashMap<Int, Boolean>())
         val inbox = Inbox({ head, size -> expect(this, head, size) }, { head, out -> received(this, head, (out as Bytes).toByteArray()) })
@@ -77,7 +79,11 @@ class HostSession(gear: Gear, private val hub: Hub?, rnd: Random = Random.Defaul
     override fun submit(partId: Int, performance: Performance) = change {
         if (!submit(device, partId)) return@change
         val ids = keep(partId, performance)
-        if (hub != null) work { runCatching { gear.encode(performance.pcm) }.onSuccess { bytes -> ui { publish(ids, bytes, performance) } } }
+        if (hub != null) work {
+            // When the encoder fails, one byte that is no voice: the other phones mumble this part and don't wait for it
+            val bytes = runCatching { gear.encode(performance.pcm) }.getOrNull()?.takeIf { it.isNotEmpty() } ?: ByteArray(1)
+            ui { publish(ids, bytes, performance) }
+        }
     }
 
     private fun keep(partId: Int, p: Performance): List<Int> = state.twins(partId).map { it.id }.onEach { takes[it] = p }
@@ -154,7 +160,7 @@ class HostSession(gear: Gear, private val hub: Hub?, rnd: Random = Random.Defaul
             "mini" -> change { mini(dev, o.getInt("id"), o.getString("move")) }
             "vote" -> change { vote(dev, o.getInt("id"), o.getInt("part")) }
             "giveUp" -> change { giveUp(dev, o.getInt("part")) }
-            "got" -> { p.got += o.getJSONArray("parts").ints().take(64); showWhenReady() }
+            "got" -> { p.got += o.getJSONArray("parts").ints().filter { state.part(it) != null }; showWhenReady() }
             "clip" -> sendClip(p, o.getString("id"))
             "leave" -> { p.device = ""; keys.remove(dev); hub?.drop(p.id); change { phoneLeft(dev) }; showWhenReady() }
         }
@@ -204,7 +210,7 @@ class HostSession(gear: Gear, private val hub: Hub?, rnd: Random = Random.Defaul
 
     /** Phones ask at nearly the same moment, so wait a blink and send one copy to all of them. */
     private fun sendClip(p: Peer, id: String) {
-        if (state.films.none { it.clipId == id }) return
+        if (state.films.none { it.clipId == id } || !p.films.add(id)) return
         wanted[id]?.let { it += p.id; return }
         wanted[id] = hashSetOf(p.id)
         main.postDelayed({

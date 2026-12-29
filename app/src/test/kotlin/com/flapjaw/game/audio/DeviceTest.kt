@@ -92,6 +92,8 @@ class DeviceTest {
         for (bad in listOf(ByteArray(0), ByteArray(7), ByteArray(500) { it.toByte() }, good.copyOf(good.size - 1), good.copyOf(9),
             good.copyOf(8), good.copyOf().also { it[4] = 127 }, good.copyOf().also { it[4] = -1 }, good.copyOf().also { it[5] = 0x7f }))
             assertEquals(0, Codec.decode(bad).size)
+        // Two million one-byte frames for a voice of no length: the decoder would be busy for minutes
+        assertNull(Codec.parse(good.copyOf(8).also { it.fill(0, 4, 8) } + ByteArray(6_000_000) { if (it % 3 == 1) 1 else 0 }))
         repeat(300) { val b = good.copyOf(); repeat(3) { b[r.nextInt(b.size)] = r.nextInt().toByte() }; Codec.decode(b) }
     }
 

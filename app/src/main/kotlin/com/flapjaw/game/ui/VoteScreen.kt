@@ -11,7 +11,7 @@ import com.flapjaw.game.play.localPlayers
 import com.flapjaw.game.play.votesFor
 
 /** Parts that can get votes this round. */
-fun RoomState.ballot(): List<Part> = films.flatMap { f -> f.parts.filter { it.playerId >= 0 && (rules.mode != GameMode.VERSUS || it.role == f.duelRole) } }
+fun RoomState.ballot(): List<Part> = films.flatMap { f -> f.parts.filter { it.playerId >= 0 && (f.duelRole < 0 || it.role == f.duelRole) } }
 
 /** Just the spoken stretches of a take, one after the other. */
 fun spoken(pcm: ShortArray, cues: List<Cue>): ShortArray {
