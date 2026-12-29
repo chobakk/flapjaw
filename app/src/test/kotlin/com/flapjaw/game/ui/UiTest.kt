@@ -1,0 +1,205 @@
+package com.flapjaw.game.ui
+
+import android.Manifest
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.TextView
+import com.flapjaw.game.MainActivity
+import com.flapjaw.game.Shot
+import com.flapjaw.game.T
+import com.flapjaw.game.audio.*
+import com.flapjaw.game.editor.ClipStore
+import com.flapjaw.game.model.*
+import com.flapjaw.game.play.RoomAd
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+import java.io.File
+import java.util.concurrent.TimeUnit
+
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xhdpi")
+class UiTest {
+    private lateinit var act: MainActivity
+    private var prefix = ""
+
+    private fun start(name: String): MainActivity {
+        prefix = name; shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        calm(); act = Shot.app(); stock(); return act
+    }
+    /** Frames come only as test time passes; otherwise a running film would keep the looper busy for ever. */
+    private fun calm() { org.robolectric.shadows.ShadowChoreographer.setPaused(true); org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(40)) }
+    private fun settle(ms: Long = 0) { repeat(4) { Thread.sleep(20); ShadowLooper.idleMainLooper(45, TimeUnit.MILLISECONDS) }; if (ms > 0) ShadowLooper.idleMainLooper(ms, TimeUnit.MILLISECONDS) }
+    private fun shot(name: String, still: Boolean = false) { if (!still) settle(); Shot.save(act.root, prefix + name) }
+    private fun all(v: View = act.root): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
+    private fun find(s: String) = all().lastOrNull { it.isShown && ((it as? TextView)?.text?.toString() == s || it.contentDescription?.toString() == s) }
+    private fun tap(key: String, vararg a: Any) {
+        var v: View? = find(T(key, *a)) ?: throw AssertionError("no \"${T(key, *a)}\" among " + all().filterIsInstance<TextView>().map { it.text })
+        while (v != null && !v.hasOnClickListeners()) v = v.parent as? View
+        assertNotNull("${T(key, *a)} cannot be tapped", v); assertTrue(v!!.isEnabled); v.performClick(); settle()
+    }
+    private fun sees(key: String, vararg a: Any) = assertNotNull("\"${T(key, *a)}\" is not on the page: " + all().filterIsInstance<TextView>().map { it.text }, find(T(key, *a)))
+    private inline fun <reified S : Screen> on(): S { settle(); val t = act.top; assertTrue("on $t, not ${S::class.java}", t is S); return t as S }
+    private fun voice(ms: Int) = ShortArray(msToSamples(ms)) { ((it % 200 - 100) * 60).toShort() }
+
+    /** Home, the shared-phone game from names to winner, with a picture of each page. */
+    private fun sharedWalk(names: List<String>, small: Boolean = false) {
+        shot("01-home")
+        tap("home.how"); shot("02-how"); act.back()
+        val s = FakeSession(act, true, ""); Game(act, s, true).open()
+        shot("03-names-empty")
+        names.forEach { n -> all().filterIsInstance<EditText>().first().setText(n); tap("lobby.add") }
+        assertEquals(names, s.state.players.map { it.name }); shot("04-names")
+        tap("rules.change"); on<RulesScreen>(); tap("rules.rounds.n".let { "rules.fewer" }); shot("05-rules")
+        assertEquals(1, s.state.rules.rounds); tap("ok")
+        tap("lobby.start"); on<CastScreen>(); shot("06-cast")
+        tap("cast.go")
+        val clip = SceneBookClip(s)
+        s.state.films.flatMap { it.parts }.filter { it.playerId >= 0 }.forEachIndexed { i, p ->
+            val r = on<RecordScreen>(); val n = s.state.player(p.playerId)!!.name
+            assertEquals(p.id, r.part!!.id); assertNull("the note must stay hidden", if (p.note.isEmpty()) null else find(p.note))
+            if (i == 0) shot("07-gate"); tap("gate.go", n)
+            if (i == 0) { shot("08-role"); tap("card.watch"); settle(6000); shot("09-watch"); tap("tape.skip"); shot("10-count"); val t0 = android.os.SystemClock.uptimeMillis(); while (r.step == RecordScreen.Step.COUNT) { ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS); if (android.os.SystemClock.uptimeMillis() - t0 > 9000) break }; assertEquals(RecordScreen.Step.TAPE, r.step); settle(); r.follow(clip.roles[p.role].cues[0].startMs + 700); act.root.run { measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)); layout(0, 0, width, height) }; shot("11-record", still = true) }
+            r.took(voice(recordMs(clip, clip.roles[p.role]))); settle(); assertEquals(RecordScreen.Step.REVIEW, r.step)
+            assertEquals(msToSamples(clip.lengthMs), g(r).takes[p.id]!!.pcm.size)
+            if (i == 0) {
+                shot("12-review"); tap("review.fx"); shot("13-booth-empty")
+                FxRack.all.take(3).forEach { tap("fx.$it") }; shot("14-booth")
+                tap("booth.up", T("fx." + FxRack.all[2])); assertEquals(FxRack.all[2], g(r).takes[p.id]!!.fx[1].fx)
+                tap("booth.done"); shot("15-review-fx")
+            }
+            tap("review.send"); assertTrue("submit ${p.id}" in s.calls)
+        }
+        val prem = on<PremiereScreen>(); shot("16-premiere"); tap("premiere.go"); assertEquals(PremiereScreen.Step.TITLE, prem.step); shot("17-title")
+        settle(3500); assertEquals(PremiereScreen.Step.FILM, prem.step); shot("18-film")
+        prem.finished(); shot("19-credits")
+        tap("premiere.vote"); val v = on<VoteScreen>(); shot("20-vote-gate")
+        s.state.players.forEachIndexed { i, p ->
+            assertEquals(p.id, v.voter!!.id); if (names.size > 1) tap("gate.go", p.name)
+            val pick = s.state.ballot().first { it.playerId != p.id }
+            tapPart(s, pick); if (i == 0) shot("21-vote"); tap("vote.go", s.state.player(pick.playerId)!!.name)
+        }
+        on<ResultsScreen>(); settle(6000); shot("22-results"); tap("results.final")
+        on<FinalScreen>(); shot("23-final"); tap("final.again"); on<LobbyScreen>()
+        assertTrue(act.top!!.backPressed()); shot("24-leave"); tap("leave.yes")
+        assertTrue(s.left); assertEquals(0, s.listeners); on<HomeScreen>()
+    }
+    private fun g(s: GameScreen) = s.g
+    private fun SceneBookClip(s: FakeSession) = s.clip(s.state.films[0].clipId)!!
+    private fun tapPart(s: FakeSession, p: Part) { var v: View? = all().first { it.isShown && it.hasOnClickListeners() && it !is android.widget.Button && all(it).any { t -> (t as? TextView)?.text == s.state.player(p.playerId)!!.name } }; v!!.performClick(); settle() }
+
+    @Test fun shared() { start("a-"); sharedWalk(listOf("Mira", "Jonas", "Tilly")) }
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun sharedSmall() { start("s-"); sharedWalk(listOf("Mira", "Bartholomew Long", "Tilly", "Ed", "Noor", "Sam", "Pia", "Max")) }
+    @Test fun sharedRtl() {
+        start("r-")
+        // Any Arabic-script words do: this checks layout, and is 40% longer than English on purpose
+        val word = listOf("سلام", "دوستان", "بازی", "صدا", "فیلم", "بگو", "گوشی", "نقش"); var i = 0
+        val test = T.english().mapValues { (_, v) -> val slots = Regex("\\{\\d}").findAll(v).joinToString(" ") { it.value }; val b = StringBuilder(slots); while (b.length < v.length * 1.3) b.append(' ').append(word[i++ % 8]); b.toString().trim() + if (v.length < 25) " ${i}" else "" }
+        T.userFile(act, "fa").writeText(JSONObject(test).toString()); T.load(act, "fa"); act.home()
+        sharedWalk(listOf("مینا", "سارا", "Tilly"))
+        T.userFile(act, "fa").delete()
+    }
+
+    /** Pages that only several phones have, as host and as guest. */
+    @Test fun rooms() {
+        start("b-"); act.prefs.name = "Mira"
+        tap("home.open"); shot("01-open"); act.back(); tap("home.join"); shot("02-join"); act.back()
+        val s = FakeSession(act, true, "KWMP", listOf("Jonas", "Tilly")); s.addPlayer("Mira"); Game(act, s, false).open()
+        shot("03-lobby")
+        tap("lobby.chat"); s.poke { it.copy(chat = listOf(ChatLine(1, "Jonas", "Is the soup film in it?"))) }
+        all().filterIsInstance<EditText>().first().setText("It is. Bring napkins."); tap("chat.send"); assertEquals(2, s.state.chat.size); shot("04-chat"); act.back()
+        s.setRules(s.state.rules.copy(casting = Casting.HOST, mode = GameMode.VERSUS)); s.cast(duel = true); on<CastScreen>(); shot("05-cast-duel")
+        tapSwap(s); shot("06-swap"); tap("app.cancel")
+        // The recording starts while a sheet is open and this phone's part is third
+        s.startRecording(); val r = on<RecordScreen>(); assertEquals(RecordScreen.Step.CARD, r.step); shot("07-role")
+        r.took(voice(24000)); settle(); tap("review.send"); assertEquals(RecordScreen.Step.WAIT, r.step); s.done(s.state.films[0].parts[0].id); shot("08-waiting")
+        tap("wait.skip"); shot("09-skip"); tap("wait.skip.yes"); assertTrue("skip" in s.calls)
+        on<PremiereScreen>(); tap("premiere.go"); settle(3500); (act.top as PremiereScreen).finished(); shot("10-credits-two"); tap("premiere.next"); settle(3500)
+        (act.top as PremiereScreen).finished(); tap("premiere.vote"); on<VoteScreen>(); shot("11-vote-duel")
+        s.problem = "app.cancel"; s.poke { it.copy(voted = listOf(3)) }; shot("12-vote-wait")
+    }
+    private fun tapSwap(s: FakeSession) { val p = s.state.films[0].parts[0]; tap("cast.swap.one", s.clip(s.state.films[0].clipId)!!.roles[p.role].name, s.state.player(p.playerId)!!.name) }
+
+    @Test fun guest() {
+        start("c-"); val s = FakeSession(act, false, "KWMP", listOf("Jonas", "Tilly")); s.addPlayer("Mira"); Game(act, s, false).open(); shot("01-lobby")
+        act.go(ChatScreen(g(act.top as GameScreen)))
+        s.cast(); on<CastScreen>(); shot("02-cast"); s.startRecording(); on<RecordScreen>()
+        s.skipWaiting(); on<PremiereScreen>(); shot("03-premiere"); s.showFilm(0); settle(14_000); settle(4000)
+        assertEquals("a guest still sees the film when a voice never arrives", PremiereScreen.Step.FILM, (act.top as PremiereScreen).step)
+        act.top!!.paused(); assertEquals(PremiereScreen.Step.CREDITS, (act.top as PremiereScreen).step); shot("04-credits")
+        s.openVoting(); s.poke { it.copy(phase = Phase.RESULTS, tally = emptyMap()) }; on<ResultsScreen>(); settle(5000); shot("05-results")
+        s.poke { it.copy(phase = Phase.FINAL) }; on<FinalScreen>(); shot("06-final")
+    }
+
+    @Test fun settings() {
+        start("d-"); tap("home.settings"); shot("01-settings"); tap(Lang.name("en").let { "set.mic.open" }); shot("02-mic")
+        val m = on<MicScreen>(); val claps = ShortArray(msToSamples(7300)); for (i in 0 until 8) for (k in 0 until 900) claps[msToSamples(1500 + i * 700 + 60) + k] = 12000
+        m.heard(claps); assertEquals(60, act.prefs.micDelayMs); shot("03-mic-set"); act.back()
+        act.go(LanguageScreen(act)); shot("04-language"); tap("lang.save"); shot("05-which"); act.top!!.backPressed(); act.back(); tap("set.fonts"); shot("06-fonts")
+        act.back(); act.back(); act.go(HomeScreen(act)); shot("07-home")
+    }
+
+    @Test fun fullScreenIsLandscape() {
+        calm(); val c = Robolectric.buildActivity(MainActivity::class.java).setup(); act = c.get(); prefix = "e-"; stock()
+        val s = FakeSession(act, true, ""); Game(act, s, true).open(); s.addPlayer("Mira"); s.addPlayer("Jonas"); s.cast(); settle(); s.startRecording(); s.skipWaiting(); on<PremiereScreen>(); s.showFilm(0); settle(3500)
+        tap("cinema.full"); assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, act.requestedOrientation)
+        RuntimeEnvironment.setQualifiers("w891dp-h411dp-land-xhdpi"); c.configurationChange(); shot("01-full")
+        assertTrue(act.top!!.backPressed()); assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, act.requestedOrientation); assertFalse(s.left)
+    }
+
+    /** Whatever phase the state jumps to, from whatever page or sheet, the right page is up and nothing crashes. */
+    @Test fun neverDeadEnds() {
+        start("x-"); val s = FakeSession(act, true, "ABCD", listOf("Jonas")); s.addPlayer("Mira"); s.addPlayer("Tilly"); Game(act, s, false).open(); s.cast()
+        val base = s.state; val parts = base.films.flatMap { it.parts }; val rnd = java.util.Random(7)
+        val pages = mapOf(Phase.LOBBY to LobbyScreen::class.java, Phase.CASTING to CastScreen::class.java, Phase.RECORDING to RecordScreen::class.java, Phase.PREMIERE to PremiereScreen::class.java, Phase.VOTING to VoteScreen::class.java, Phase.RESULTS to ResultsScreen::class.java, Phase.FINAL to FinalScreen::class.java)
+        repeat(120) {
+            val ph = Phase.values()[rnd.nextInt(7)]
+            s.poke { base.copy(phase = ph, round = 1 + rnd.nextInt(3), openParts = if (ph == Phase.RECORDING) parts.filter { it.playerId >= 0 && rnd.nextBoolean() }.map { it.id } else emptyList(), playCount = rnd.nextInt(3), voted = if (rnd.nextBoolean()) listOf(2) else emptyList(), films = if (ph == Phase.LOBBY) emptyList() else base.films) }
+            ShadowLooper.idleMainLooper(90 + rnd.nextInt(900).toLong(), TimeUnit.MILLISECONDS)
+            assertEquals(pages[ph], act.top!!.javaClass)
+            when (rnd.nextInt(5)) { 0 -> act.top!!.backPressed(); 1 -> act.top!!.paused(); 2 -> { all().filter { it.isShown && it.hasOnClickListeners() && it.isEnabled }.let { v -> if (v.isNotEmpty()) v[rnd.nextInt(v.size)].let { x -> if ((x as? TextView)?.text != T("leave.yes")) x.performClick() } }; settle() } }
+            while (act.top !is GameScreen) act.back()
+        }
+        act.home(); assertTrue(s.left); assertEquals(0, s.listeners)
+    }
+
+    /** An IN_TURNS part can be taken away while its player is recording. */
+    @Test fun skippedWhileRecording() {
+        start("y-"); val s = FakeSession(act, true, ""); s.addPlayer("Mira"); s.addPlayer("Jonas"); Game(act, s, true).open(); s.cast(); s.startRecording(); val r = on<RecordScreen>()
+        tap("gate.go", "Mira"); tap("card.record.now"); s.done(s.state.films[0].parts[0].id); settle()
+        assertEquals(RecordScreen.Step.GATE, r.step); assertEquals("Jonas", s.state.player(r.part!!.playerId)!!.name)
+    }
+
+    @Test fun everyTextExists() {
+        start("z-"); val used = File("app/src/main/kotlin/com/flapjaw/game/ui").listFiles()!!.flatMap { f -> Regex("\"((?:home|how|set|lang|mic|door|open|join|leave|lobby|chat|rules|cast|film|gate|card|tape|rec|busy|review|booth|wait|premiere|cinema|credits|reels|vote|results|final|app)\\.[a-z0-9.]+)\"").findAll(f.readText()).map { it.groupValues[1] } }.toSet()
+        assertTrue(used.size > 150); assertEquals(emptyList<String>(), used.filter { it !in T.english() && it != "lang.code" })
+    }
+
+    @Test fun translationFiles() {
+        val en = mapOf("a" to "Hi {0}", "b" to "Bye", "c" to "Go")
+        val (code, t) = Lang.clean("""{"lang.code":"de","a":"Hallo {0}","b":"","c":5,"evil":"x"}""", en)!!
+        assertEquals("de", code); assertEquals(mapOf("a" to "Hallo {0}"), t)
+        assertNull(Lang.clean("""{"lang.code":"de","a":"no slot"}""", en)); assertNull(Lang.clean("not json", en)); assertNull(Lang.clean("""{"lang.code":"../x","b":"y"}""", en)); assertNull(Lang.clean("""{"b":"y"}""", en))
+        start("z-"); val again = Lang.clean(Lang.export("fr"), T.english())!!; assertEquals("fr", again.first); assertEquals(T.english().filterValues { it.isNotBlank() }.size, again.second.size)
+    }
+
+    @Test fun soundHelpers() {
+        val beats = List(8) { 1500 + it * 700 }; val pcm = ShortArray(msToSamples(7300)) { ((it % 7) * 20).toShort() }
+        assertNull("noise is not clapping", clapDelay(pcm, beats))
+        beats.forEachIndexed { i, b -> if (i != 3) for (k in 0 until 1200) pcm[msToSamples(b + 120 + i) + k] = 15000 }
+        assertEquals(120.0, clapDelay(pcm, beats)!!.toDouble(), 10.0)
+        assertArrayEquals(shortArrayOf(49, 50, 0), shift(ShortArray(51) { it.toShort() }, 1).copyOfRange(1, 4).let { shortArrayOf(it[0], it[1], it[2]) })
+        assertEquals(0, shift(ShortArray(100) { 9 }, -1)[47].toInt()); assertEquals(9, shift(ShortArray(100) { 9 }, -1)[48].toInt())
+        val long = ShortArray(msToSamples(10_000)) { samplesToMs(it).toShort() }
+        val s = spoken(long, listOf(Cue(1000, 2000), Cue(2100, 3000), Cue(9000, 12_000)))
+        assertEquals(msToSamples(2600 + 1200), s.size); assertEquals(800, s[0].toInt()); assertEquals(long.size, spoken(long, emptyList()).size)
+    }
+}
