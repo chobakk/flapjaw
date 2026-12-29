@@ -1,0 +1,353 @@
+package com.flapjaw.game.device
+
+import android.app.Activity
+import android.app.Instrumentation
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.SystemClock
+import android.util.Log
+import android.view.FrameMetrics
+import android.view.TextureView
+import android.view.View
+import android.view.ViewGroup
+import android.view.Window
+import android.widget.FrameLayout
+import com.flapjaw.game.MainActivity
+import com.flapjaw.game.Prefs
+import com.flapjaw.game.audio.*
+import com.flapjaw.game.editor.*
+import com.flapjaw.game.model.*
+import com.flapjaw.game.net.Lan
+import com.flapjaw.game.play.*
+import com.flapjaw.game.scenes.SceneBook
+import com.flapjaw.game.ui.StageView
+import com.flapjaw.game.ui.mixFilm
+import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
+import kotlin.math.*
+
+/**
+ * Checks on a real phone what the simulated tests can't: codecs, sound, microphone, video, sockets, memory, frame times.
+ * Runs inside the app. Build with ./build.sh devicetest, start with
+ *   adb shell am instrument -w [-e only codec,player] com.flapjaw.game.devicetest/com.flapjaw.game.device.DeviceTests
+ * Test videos (tools/test-videos.sh) are in the assets.
+ */
+class DeviceTests : Instrumentation() {
+    private lateinit var only: List<String>
+    private lateinit var act: MainActivity
+    private val app get() = targetContext
+    private var passed = 0; private val failed = ArrayList<String>()
+
+    override fun onCreate(b: Bundle?) { super.onCreate(b); only = b?.getString("only").orEmpty().split(',').filter { it.isNotEmpty() }; start() }
+
+    override fun onStart() {
+        say("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), ${Build.MANUFACTURER} ${Build.MODEL}, ${Runtime.getRuntime().availableProcessors()} cores, heap ${Runtime.getRuntime().maxMemory() shr 20} MB")
+        act = startActivitySync(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        check("codec", ::codec); check("player", ::player); check("recorder", ::recorder); check("bed", ::bed); check("mediaSound", ::mediaSound)
+        check("importTurned") { import("turned.mp4", 2500, 9000) }
+        check("importHevc") { import("hevc.mp4", 1000, 6000) }
+        check("video", ::video); check("pack", ::pack); check("sessions", ::sessions)
+        for (id in SceneBook.scenes.map { it.clip.id }) check("frames.$id") { frames(id) }
+        check("importLong", ::importLong); check("memory", ::memory)
+        say("RESULT passed $passed, failed ${failed.size} $failed")
+        finish(if (failed.isEmpty()) Activity.RESULT_OK else 1, Bundle())
+    }
+
+    // ---- small tools ----
+    private fun say(s: String) { Log.i("fjtest", s); sendStatus(0, Bundle().apply { putString(REPORT_KEY_STREAMRESULT, s + "\n") }) }
+    private fun check(name: String, f: () -> Unit) {
+        if (only.isNotEmpty() && only.none { name.startsWith(it) }) return
+        val t = SystemClock.elapsedRealtime()
+        try { f(); passed++; say("PASS $name (${SystemClock.elapsedRealtime() - t} ms)") }
+        catch (e: Throwable) { failed += name; Log.e("fjtest", name, e); say("FAIL $name: $e\n" + e.stackTrace.take(8).joinToString("\n") { "    at $it" }) }
+    }
+    private fun must(ok: Boolean, what: () -> String) { if (!ok) throw AssertionError(what()) }
+    private fun near(what: String, got: Number, want: Number, by: Number) = must(abs(got.toDouble() - want.toDouble()) <= by.toDouble()) { "$what is $got, not $want (±$by)" }
+    private fun <R> main(f: () -> R): R { var r: Result<R>? = null; runOnMainSync { r = runCatching(f) }; return r!!.getOrThrow() }
+    private fun until(what: String, seconds: Int, ok: () -> Boolean) {
+        val end = SystemClock.elapsedRealtime() + seconds * 1000L
+        while (!main(ok)) { must(SystemClock.elapsedRealtime() < end) { "waited $seconds s for $what" }; Thread.sleep(20) }
+    }
+    private inline fun <R> timed(f: () -> R): Pair<R, Long> { val t = SystemClock.elapsedRealtime(); val r = f(); return r to SystemClock.elapsedRealtime() - t }
+
+    private fun speech(ms: Int, seed: Int = 1) = Mumble.voice(Role("x$seed", "", 0, (0 until ms / 3000 + 1).map { Cue(it * 3000 + 200, min(ms, it * 3000 + 2500)) }.filter { it.endMs - it.startMs > 200 }), ms, seed)
+    /** Samples by which [b] runs behind [a], up to [by] either way, and how alike they are there (1 is the same). */
+    private fun lag(a: ShortArray, b: ShortArray, by: Int): Pair<Int, Double> {
+        // The loudest second and a half is enough
+        val n = min(a.size, RATE * 3 / 2); val step = RATE / 4
+        val from = (0..a.size - n step step).maxByOrNull { f -> var s = 0.0; for (i in f until f + n step 7) s += a[i].toDouble() * a[i]; s }!!
+        var best = 0; var top = -2.0
+        for (d in -by..by) {
+            var ab = 0.0; var aa = 1.0; var bb = 1.0
+            for (i in from until from + n step 3) { val y = if (i + d in b.indices) b[i + d].toDouble() else 0.0; val x = a[i].toDouble(); ab += x * y; aa += x * x; bb += y * y }
+            val s = ab / sqrt(aa * bb); if (s > top) { top = s; best = d }
+        }
+        return best to top
+    }
+    private fun rms(x: ShortArray): Double { var s = 0.0; for (v in x) s += v.toDouble() * v; return sqrt(s / max(1, x.size)) }
+
+    /** Highest heap use while [f] runs, in MB. */
+    private fun <R> peak(f: () -> R): Pair<R, Long> {
+        val rt = Runtime.getRuntime(); System.gc(); Thread.sleep(200); System.gc()
+        val on = AtomicBoolean(true); var top = 0L
+        val t = thread(name = "heap") { while (on.get()) { top = max(top, rt.totalMemory() - rt.freeMemory()); Thread.sleep(10) } }
+        try { return f() to (top shr 20) } finally { on.set(false); t.join() }
+    }
+
+    // ---- sound ----
+    private fun codec() {
+        for (ms in listOf(20, 1000, 22_300, MAX_CLIP_MS)) {
+            val x = speech(ms); val (bytes, te) = timed { Codec.encode(x) }; val (y, td) = timed { Codec.decode(bytes) }
+            must(bytes.isNotEmpty()) { "$ms ms: encoder failed" }
+            near("$ms ms: length", y.size, x.size, 0)
+            if (ms < 1000) continue
+            val (d, like) = lag(x, y, 1500)
+            say("  codec $ms ms: ${bytes.size / 1024} KB, encode $te ms, decode $td ms, off by $d samples, likeness ${"%.4f".format(like)}, level ${"%.3f".format(rms(y) / rms(x))}")
+            near("$ms ms: shift in samples", d, 0, 1); must(like > 0.95) { "$ms ms: sounds different, $like" }
+            // the end as well: no drift
+            val tail = x.size - RATE / 2; val (e, _) = lag(x.copyOfRange(tail - RATE, x.size), y.copyOfRange(tail - RATE, y.size), 300); near("$ms ms: shift at the end", e, 0, 1)
+        }
+        must(Codec.decode(Codec.encode(ShortArray(RATE))).all { abs(it.toInt()) < 50 }) { "silence is not silent" }
+    }
+
+    private fun player() {
+        val p = main { PcmPlayer() }; val ends = AtomicInteger()
+        for (round in 1..3) {
+            val pcm = speech(3000); ends.set(0); var endAt = 0L
+            val t0 = SystemClock.elapsedRealtime(); main { p.play(pcm) { ends.incrementAndGet(); endAt = SystemClock.elapsedRealtime() } }
+            var last = 0; var startAt = 0L; var worst = 0; var stuck = 0; var moved = t0; var jump = 0
+            while (ends.get() == 0) {
+                val pos = p.positionMs; val now = SystemClock.elapsedRealtime()
+                must(pos >= last) { "position went back from $last to $pos" }
+                if (startAt == 0L && pos > 0) startAt = now - pos
+                if (startAt != 0L && pos < 2990) worst = max(worst, abs((now - startAt).toInt() - pos))
+                if (pos > last) { if (last > 0) jump = max(jump, pos - last); moved = now } else if (startAt != 0L && pos < 2990) stuck = max(stuck, (now - moved).toInt())
+                last = pos; must(now - t0 < 8000) { "never ended, at $pos" }; Thread.sleep(8)
+            }
+            Thread.sleep(400)
+            say("  player round $round: first sound after ${startAt - t0} ms, off the wall clock by at most $worst ms, longest standstill $stuck ms, largest step $jump ms, onEnd after ${endAt - t0} ms")
+            near("onEnd calls", ends.get(), 1, 0); near("last position", p.positionMs, 3000, 0)
+            near("total time", endAt - t0, 3000, 900); must(worst < 200) { "clock is off by $worst ms" }
+        }
+        ends.set(0); main { p.play(speech(1500)) { ends.addAndGet(10) } }; Thread.sleep(700); main { p.play(speech(700)) { ends.incrementAndGet() } }; Thread.sleep(2500)
+        near("onEnd calls after a restart", ends.get(), 1, 0)
+        main { p.play(speech(1000)) { ends.addAndGet(10) } }; Thread.sleep(500); main { p.stop() }; val at = p.positionMs; Thread.sleep(1500)
+        near("onEnd calls after stop", ends.get(), 1, 0); near("position after stop", p.positionMs, at, 0)
+    }
+
+    private fun recorder() {
+        Prefs(app).micDelayMs = 80
+        val r = Recorder(app)
+        for (ms in listOf(1500, 4000)) {
+            var got: ShortArray? = null; var fails = 0; val t0 = SystemClock.elapsedRealtime(); var first = 0L; var last = 0; var top = 0f
+            main { r.start(ms, { got = it }, { fails++ }) }
+            while (got == null && fails == 0) {
+                val p = r.positionMs; must(p >= last) { "position went back" }; if (first == 0L && p > 0) first = SystemClock.elapsedRealtime() - t0 - p; last = p; top = max(top, r.level)
+                must(SystemClock.elapsedRealtime() - t0 < ms + 6000) { "no take after ${ms + 6000} ms, at $p" }; Thread.sleep(10)
+            }
+            near("failures", fails, 0, 0)
+            say("  recorder $ms ms: ${got!!.size} samples in ${SystemClock.elapsedRealtime() - t0} ms, microphone open after $first ms, loudest ${got!!.maxOf { abs(it.toInt()) }}, meter up to $top")
+            near("samples", got!!.size, msToSamples(ms), 0); near("position at the end", r.positionMs, ms, 0)
+        }
+        // Start over in the middle, as the button on the tape does
+        var a = 0; var b = 0; main { r.start(3000, { a++ }, { a++ }) }; Thread.sleep(600); main { r.start(1000, { b++ }, { b += 10 }) }; until("second take", 6) { b > 0 }; Thread.sleep(300)
+        near("callbacks of the abandoned take", a, 0, 0); near("callbacks of the second take", b, 1, 0)
+        // Play and record at the same time: how late does this phone hear itself?
+        val p = main { PcmPlayer() }; val tone = ShortArray(RATE * 3).also { x -> val g = java.util.Random(5); for (i in RATE until RATE * 5 / 4) x[i] = (g.nextGaussian() * 6000).toInt().coerceIn(-32000, 32000).toShort() }
+        Prefs(app).micDelayMs = 0; var take: ShortArray? = null; main { r.start(3500, { take = it }, {}) }; until("microphone", 5) { r.positionMs > 0 }; val at = r.positionMs; main { p.play(tone) {} }
+        until("loop take", 10) { take != null }; Prefs(app).micDelayMs = 80
+        val (d, like) = lag(tone, take!!, RATE); say("  loop: " + if (like > 0.3) "heard itself ${samplesToMs(d) - at} ms after play(), likeness ${"%.2f".format(like)}" else "microphone does not hear the speaker here")
+    }
+
+    private fun bed() {
+        for (s in SceneBook.scenes) {
+            val c = s.clip; val (x, t) = timed { Bed.of(app, c) }
+            near("${c.id}: length", x.size, msToSamples(c.lengthMs), 0); must(rms(x) > 100) { "${c.id} is silent" }
+            say("  bed ${c.id}: ${c.lengthMs} ms made in $t ms, level ${rms(x).toInt()}")
+        }
+        val c = SceneBook.scenes[0].clip; val (_, t) = timed { Bed.of(app, c) }; say("  bed from the file cache: $t ms")
+    }
+
+    private fun asset(name: String): File { val f = File(app.cacheDir, name); if (!f.exists()) context.assets.open(name).use { i -> f.outputStream().use { i.copyTo(it) } }; return f }
+
+    /** Start of the first beep at or after [fromMs], in ms. */
+    private fun beep(x: ShortArray, fromMs: Int): Double {
+        val w = RATE / 1000
+        for (k in fromMs until x.size / w - 1) { var m = 0; for (i in k * w until (k + 1) * w) m = max(m, abs(x[i].toInt())); if (m > 4000) return k.toDouble() }
+        return -1.0
+    }
+
+    private fun mediaSound() {
+        for (n in listOf("turned.mp4", "hevc.mp4")) {
+            val (x, t) = timed { MediaSound.load(app, Uri.fromFile(asset(n)), 6000) }; must(x != null) { "$n: can't be read" }
+            near("$n: length", x!!.size, msToSamples(6000), RATE / 10)
+            val beeps = (0..4).map { beep(x, it * 1000 + if (it == 0) 0 else -300) }
+            say("  mediaSound $n: $t ms, beeps start at $beeps"); for (i in 0..4) near("$n: beep $i", beeps[i], i * 1000, 12)
+        }
+    }
+
+    // ---- video ----
+    private val made = HashMap<String, Clip>()
+
+    private fun import(name: String, from: Int, to: Int) {
+        val uri = Uri.fromFile(asset(name)); val info = MediaKit.probe(app, uri) ?: throw AssertionError("$name: probe says no")
+        say("  $name: ${info.width}x${info.height} turned ${info.rotation}, ${info.mime}, ${info.durationMs} ms, sound ${info.hasSound}")
+        var frames = 0; val (_, tf) = timed { MediaKit.frames(app, uri, listOf(500, 3000, 5500), 120, false) { _, b -> frames++; must(b.height > b.width) { "$name: strip picture is ${b.width}x${b.height}" } } }
+        near("$name: strip pictures", frames, 3, 0)
+        val steps = LinkedHashMap<String, Long>(); val t0 = SystemClock.elapsedRealtime()
+        val (id, heap) = peak { Importer.run(act, uri, info, from, to) { s, _ -> steps.getOrPut(s) { SystemClock.elapsedRealtime() - t0 } } }
+        val total = SystemClock.elapsedRealtime() - t0; val dir = File(ClipStore.root(app), id); val draft = ClipStore.draft(app, id)!!
+        val out = MediaKit.probe(File(dir, "video.mp4"))!!
+        say("  import $name $from..$to: $total ms (steps begin at ${steps.values}), 3 pictures $tf ms, peak heap $heap MB, result ${out.mime} ${out.width}x${out.height} turned ${out.rotation} ${File(dir, "video.mp4").length() / 1024} KB, starts at ${draft.offsetMs} ms, lines ${draft.roles[0].cues.size}")
+        // Sound in the clip's own files lines up with the original
+        val mix = Pcm.read(File(dir, "mix.pcm")); near("$name: sound length", mix.size, msToSamples(to - from), 0)
+        val first = (1000 - from % 1000) % 1000; near("$name: first beep in the clip", beep(mix, max(0, first - 200)), first, 15)
+        val d = draft.copy(title = "Test $name", premise = "Red above, blue below", strength = 0f, roles = listOf(Role("One", "", com.flapjaw.game.ui.C.PLAYERS[0], listOf(Cue(500, 1800), Cue(2200, 3500))), Role("Two", "", com.flapjaw.game.ui.C.PLAYERS[1], listOf(Cue(1800, 2200), Cue(3500, 4500)))))
+        val want = Pcm.bed(mix, Pcm.read(File(dir, "voice.pcm")), d); val part = File(dir, "bed.part")
+        val (_, ts) = timed { MediaKit.writeSound(want, part, app.cacheDir) }
+        val clip = ClipStore.save(app, id, d, part); made[name] = clip
+        must(clip.id != id && File(clip.dir, "video.mp4").exists() && !File(clip.dir, "draft.json").exists()) { "$name: not saved properly" }
+        val got = Bed.of(app, clip); near("$name: bed length", got.size, want.size, 0)
+        val (off, like) = lag(want, got, 2000)
+        // A beep repeats itself every 48 samples, so its start settles it
+        say("  saved $name: sound written in $ts ms, beep at ${beep(got, max(0, first - 200))} ms, off by $off samples, likeness ${"%.3f".format(like)}")
+        near("$name: beep in the saved sound", beep(got, max(0, first - 200)), first, 15)
+    }
+
+    /** What the picture shows: tenths of a second, or -1 when it can't be read. */
+    private fun tenths(b: Bitmap): Int {
+        fun lum(x: Int, y: Int): Int { val p = b.getPixel(x, y); return ((p shr 16 and 255) + (p shr 8 and 255) + (p and 255)) / 3 }
+        var n = 0
+        for (i in 0 until 8) { val l = lum(b.width * (2 * i + 1) / 16, b.height / 2); if (l > 160) n = n or (1 shl i) else if (l > 95) return -1 }
+        return n
+    }
+    private fun texture(v: View): TextureView? = if (v is TextureView) v else (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { texture(g.getChildAt(it)) } }
+
+    private fun <R> onStage(c: Clip, f: (StageView) -> R): R {
+        val s = main { act.home(); StageView(act).also { s -> s.load(c); act.root.addView(s, FrameLayout.LayoutParams(-1, -2)) } }
+        try { return f(s) } finally { main { act.root.removeView(s) } }
+    }
+
+    private fun video() {
+        must(made.isNotEmpty()) { "nothing imported" }
+        for ((name, clip) in made) onStage(clip) { s ->
+            val from = if (name == "turned.mp4") 2500 else 1000
+            fun look(): Bitmap? = main { texture(s)?.takeIf { it.isAvailable }?.getBitmap(216, 384) }
+            fun time(): Int = look()?.let { tenths(it) } ?: -1
+            // Stills: exact, and the right way up
+            for (t in listOf(0, 1234, 3050, 400)) {
+                main { s.still(t) }; val want = (from + t) / 100; var got = -1; val t0 = SystemClock.elapsedRealtime()
+                while (SystemClock.elapsedRealtime() - t0 < 6000) { got = time(); if (abs(got - want) <= 0) break; Thread.sleep(30) }
+                say("  video $name still at $t: shows ${got * 100 - from} after ${SystemClock.elapsedRealtime() - t0} ms"); near("$name: still at $t shows", got, want, 1)
+            }
+            val b = look()!!; val up = b.getPixel(108, 40); val low = b.getPixel(108, 340); val r = texture(s)!!
+            must((up shr 16 and 255) > 150 && (low and 255) > 150) { "$name: not upright, ${up.toUInt().toString(16)} over ${low.toUInt().toString(16)}" }
+            near("$name: shape", r.width.toDouble() / r.height, 9 / 16.0, 0.02)
+            // Running on an outside clock, as in a game
+            val t0 = SystemClock.elapsedRealtime(); val clock = { (SystemClock.elapsedRealtime() - t0).toInt() }; main { s.run { clock() } }
+            val off = ArrayList<Int>(); var seen = -1L
+            while (clock() < 4500) { val c = clock(); val k = time(); if (k >= 0) { val v = k * 100 + 50 - from; if (seen < 0 && abs(v - c) < 150) seen = c.toLong(); off += v - c }; Thread.sleep(40) }
+            main { s.halt() }; val late = off.drop(off.size / 3).sorted()
+            say("  video $name running: in step after $seen ms, then off by ${late.first()}..${late.last()} ms, median ${late[late.size / 2]} (read from ${off.size} pictures)")
+            must(late.isNotEmpty() && abs(late[late.size / 2]) < 120) { "$name: out of step by ${late.getOrNull(late.size / 2)} ms" }
+        }
+    }
+
+    private fun pack() {
+        must(made.isNotEmpty()) { "nothing imported" }
+        for ((name, clip) in made.toList()) {
+            val (f, t) = timed { ClipStore.pack(app, clip) }; val kept = File(app.cacheDir, "kept.flap"); f.copyTo(kept, true)
+            must(ClipStore.install(app, kept)?.id == clip.id) { "$name: a clip we have is not found again" }
+            ClipStore.delete(app, clip.id); must(ClipStore.get(app, clip.id) == null) { "$name: not deleted" }
+            val (back, u) = timed { ClipStore.install(app, kept) }; must(back != null && back.id == clip.id && back.roles.size == 2 && back.lengthMs == clip.lengthMs) { "$name: not installed" }
+            say("  pack $name: ${kept.length() / 1024} KB, packed in $t ms, installed in $u ms"); near("$name: bed after the trip", Bed.of(app, back!!).size, msToSamples(clip.lengthMs), 0); made[name] = back
+        }
+        val junk = File(app.cacheDir, "junk.flap").apply { writeBytes(ByteArray(5000) { it.toByte() }) }; must(ClipStore.install(app, junk) == null) { "junk got in" }
+    }
+
+    // ---- two phones in one ----
+    private fun sessions() {
+        val clip = made["turned.mp4"] ?: SceneBook.scenes[0].clip
+        var host: Session? = null; var why = ""; val (_, open) = timed { main { Sessions.host(act, { host = it }, { why = it }) }; until("the room", 10) { host != null || why != "" } }; must(why == "") { why }
+        val h = host!!; say("  sessions: room ${h.state.code} open after $open ms at '${h.address}', interfaces ${Lan.addresses().map { it.first + " " + it.second }}")
+        try {
+            main { h.addPlayer("Ana") }
+            var ads = emptyList<RoomAd>(); val t0 = SystemClock.elapsedRealtime(); val watch = main { Sessions.nearby(act) { ads = it } }
+            until("the room in the list", 15) { ads.any { it.code == h.state.code } }; say("  sessions: found after ${SystemClock.elapsedRealtime() - t0} ms: $ads"); main { watch.close() }
+            var nsd = ""; val t1 = SystemClock.elapsedRealtime(); val look = app.getSystemService(android.content.Context.NSD_SERVICE) as android.net.nsd.NsdManager
+            val l = object : android.net.nsd.NsdManager.DiscoveryListener {
+                override fun onDiscoveryStarted(t: String) {}
+                override fun onDiscoveryStopped(t: String) {}
+                override fun onStartDiscoveryFailed(t: String, e: Int) { nsd = "failed $e" }
+                override fun onStopDiscoveryFailed(t: String, e: Int) {}
+                override fun onServiceFound(i: android.net.nsd.NsdServiceInfo) { if (h.state.code in i.serviceName) nsd = i.serviceName }
+                override fun onServiceLost(i: android.net.nsd.NsdServiceInfo) {}
+            }
+            look.discoverServices("_flapjaw._tcp.", 1, l); while (nsd == "" && SystemClock.elapsedRealtime() - t1 < 10_000) Thread.sleep(50); runCatching { look.stopServiceDiscovery(l) }
+            say("  sessions: NSD ${nsd.ifEmpty { "found nothing in 10 s" }} after ${SystemClock.elapsedRealtime() - t1} ms")
+
+            // The guest lacks the video, so it has to travel
+            val lan = Lan(app); val at = Lan.parse(ads.first { it.code == h.state.code }.address)!!; var arrived: Clip? = null
+            val gear = Gear("guest-phone", "guest-key-123", app.cacheDir, { emptyList() }, { arrived }, { throw IllegalStateException() }, { f -> say("  sessions: clip came over, ${f.length() / 1024} KB"); ClipStore.install(app, f).also { arrived = it } })
+            var guest: Session? = null; main { GuestSession(gear) { _, _ -> lan.dial(at) }.start({ guest = it }, { why = it }) }; until("the guest", 10) { guest != null || why != "" }; must(why == "") { why }; val g = guest!!
+            main { g.addPlayer("Ben") }; until("two players", 5) { h.state.players.size == 2 && g.state.players.size == 2 }
+            main { h.setRules(Rules(rounds = 1, clipIds = listOf(clip.id))); h.advance() }; until("casting on both", 5) { g.state.phase == Phase.CASTING }
+            until("the clip on the guest", 30) { g.clip(clip.id) != null }
+            main { h.startRecording() }; until("recording on both", 5) { g.state.phase == Phase.RECORDING }
+            val voices = HashMap<Int, ShortArray>(); val t2 = SystemClock.elapsedRealtime()
+            for (s in listOf(h, g)) main { for (p in s.state.films[0].parts.filter { s.state.player(it.playerId)?.device == s.device }) { val v = speech(clip.lengthMs, p.id); voices[p.id] = v; s.submit(p.id, Performance(v, listOf(FxSlot("giant")))) } }
+            until("the premiere on both", 30) { h.state.phase == Phase.PREMIERE && g.state.phase == Phase.PREMIERE }
+            until("every voice everywhere", 30) { voices.keys.all { h.performance(it) != null && g.performance(it) != null } }; say("  sessions: ${voices.size} voices on both phones after ${SystemClock.elapsedRealtime() - t2} ms")
+            for ((id, v) in voices) for (s in listOf(h, g)) { val x = s.performance(id)!!; near("voice length", x.pcm.size, v.size, 0); near("voice shift", lag(v, x.pcm, 600).first, 0, 1); must(x.fx == listOf(FxSlot("giant"))) { "effects got lost: ${x.fx}" } }
+            main { h.showFilm(0) }; until("the film on both", 12) { h.state.playCount == 1 && g.state.playCount == 1 }
+            main { h.openVoting() }; until("voting", 5) { g.state.phase == Phase.VOTING }
+            main { for (s in listOf(h, g)) for (p in s.localPlayers) s.state.votesFor(p.id).firstOrNull()?.let { s.vote(p.id, it) } }; until("results on both", 8) { h.state.phase == Phase.RESULTS && g.state.phase == Phase.RESULTS }
+            must(h.state.tally == g.state.tally && h.state.tally.values.sum() == 2) { "votes: ${h.state.tally} and ${g.state.tally}" }
+            main { h.leave() }; until("the goodbye", 5) { g.problem == "play.hostLeft" }; main { g.leave() }
+        } finally { main { h.leave() } }
+    }
+
+    // ---- pictures ----
+    /** The film on screen as in the premiere, with mouths moving: what the main thread and the renderer need for a frame. */
+    private fun frames(id: String) {
+        val c = SceneBook.scene(id).clip; val h = HandlerThread("metrics").apply { start() }; val draw = ArrayList<Double>(); val total = ArrayList<Double>(); var lost = 0
+        val l = Window.OnFrameMetricsAvailableListener { _, m, dropped -> synchronized(draw) { draw += m.getMetric(FrameMetrics.DRAW_DURATION) / 1e6; total += m.getMetric(FrameMetrics.TOTAL_DURATION) / 1e6; lost += dropped } }
+        val dt = onStage(c) { s ->
+            Thread.sleep(300); main { act.window.addOnFrameMetricsAvailableListener(l, Handler(h.looper)) }
+            // The whole film in 8 s, so every part of it gets its turn
+            val t0 = SystemClock.elapsedRealtime(); main { s.run(-1, { r, t -> abs(sin(t / 90f + r)) }) { ((SystemClock.elapsedRealtime() - t0) * c.lengthMs / 8000).toInt() } }
+            Thread.sleep(8000); main { s.halt(); act.window.removeOnFrameMetricsAvailableListener(l) }; SystemClock.elapsedRealtime() - t0
+        }
+        h.quitSafely(); val d = synchronized(draw) { draw.sorted() }; val a = total.sorted(); must(d.size > 20) { "$id: only ${d.size} frames" }
+        fun f(x: List<Double>, q: Double) = "%.1f".format(x[((x.size - 1) * q).toInt()])
+        say("  frames $id: ${"%.0f".format(d.size * 1000.0 / dt)} a second; drawing on the main thread ${f(d, .5)} ms, 95%% ${f(d, .95)}, worst ${f(d, 1.0)}; whole frame ${f(a, .5)} ms, 95%% ${f(a, .95)}; lost $lost".replace("%%", "%"))
+        must(d[(d.size * 0.95).toInt()] < 16) { "$id: drawing takes ${f(d, .95)} ms" }
+    }
+
+    // ---- memory: the longest film with every voice ----
+    private fun importLong() {
+        val uri = Uri.fromFile(asset("long.mp4")); val info = MediaKit.probe(app, uri)!!; val t = SystemClock.elapsedRealtime()
+        val (id, heap) = peak { Importer.run(act, uri, info, 0, MAX_CLIP_MS) { _, _ -> } }; say("  import of 3:30: ${SystemClock.elapsedRealtime() - t} ms, peak heap $heap of ${Runtime.getRuntime().maxMemory() shr 20} MB")
+        val dir = File(ClipStore.root(app), id); val t2 = SystemClock.elapsedRealtime()
+        val roles = List(MAX_ROLES) { r -> Role("R$r", "", com.flapjaw.game.ui.C.PLAYERS[r], (0 until 40).map { Cue(it * 5000 + r * 700, it * 5000 + r * 700 + 1800) }) }
+        val (clip, h2) = peak { val d = ClipStore.draft(app, id)!!.copy(title = "Long", roles = roles); val part = File(dir, "bed.part")
+            MediaKit.writeSound(Pcm.bed(Pcm.read(File(dir, "mix.pcm")), Pcm.read(File(dir, "voice.pcm")), d), part, app.cacheDir); ClipStore.save(app, id, d, part) }
+        say("  saving it: ${SystemClock.elapsedRealtime() - t2} ms, peak heap $h2 MB"); made["long.mp4"] = clip
+    }
+
+    private fun memory() {
+        val clip = made["long.mp4"] ?: throw AssertionError("no long clip"); val n = clip.roles.size
+        // As in a game: the takes sit in the session while the film is mixed
+        val takes = (0 until n).associateWith { Performance(speech(clip.lengthMs, it + 1), listOf(FxSlot("monster"), FxSlot("reverb"))) }
+        val film = Film(0, clip.id, List(n) { Part(it, 0, it, it) }); val file = File(app.cacheDir, "reel-test.aac"); val t = SystemClock.elapsedRealtime()
+        val (r, heap) = peak { val (pcm, mouths) = mixFilm(act, clip, film, takes); val t2 = SystemClock.elapsedRealtime(); say("  mix of 3:30 with $n voices and 2 effects each: ${t2 - t} ms"); file.writeBytes(Codec.encode(pcm)); say("  its AAC copy: ${SystemClock.elapsedRealtime() - t2} ms, ${file.length() / 1024} KB"); pcm to mouths }
+        say("  peak heap $heap of ${Runtime.getRuntime().maxMemory() shr 20} MB"); near("length", r.first.size, msToSamples(clip.lengthMs), 0); near("mouths", r.second.size, n, 0)
+    }
+}
