@@ -20,4 +20,7 @@ make hevc 1080 1920 8 -c:v libx265 -preset ultrafast -b:v 6M -tag:v hvc1 -x265-p
 make small 360 640 8 -c:v libx264 -preset veryfast -b:v 1M -g 60
 # The longest clip there is, for memory
 make long 320 240 211 -c:v libx264 -preset ultrafast -crf 32 -g 60
+# Four pictures with cuts at 3, 5 and 9 seconds, a whole frame only every 4 seconds
+ffmpeg -y -loglevel error -f lavfi -i testsrc2=s=1280x720:r=30:d=3 -f lavfi -i smptebars=s=1280x720:r=30:d=2 -f lavfi -i mandelbrot=s=1280x720:r=30 -f lavfi -i testsrc=s=1280x720:r=30:d=5 -f lavfi -i "sine=f=300:r=44100:d=14" \
+  -filter_complex "[2:v]trim=duration=4,setpts=PTS-STARTPTS,format=yuv420p[m];[0:v]format=yuv420p[a];[1:v]format=yuv420p[b];[3:v]format=yuv420p[c];[a][b][m][c]concat=n=4:v=1:a=0[v]" -map "[v]" -map 4:a -c:v libx264 -preset veryfast -b:v 3M -g 120 -sc_threshold 0 -bf 2 -c:a aac "$O/cuts.mp4"
 ls -la "$O"

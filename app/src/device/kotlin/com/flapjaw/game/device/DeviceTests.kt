@@ -57,7 +57,7 @@ class DeviceTests : Instrumentation() {
         check("video", ::video); check("pack", ::pack); check("sessions", ::sessions)
         check("frames.plain") { frames(null) }
         for (id in SceneBook.scenes.map { it.clip.id }) check("frames.$id") { frames(id) }
-        check("importLong", ::importLong); check("memory", ::memory); check("voices", ::voices)
+        check("importLong", ::importLong); check("memory", ::memory); check("voices", ::voices); check("scout", ::scout)
         say("RESULT passed $passed, failed ${failed.size} $failed")
         finish(if (failed.isEmpty()) Activity.RESULT_OK else 1, Bundle())
     }
@@ -381,6 +381,18 @@ class DeviceTests : Instrumentation() {
         val (clip, h2) = peak { val d = ClipStore.draft(app, id)!!.copy(title = "Long", roles = roles); val part = File(dir, "bed.part")
             MediaKit.writeSound(Pcm.bed(Pcm.read(File(dir, "mix.pcm")), Pcm.read(File(dir, "voice.pcm")), d), part, app.cacheDir); ClipStore.save(app, id, d, part) }
         say("  saving it: ${SystemClock.elapsedRealtime() - t2} ms, peak heap $h2 MB"); made["long.mp4"] = clip
+    }
+
+    /** Cuts and scenes, on every kind of video there is; nobody talks in them. */
+    private fun scout() {
+        val cuts = Uri.fromFile(asset("cuts.mp4")).let { u -> val i = MediaKit.probe(app, u)!!; val (c, t) = timed { Scout.cuts(app, u, i) {} }; say("  cuts at ${c.toList()} in $t ms"); c }
+        near("cuts", cuts.size, 3, 0); listOf(3000, 5000, 9000).forEachIndexed { i, t -> near("cut $i", cuts[i], t, 40) }
+        for (n in listOf("cuts.mp4", "turned.mp4", "hevc.mp4", "small.mp4", "long.mp4")) {
+            val u = Uri.fromFile(asset(n)); val i = MediaKit.probe(app, u)!!; val begin = LinkedHashMap<Int, Long>(); val t0 = SystemClock.elapsedRealtime()
+            val (l, heap) = peak { Scout.scenes(app, u, i) { s, _ -> begin.getOrPut(s) { SystemClock.elapsedRealtime() - t0 } } }
+            say("  scenes in $n: ${l.map { "${it.fromMs}..${it.toMs} people ${it.people}" }} in ${SystemClock.elapsedRealtime() - t0} ms, stages begin at ${begin.values}, peak heap $heap MB")
+            must(l.isNotEmpty() && l.all { it.fromMs in 0 until it.toMs && it.toMs <= i.durationMs }) { "$n: bad scenes" }
+        }
     }
 
     /** Telling people apart in the longest film: two made-up voices, one low and one high, taking turns. */

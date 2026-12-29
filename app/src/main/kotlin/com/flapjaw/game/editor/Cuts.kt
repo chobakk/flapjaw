@@ -32,6 +32,12 @@ class Tiny(val ms: Int, val v: ByteArray) {
     }
 }
 
+/** 1 when every cell changed equally, near 0 when only a few did. */
+private fun Tiny.spreadOfChange(o: Tiny): Float {
+    var s = 0f; var q = 0f; for (i in 0 until Tiny.LUMA) { val d = abs((v[i].toInt() and 255) - (o.v[i].toInt() and 255)).toFloat(); s += d; q += d * d }
+    return if (q == 0f) 1f else s * s / q / Tiny.LUMA // a change of colour only counts as everywhere
+}
+
 /** Finds the places where a video changes to another shot. */
 object Cuts {
     // ---- deciding ----
@@ -44,6 +50,8 @@ object Cuts {
             // Movement and shaking make every frame differ; a cut stands out from the frames on at least one side of it
             fun near(r: IntRange) = r.filter { it in 1 until f.size }.let { q -> if (q.size < 3) 1f else q.sumOf { min(d[it], d[i]).toDouble() }.toFloat() / q.size }
             if (d[i] < 3f * min(near(i - 6 until i), near(i + 1..i + 6)) + 0.12f || (max(1, i - 2)..min(f.size - 1, i + 2)).any { d[it] > d[i] }) continue
+            // A caption or something small popping up changes one place, a cut nearly all of them
+            if (f[i].spreadOfChange(f[i - 1]) < 0.25f) continue
             // A flash or a flicker: right after it the old picture is back
             if ((i + 1..min(f.size - 1, i + 5)).any { f[it].unlike(f[i - 1]) < 0.4f * d[i] }) continue
             out += i
@@ -55,12 +63,12 @@ object Cuts {
             if (dark && a < 0) a = i
             if (!dark && a >= 0) { if (a > 0 && i < f.size) { out.removeAll { it in a - 3..i + 3 }; if (f[i].ms - f[a].ms < 600) out += (a + i) / 2 else { out += a; out += i } }; a = -1 }
         }
-        // One picture melting into the next: halfway it looks like the average of both
+        // One picture melting into the next: halfway it looks like the average of both, paler than either. A moving camera isn't pale
         val step = max(1, ((f.last().ms - f[0].ms) / (f.size - 1).toFloat()).let { (100 / max(1f, it)).roundToInt() })
         for (half in intArrayOf(2, 4, 7)) { var i = half * step
             while (i + half * step < f.size) {
-                val p = f[i - half * step]; val q = f[i + half * step]; val far = p.unlike(q)
-                if (far > MELT && out.none { it in i - half * step - 2..i + half * step + 2 } && f[i].unlike(mean(p, q)) < 0.2f * far && f[i].unlike(p) in 0.25f * far..0.8f * far && f[i].unlike(q) in 0.25f * far..0.8f * far) { out += i; i += half * step }
+                val p = f[i - half * step]; val q = f[i + half * step]; val far = p.unlike(q); val m = mean(p, q)
+                if (far > MELT && out.none { it in i - half * step - 2..i + half * step + 2 } && f[i].unlike(m) < 0.2f * far && f[i].spread < 1.15f * m.spread && f[i].unlike(p) in 0.25f * far..0.8f * far && f[i].unlike(q) in 0.25f * far..0.8f * far) { out += i; i += half * step }
                 i += step
             }
         }

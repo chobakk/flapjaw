@@ -284,6 +284,9 @@ class SoundTrack(val rate: Int, lengthMs: Int, private val keep: Boolean) {
     val peaks = FloatArray(lengthMs / 20 + 1)
     private var next = Int.MIN_VALUE
 
+    /** Both channels together in [l]. */
+    fun mono() { r?.let { for (i in l.indices) l[i] = ((l[i] + it[i]) / 2).toShort() }; r = null }
+
     /** [atUs] is counted from the start of the stretch and may be negative. */
     fun add(atUs: Long, pcm: ShortArray, ch: Int) {
         val at = (atUs * rate / 1_000_000).toInt()

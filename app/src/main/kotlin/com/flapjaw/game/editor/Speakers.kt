@@ -128,8 +128,9 @@ object Speakers {
     fun sort(h: Heard, people: Int = 0, only: List<Int> = h.from.indices.toList(), most: Int = MAX_ROLES): Pair<IntArray, Int> {
         if (only.isEmpty()) return IntArray(0) to 0
         val p = Array(only.size) { h.print[only[it]] }; val sec = FloatArray(p.size) { h.seconds(only[it]) }
-        // Short pieces are hard to tell, so the long ones decide who there is
-        val good = p.indices.filter { sec[it] >= 1f }.let { g -> if (g.size >= max(1, people)) g else p.indices.sortedByDescending { sec[it] }.take(max(1, people)).sorted() }
+        // Short pieces are hard to tell, so the long ones decide who there is, unless there is hardly a long one, as in quick banter
+        fun share(g: List<Int>) = g.sumOf { sec[it].toDouble() } >= 0.5 * sec.sum()
+        val good = (floatArrayOf(1f, 0.7f, 0.5f).asSequence().map { least -> p.indices.filter { sec[it] >= least } }.firstOrNull(::share) ?: p.indices.toList()).let { g -> if (g.size >= max(1, people)) g else p.indices.sortedByDescending { sec[it] }.take(max(1, people)).sorted() }
         val total = sec.sum(); val least = (total * 0.1f).coerceIn(1.5f, 3.5f)
         var groups = groups(good, p, sec, only.map { h.local[it] }, people, least)
         if (people == 0) groups = groups.filter { g -> g.sumOf { sec[it].toDouble() } >= least }.ifEmpty { groups.take(1) }.take(most)
@@ -140,6 +141,13 @@ object Speakers {
             heart = Array(heart.size) { k -> who.indices.filter { who[it] == k }.let { g -> if (g.isEmpty()) heart[k] else middle(g, p, sec) } }
         }
         return who to heart.size
+    }
+
+    /** People heard for less than a moment in a scene are mostly a mistake: their pieces go to whoever there they sound most like. Numbers people from 0. */
+    fun fewer(h: Heard, who: IntArray): Pair<IntArray, Int> {
+        val sec = FloatArray(h.size) { h.seconds(it) }; val all = who.indices.groupBy { who[it] }; val most = all.values.maxOfOrNull { g -> g.sumOf { sec[it].toDouble() } } ?: return who to 0
+        val stay = all.filterValues { g -> g.sumOf { sec[it].toDouble() } >= min(1.5, most) }.keys.toList(); val heart = stay.map { middle(all[it]!!, h.print, sec) }
+        return IntArray(who.size) { i -> val k = stay.indexOf(who[i]); if (k >= 0) k else stay.indices.maxByOrNull { dot(h.print[i], heart[it]) }!! } to stay.size
     }
 
     private fun dot(a: FloatArray, b: FloatArray): Float { var s = 0f; for (i in a.indices) s += a[i] * b[i]; return s }

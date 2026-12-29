@@ -26,14 +26,14 @@ interface Source {
  *
  * What is looked at: up to 600 pictures spread over the whole video. Up to 30 minutes are listened to from start to end.
  * Of longer videos, and on slow phones, 10 seconds are heard every now and then (every 40 s in a two-hour film), and a
- * minute around each of the eight liveliest places. Exact cuts are only looked for where a scene could begin or end.
+ * minute around each of the six liveliest places. Exact cuts are only looked for where a scene could begin or end.
  */
 object Scout {
     const val MIN_MS = 8_000
     const val MAX_MS = 40_000
     private const val LISTEN = VoiceNet.WINDOW / (NET_RATE / 1000) // one listen of the network, 10 s
     private const val CELL = 50 // ms
-    private const val PLACES = 8
+    private const val PLACES = 6
 
     /** Slow, off the main thread. [step] gets the stage (0 looking at the picture, 1 finding cuts, which also listens for talk, 2 listening for people) and 0..1, and may throw [Cancelled]. The best scenes first, never empty; without speech they have people = 0. */
     fun scenes(ctx: Context, uri: Uri, info: VideoInfo, step: (Int, Float) -> Unit): List<Scene> {
@@ -45,8 +45,7 @@ object Scout {
             override fun sound(fromMs: Int, lengthMs: Int): FloatArray? {
                 if (!info.hasSound || bad > 2) return null
                 try { val t = MediaKit.sound(ctx, uri, fromMs, lengthMs, { SoundTrack(it, lengthMs, true) }) {} ?: return null
-                    t.r?.let { r -> for (i in t.l.indices) t.l[i] = ((t.l[i] + r[i]) / 2).toShort() }
-                    return Voices.toNetRate(Pcm.toAppRate(t.l, t.rate, com.flapjaw.game.audio.msToSamples(lengthMs)))
+                    t.mono(); return Voices.toNetRate(Pcm.toAppRate(t.l, t.rate, com.flapjaw.game.audio.msToSamples(lengthMs)))
                 } catch (e: Exception) { bad++; Log.w("flapjaw", "no sound at $fromMs", e); return null }
             }
             override val net by lazy { VoiceNet(ctx.assets.open("voices/model.bin")) }
@@ -70,10 +69,10 @@ object Scout {
         step(2, 0f)
         val parts = spots.mapIndexedNotNull { i, s -> listen(s, exact, total, src) { step(2, (i + it) / spots.size) } }
         // The scenes of a film share their people, and all of it together tells them apart better than each scene alone
-        val (who, n) = Speakers.sort(Heard.joined(parts.map { it.heard }), most = 2 * MAX_ROLES); var at = 0; val know = ArrayList<Pair<Scene, Known>>()
+        val (who, _) = Speakers.sort(Heard.joined(parts.map { it.heard }), most = 2 * MAX_ROLES); var at = 0; val know = ArrayList<Pair<Scene, Known>>()
         for (p in parts) {
-            val mine = who.copyOfRange(at, at + p.heard.size); at += p.heard.size; val ids = mine.distinct()
-            val k = if (ids.size <= MAX_ROLES) Known(p.heard, IntArray(mine.size) { ids.indexOf(mine[it]) }, ids.size, p.cuts) else Speakers.sort(p.heard).let { (w, m) -> Known(p.heard, w, m, p.cuts) }
+            val (mine, m) = Speakers.fewer(p.heard, who.copyOfRange(at, at + p.heard.size)).let { if (it.second <= MAX_ROLES) it else Speakers.sort(p.heard) }; at += p.heard.size
+            val k = Known(p.heard, mine, m, p.cuts)
             scene(p, k, pics)?.let { know += it to k }
         }
         kept = know.associate { (s, k) -> (s.fromMs to s.toMs) to k }; val found = know.map { it.first }.sortedByDescending { it.score }
