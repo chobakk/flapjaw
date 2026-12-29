@@ -77,6 +77,7 @@ fun mixFilm(clip: Clip, film: Film, voices: Map<Int, Performance>, bed: () -> Sh
 class PremiereScreen(g: Game) : GameScreen(g) {
     enum class Step { STANDBY, TITLE, FILM, CREDITS }
     override val color = C.INK
+    override val music get() = false
     var step = Step.STANDBY; private set
     private var shown = 0 to 0
     private var cinema: Cinema? = null
@@ -103,7 +104,7 @@ class PremiereScreen(g: Game) : GameScreen(g) {
     private fun to(s: Step) { quiet(); step = s; refresh() }
 
     private fun start() {
-        note = ""; called = false; titleAt = SystemClock.uptimeMillis(); to(Step.TITLE)
+        note = ""; called = false; titleAt = SystemClock.uptimeMillis(); to(Step.TITLE); Sfx.play(Sfx.Kind.FANFARE)
         // A voice that was still on its way when the film was mixed early may be here by now
         if (loaded?.first == index && film?.let { voices(it).size <= heard } == true) roll() else { loaded = null; prepare(index) }
     }
@@ -185,6 +186,7 @@ class PremiereScreen(g: Game) : GameScreen(g) {
 /** One finished film again, on this phone only. */
 class ReplayScreen(act: com.flapjaw.game.MainActivity, private val reel: Reel) : Screen(act) {
     override val color = C.INK
+    override val music get() = false
     private var cinema: Cinema? = null
     private var pcm: ShortArray? = null
     private var ended = false; private var failed = false

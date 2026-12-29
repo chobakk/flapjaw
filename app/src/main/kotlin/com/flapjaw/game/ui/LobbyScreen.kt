@@ -8,6 +8,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.flapjaw.game.Shop
 import com.flapjaw.game.T
 import com.flapjaw.game.editor.ClipStore
 import com.flapjaw.game.mini.MiniScreen
@@ -29,10 +30,14 @@ class LobbyScreen(g: Game) : GameScreen(g) {
     override fun body(): View {
         val seats = slot({ st.players }) { Flow(act, act.dp(6), center = true).set((0 until MAX_PLAYERS).filter { g.shared || it <= st.players.size }.map { i -> seat(st.players.getOrNull(i)) }) }
         val rules = slot({ st.rules to session.isHost }) { rulesTicket() }
+        val free = slot({ session.isHost }) { Shop.left(act).let { if (session.isHost && it < Int.MAX_VALUE) ticketRow(T("shop.title"), if (it > 0) T("shop.left", it) else T("shop.over"), C.LIME) { Shop.open(act) } else null } }
         val foot = slot({ Triple(session.isHost, st.players.isEmpty(), hostName) }) {
             hostButton(T("lobby.start"), "lobby.wait", enabled = st.players.isNotEmpty()) {
                 if (g.shared && field.text.isNotBlank()) add() // typed but not added yet
                 if (g.shared) memory.edit().putString("names", st.players.joinToString("\n") { it.name }).apply()
+                val left = Shop.left(act)
+                if (left == 0) return@hostButton Shop.open(act)
+                if (st.rules.rounds > left) session.setRules(st.rules.copy(rounds = left)) // the game still ends with a winner
                 session.advance()
             }
         }
@@ -42,7 +47,7 @@ class LobbyScreen(g: Game) : GameScreen(g) {
                 setOnEditorActionListener { _, _, _ -> add(); true }
             }
             val entry = slot({ st.players.size >= MAX_PLAYERS }) { if (st.players.size >= MAX_PLAYERS) text(T("lobby.full"), bold = true) else row(field.apply { (parent as? ViewGroup)?.removeView(this) }.stretch(), button(T("lobby.add"), C.MUSTARD) { add() }) }
-            return page(head(T("lobby.who")), column(entry, seats, rules, pad = 0, gap = 16), foot)
+            return page(head(T("lobby.who")), column(entry, seats, free, rules, pad = 0, gap = 16), foot)
         }
         val code = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL; setGravity(Gravity.CENTER_HORIZONTAL); background = Ticket(C.TOMATO, act.dp(1).toFloat(), 4f, 14f)
@@ -56,7 +61,7 @@ class LobbyScreen(g: Game) : GameScreen(g) {
             ticketRow(T("lobby.chat"), if (last == null) T("lobby.chat.none") else "${last.name}: ${last.text}", C.LILAC, one = true) { act.go(ChatScreen(g)) }
         }
         return page(head(T("lobby.room")), column(code, text(T("door.wifi") + ". " + T("door.wifi.more"), 15).centered(), seats, row(chat, ticketRow(T("lobby.tables"), T("lobby.tables.more"), C.LIME) { act.go(MiniScreen(act, session)) }, gap = 8, even = true)
-            .apply { for (i in 0..1) getChildAt(i).layoutParams.height = ViewGroup.LayoutParams.MATCH_PARENT; (chat.getChildAt(0).layoutParams).height = ViewGroup.LayoutParams.MATCH_PARENT }, rules, pad = 0, gap = 14), foot)
+            .apply { for (i in 0..1) getChildAt(i).layoutParams.height = ViewGroup.LayoutParams.MATCH_PARENT; (chat.getChildAt(0).layoutParams).height = ViewGroup.LayoutParams.MATCH_PARENT }, free, rules, pad = 0, gap = 14), foot)
     }
 
     private fun ticketRow(head: String, more: String, fill: Int, one: Boolean = false, onTap: () -> Unit): View = panel(title(head, 25), text(more, 15).apply { if (one) { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END } }, fill = fill, gap = 0)

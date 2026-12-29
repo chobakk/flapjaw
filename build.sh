@@ -7,7 +7,7 @@ cd "$(dirname "$0")"; LIB=${FLAPJAW_LIB:?set FLAPJAW_LIB to the folder with kotl
 unset JAVA_TOOL_OPTIONS _JAVA_OPTIONS
 IFS=. read -r a b c < VERSION; VER="--version-name $a.$b.$c --version-code $((a*10000+b*100+c))"
 SRC=app/src/main; ED=${EDITION:-own}; B=build; [ $ED = own ] || B=build/$ED; mkdir -p $B; MANIFEST=$SRC/AndroidManifest.xml; PKG=com.flapjaw.game
-if [ $ED = bazaar ]; then PKG=com.chobakk.ververoo; MANIFEST=$B/AndroidManifest.xml; grep -v 'REQUEST_INSTALL_PACKAGES\|InstallAnswer' $SRC/AndroidManifest.xml | sed "s/com\.flapjaw\.game\.flap/$PKG.flap/" > $MANIFEST; fi
+if [ $ED = bazaar ]; then PKG=com.chobakk.ververoo; MANIFEST=$B/AndroidManifest.xml; grep -v 'REQUEST_INSTALL_PACKAGES\|InstallAnswer' $SRC/AndroidManifest.xml | sed "s/com\.flapjaw\.game\.flap/$PKG.flap/; s#^    <application#    <uses-permission android:name=\"com.farsitel.bazaar.permission.PAY_THROUGH_BAZAAR\" />\n    <queries><package android:name=\"com.farsitel.bazaar\" /></queries>\n&#" > $MANIFEST; fi
 SDK=/usr/lib/android-sdk/platforms/android-23/android.jar
 APPJARS=$(ls "$LIB"/app/*.jar 2>/dev/null | tr '\n' ':' || true)
 # At most three heavy steps at once on this machine
@@ -26,7 +26,7 @@ test) compile
   CP="$B/main:$LIB/kotlin/kotlin-stdlib-2.1.21.jar:$APPJARS"
   aapt package -f $VER -M $SRC/AndroidManifest.xml -S $SRC/res -A $SRC/assets -I $SDK -F $B/res.apk
   if [ ! -d "$LIB/stubs" ]; then mkdir -p "$LIB/stubs"; javac -nowarn -cp "$LIB/aa35.jar" -d "$LIB/stubs" $(find tools/stubs -name '*.java'); fi
-  rm -rf $B/test $B/test-?.log; kc -cp "$B/main:$LIB/aa35.jar:$(ls "$LIB"/robo/*.jar | tr '\n' ':')$LIB/stubs:$LIB/kotlin/kotlin-stdlib-2.1.21.jar:$APPJARS" -d $B/test app/src/test/kotlin
+  rm -rf $B/test $B/test-?.log; kc -Xfriend-paths="$PWD/$B/main" -cp "$B/main:$LIB/aa35.jar:$(ls "$LIB"/robo/*.jar | tr '\n' ':')$LIB/stubs:$LIB/kotlin/kotlin-stdlib-2.1.21.jar:$APPJARS" -d $B/test $([ $ED = own ] && echo app/src/test/kotlin || echo app/src/test-$ED/kotlin app/src/test/kotlin/com/flapjaw/game/Shot.kt)
   mkdir -p $B/test/com/android/tools
   printf 'android_merged_manifest=%s\nandroid_resource_apk=%s\nandroid_merged_assets=%s\n' "$PWD/$SRC/AndroidManifest.xml" "$PWD/$B/res.apk" "$PWD/$SRC/assets" > $B/test/com/android/tools/test_config.properties
   printf 'sdk=35\ngraphicsMode=NATIVE\n' > $B/test/robolectric.properties
@@ -44,6 +44,7 @@ apk) compile
   aapt package -f $VER --rename-manifest-package $PKG -M $MANIFEST -S $SRC/res -A $SRC/assets -I $SDK -F $B/raw.apk
   addDex
   if [ $ED = bazaar ]; then ! aapt dump permissions $B/raw.apk | grep INSTALL && ! grep -rlq 'PackageInstaller\|releases/' $B/main || { echo "the store's APK can install or fetch updates"; exit 1; }; fi
+  if [ $ED = bazaar ] && grep -q 'const val KEY = ""' app/src/bazaar/kotlin/Shop.kt; then echo "FOR TRYING OUT ONLY: Shop.KEY is empty, so this APK can't sell the subscription"; fi
   finish flapjaw ;;
 devicetest) # The checks in app/src/device, which run inside the installed app; needs ./build.sh apk first
   [ -d $B/videos ] || tools/test-videos.sh $B/videos

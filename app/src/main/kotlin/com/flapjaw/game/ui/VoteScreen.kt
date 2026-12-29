@@ -102,6 +102,7 @@ class ResultsScreen(g: Game) : GameScreen(g) {
         val cards = parts.map { p -> card(p, top > 0 && st.tally[p.id] == top) }
         val more = column(title(T("results.scores"), 30), scores(st.players), pad = 0)
         val wait = 550L
+        if (!revealed) for (i in cards.indices) act.root.postDelayed({ if (visible) Sfx.play(Sfx.Kind.TICK) }, 300 + i * wait)
         if (!revealed && act.moves()) (cards.reversed() + more).forEachIndexed { i, v ->
             v.alpha = 0f; v.scaleX = 0.7f; v.scaleY = 0.7f
             v.animate().alpha(1f).scaleX(1f).scaleY(1f).setStartDelay(300 + i * wait).setDuration(260).setInterpolator(android.view.animation.OvershootInterpolator())
@@ -127,6 +128,7 @@ class FinalScreen(g: Game) : GameScreen(g) {
     private val best = st.players.maxOfOrNull { it.score } ?: 0
     private val winners = st.players.filter { it.score == best && best > 0 }
     override val color = winners.firstOrNull()?.color ?: C.LIME
+    init { Sfx.play(Sfx.Kind.FANFARE) }
 
     override fun body(): View {
         val stars = winners.ifEmpty { st.players }

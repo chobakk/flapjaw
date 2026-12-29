@@ -38,7 +38,7 @@ internal class Inst(val attack: Float, val fall: Float, val hold: Float, val shi
 
 /** Mixes notes and noises for one film. Times are seconds, pitches MIDI numbers, sweeps Hz. */
 internal class Band(ms: Int) {
-    private val n = ms * RATE / 1000
+    private val n = (ms.toLong() * RATE / 1000).toInt()
     private val out = FloatArray(n)
     private var seed = 12345
     private fun white(): Float { seed = seed * 1664525 + 1013904223; return seed / 2147483648f }

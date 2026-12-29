@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.view.View
 import android.widget.LinearLayout
 import com.flapjaw.game.MainActivity
+import com.flapjaw.game.Shop
 import com.flapjaw.game.T
 import com.flapjaw.game.audio.FxSlot
 import com.flapjaw.game.model.*
@@ -34,7 +35,7 @@ class Game(val act: MainActivity, val session: Session, val shared: Boolean) : A
     private fun key() = session.state.let { if (it.phase == Phase.LOBBY) it.phase else it.phase to it.round }
 
     fun open() {
-        act.session = session; act.volumeControlStream = android.media.AudioManager.STREAM_MUSIC; act.application.registerActivityLifecycleCallbacks(this)
+        act.session = session; act.application.registerActivityLifecycleCallbacks(this)
         act.home(); showing = key(); screen = make(); act.go(screen)
         session.listen(listener) // last: the lobby adds the names from last time while it is being made
     }
@@ -43,7 +44,7 @@ class Game(val act: MainActivity, val session: Session, val shared: Boolean) : A
         Phase.LOBBY -> { takes.clear(); reels.forEach { it.file.delete() }; reels.clear(); LobbyScreen(this) }
         Phase.CASTING -> { takes.clear(); CastScreen(this) }
         Phase.RECORDING -> RecordScreen(this)
-        Phase.PREMIERE -> { takes.clear(); PremiereScreen(this) }
+        Phase.PREMIERE -> { takes.clear(); if (session.isHost) Shop.played(act); PremiereScreen(this) }
         Phase.VOTING -> VoteScreen(this)
         Phase.RESULTS -> ResultsScreen(this)
         Phase.FINAL -> FinalScreen(this)

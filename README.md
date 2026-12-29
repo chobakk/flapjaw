@@ -14,7 +14,7 @@ It needs two repository secrets: `SIGNING_KEY` (the `.jks` file as base64) and `
 
 ## The Cafe Bazaar version
 
-`EDITION=bazaar ./build.sh apk` builds `build/bazaar/flapjaw.apk` for the Cafe Bazaar store: package `com.chobakk.ververoo`, no updater and no games with chips. What differs is in `app/src/bazaar`; this repository's own version is in `app/src/own`. Every release run also builds it, under **Artifacts**. Upload it to Bazaar yourself, always signed with the same key.
+`EDITION=bazaar ./build.sh apk` builds `build/bazaar/flapjaw.apk` for the Cafe Bazaar store: package `com.chobakk.ververoo`, no updater, no games with chips, and after two free rounds it sells a 30-day subscription through Bazaar (product `monthly_full`; the price comes from Bazaar). Put the RSA public key from the game's page in the Bazaar panel into `KEY` in `app/src/bazaar/kotlin/Shop.kt` first; without it the game refuses to sell. `EDITION=bazaar ./build.sh test` checks the shop. What differs is in `app/src/bazaar`; this repository's own version is in `app/src/own`. Every release run also builds it, under **Artifacts**. Upload it to Bazaar yourself, always signed with the same key.
 
 [Privacy](PRIVACY.md) covers both versions.
 

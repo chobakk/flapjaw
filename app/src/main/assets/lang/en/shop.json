@@ -1,0 +1,22 @@
+{
+ "shop.title": "Ververoo subscription",
+ "shop.left": "Free rounds left on this phone: {0}",
+ "shop.over": "The free rounds on this phone are used up.",
+ "shop.rounds": "Included: as many rounds as you like, with every film and with your own videos",
+ "shop.host": "Only the phone that starts the game needs it. Friends in your room play free",
+ "shop.renews": "It lasts 30 days, then renews by itself for the same price",
+ "shop.cancel": "Cancel any time in the Cafe Bazaar app. You can play until the end of the days you paid for",
+ "shop.price": "{0} every 30 days",
+ "shop.priceLater": "Bazaar shows you the price before you pay.",
+ "shop.buy": "Subscribe",
+ "shop.restore": "I already subscribed",
+ "shop.how": "You pay in the Cafe Bazaar app, and you can cancel there. On a new phone, sign in to Bazaar with the same account and tap \"I already subscribed\". After you've paid, the game also works without internet until the next renewal.",
+ "shop.opening": "Opening Bazaar…",
+ "shop.asking": "Asking Bazaar…",
+ "shop.stopped": "Payment stopped. If you did pay, tap \"I already subscribed\".",
+ "shop.nothing": "Bazaar found no running subscription on this account.",
+ "shop.noBazaar": "Couldn't reach Bazaar. Check that the newest Cafe Bazaar app is installed, that you're signed in, and that the internet works.",
+ "shop.noKey": "This is a test version, so nothing can be bought yet.",
+ "shop.thanks": "Thank you! Your subscription is running, so play as much as you like.",
+ "shop.play": "Let's play"
+}

@@ -20,7 +20,7 @@ class UpdateTest {
             assertTrue(bad, runCatching { Updater.parse(bad) }.isFailure)
     }
     @Test fun about() {
-        val app = Shot.app(); assertEquals("0.1.0", Updater.version(app))
+        val app = Shot.app(); assertEquals(java.io.File("VERSION").readText().trim(), Updater.version(app))
         app.go(AboutScreen(app)); Shot.save(app.root, "about")
     }
 }

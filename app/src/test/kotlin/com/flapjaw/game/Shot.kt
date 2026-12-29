@@ -4,14 +4,22 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
 import org.robolectric.Robolectric
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.shadows.ShadowLooper
 import java.io.File
 
 /** Test helper: real app on a simulated 411x891dp phone, with PNG screenshots in build/shots. */
 object Shot {
-    fun app(): MainActivity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+    /** In English and without menu music unless the test picked a language; the app itself starts in Persian. */
+    fun app(): MainActivity { english(); return fresh() }
+    fun build(i: android.content.Intent? = null): org.robolectric.android.controller.ActivityController<MainActivity> { english(); return if (i == null) org.robolectric.Robolectric.buildActivity(MainActivity::class.java) else org.robolectric.Robolectric.buildActivity(MainActivity::class.java, i) }
+    fun english() { val p = RuntimeEnvironment.getApplication().getSharedPreferences("flapjaw", 0); if (!p.contains("language")) p.edit().putString("language", "en").putBoolean("sound", false).commit() }
+    /** Sound work waits until the returned latch is let go, so a film doesn't play (in no time, here) while its page is looked at. */
+    fun hush() = java.util.concurrent.CountDownLatch(1).also { l -> com.flapjaw.game.ui.Work.run({ l.await() }) {} }
+    fun fresh(): MainActivity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
     fun save(v: View, name: String) {
         ShadowLooper.idleMainLooper()
+        if (v.width == 0) { val m = v.resources.displayMetrics; v.measure(View.MeasureSpec.makeMeasureSpec(m.widthPixels, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(m.heightPixels, View.MeasureSpec.EXACTLY)); v.layout(0, 0, m.widthPixels, m.heightPixels) }
         val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(Canvas(b)); png(b, name)
     }
     fun png(b: Bitmap, name: String) { File("build/shots").mkdirs(); File("build/shots/$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
