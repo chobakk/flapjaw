@@ -55,8 +55,13 @@ class PartStrip(ctx: Context) : Strip(ctx) {
     val pics = arrayOfNulls<Bitmap>(8)
     /** start, end, which handle moved (0 start, 1 end, 2 both) */
     var onChange: (Int, Int, Int) -> Unit = { _, _, _ -> }
+    /** Where the picture changes, in ms. */
+    var cuts = IntArray(0)
     private var grab = -1; private var lastX = 0f
     private val pad = 24 * u
+    private var loose = 0
+    /** The cut close to [t], or [t] itself. */
+    fun near(t: Int): Int { loose = t; return cuts.minByOrNull { abs(it - t) }?.takeIf { abs(it - t) < ms(7 * u) } ?: t }
     private fun x(ms: Int) = pad + (width - 2 * pad) * (ms - from) / (to - from).toFloat()
     private fun ms(dx: Float) = (dx / (width - 2 * pad) * (to - from)).toInt()
 
@@ -73,6 +78,7 @@ class PartStrip(ctx: Context) : Strip(ctx) {
             }
             if (i > 0) c.drawLine(box.left, top, box.left, mid, ink)
         }
+        for (t in cuts) if (t in from..to) { fill.color = C.TOMATO; c.drawRect(x(t) - u, mid - 9 * u, x(t) + u, mid, fill) }
         val a = x(start); val b = x(end)
         fill.color = C.MUSTARD; c.drawRect(a, mid, b, bottom, fill)
         peaks?.let { p -> wave(c, p, l + u, r, (mid + bottom) / 2, (bottom - mid) / 2 - 5 * u) { x -> ms(x - l) } }
@@ -95,11 +101,12 @@ class PartStrip(ctx: Context) : Strip(ctx) {
                 parent.requestDisallowInterceptTouchEvent(true); lastX = e.x
                 val da = abs(e.x - (x(start) - 10 * u)); val db = abs(e.x - (x(end) + 10 * u))
                 grab = if (minOf(da, db) <= 26 * u) (if (da <= db) 0 else 1) else if (e.x > x(start) && e.x < x(end)) 2 else -1
+                loose = if (grab == 1) end else start
             }
             MotionEvent.ACTION_MOVE -> if (grab >= 0) {
                 val d = ms(e.x - lastX); if (d == 0) return true
                 lastX = e.x
-                when (grab) { 0 -> onChange(start + d, end, 0); 1 -> onChange(start, end + d, 1); else -> onChange(start + d, end + d, 2) }
+                when (grab) { 0 -> onChange(loose + d, end, 0); 1 -> onChange(start, loose + d, 1); else -> onChange(start + d, end + d, 2) }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> grab = -1
         }

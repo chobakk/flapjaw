@@ -27,13 +27,13 @@ fun fitPart(start: Int, end: Int, moved: Int, was: Pair<Int, Int>, total: Int): 
     else -> { val len = was.second - was.first; val s = start.coerceIn(0, maxOf(0, total - len)); s to s + len }
 }
 
-/** Choose which part of a video becomes the clip. */
-class PartScreen(act: MainActivity, private val uri: Uri, private val info: VideoInfo) : Layered(act) {
+/** Choose by hand which part of a video becomes the clip; [use] gets its start and end. */
+class PartScreen(act: MainActivity, private val uri: Uri, private val info: VideoInfo, private val use: (Int, Int) -> Unit) : Layered(act) {
     override val color = C.TEAL
     private var part = 0 to minOf(info.durationMs, 45_000)
     private var from = 0
-    private var pane: MoviePane? = null
-    private var strip: PartStrip? = null
+    @Volatile private var pane: MoviePane? = null
+    @Volatile private var strip: PartStrip? = null
     private var playing = false
     private var refreshTimes = {}
     private var play: Button? = null
@@ -44,7 +44,7 @@ class PartScreen(act: MainActivity, private val uri: Uri, private val info: Vide
     override fun page(): View {
         val p = MoviePane(act, 1f) { it.setDataSource(act, uri) }; pane = p; p.minimumHeight = act.dp(200)
         val s = PartStrip(act); strip = s
-        s.contentDescription = T("editor.part_strip"); s.onChange = { a, b, m -> move(a, b, m) }
+        s.contentDescription = T("editor.part_strip"); s.onChange = { a, b, m -> move(if (m == 0) s.near(a) else a, if (m == 1) s.near(b) else b, m) }
         val (row1, show1) = stepper(T("editor.start"), T("editor.start_less"), T("editor.start_more"), { clockText(part.first, true) }) { move(part.first + it, part.second, 0) }
         val (row2, show2) = stepper(T("editor.end"), T("editor.end_less"), T("editor.end_more"), { clockText(part.second, true) }) { move(part.first, part.second + it, 1) }
         val len = text("", 17, bold = true); length = len
@@ -52,8 +52,8 @@ class PartScreen(act: MainActivity, private val uri: Uri, private val info: Vide
         val b = icon(Glyph.PLAY, T("editor.play")) { if (playing) halt() else run() }; play = b
         val page = column(bar(T("editor.choose_part")), p.fill(), row(b, len.stretch(), gap = 12), s, gap = 10)
         if (info.durationMs > WINDOW_MS) page.addView(row(text(T("editor.along"), 15, bold = true), Slider(act, from.toFloat() / (info.durationMs - WINDOW_MS), T("editor.along")) { slide(it) }.stretch(), gap = 8))
-        for (v in listOf(row1, row2, button(T("editor.use_part"), C.INK) { use() })) page.addView(v, android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = act.dp(8) })
-        window(); refreshTimes(); p.show(part.first, false)
+        for (v in listOf(row1, row2, button(T("editor.use_part"), C.INK) { halt(); use(part.first, part.second) })) page.addView(v, android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = act.dp(8) })
+        window(); cuts(); refreshTimes(); p.show(part.first, false)
         return scroll(page) // only moves on small screens
     }
 
@@ -84,6 +84,15 @@ class PartScreen(act: MainActivity, private val uri: Uri, private val info: Vide
         }
     }
 
+    /** Marks on the strip where the picture changes; the handles stick to them. Can take a while, and the strip works without. */
+    private fun cuts() {
+        val s = strip ?: return; known?.let { s.cuts = it; return }
+        thread(name = "cuts", priority = Thread.NORM_PRIORITY - 1) {
+            try { val c = Scout.cuts(act, uri, info) { if (strip !== s || pane == null) throw Cancelled() }; s.post { known = c; s.cuts = c; s.invalidate() } } catch (e: Cancelled) {} catch (e: Throwable) { android.util.Log.w("flapjaw", "cuts", e) }
+        }
+    }
+    private var known: IntArray? = null
+
     private fun run() {
         val p = pane ?: return; val b = play ?: return; playing = true; b.foreground = Glyph(Glyph.PAUSE, C.INK, act.dp(1).toFloat()); b.contentDescription = T("editor.pause")
         val t0 = SystemClock.uptimeMillis()
@@ -100,21 +109,8 @@ class PartScreen(act: MainActivity, private val uri: Uri, private val info: Vide
         strip?.apply { head = -1; invalidate() }; pane?.show(part.first, false)
     }
 
-    private fun use() {
-        halt(); look++
-        val (a, b) = part
-        task(T("editor.step_picture"), { step -> Importer.run(act, uri, info, a, b, step) }) { id, bad -> when {
-            id != null -> act.replace(EditorScreen(act, id))
-            bad is TooBig -> toast(T("editor.too_big"))
-            bad is OutOfMemoryError -> toast(T("editor.no_memory"))
-            bad is NoRoom -> toast(T("editor.no_room"))
-            else -> toast(T("editor.import_failed"))
-        } }
-    }
-
     override fun onHide() { halt(); look++; pane?.release(); pane = null }
     override fun paused() = halt()
-    override fun closed() { super.closed(); if (uri.scheme == "file") File(uri.path).delete() } // our copy, see MediaKit.local
 }
 
 class NoRoom : IOException()

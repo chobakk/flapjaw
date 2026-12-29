@@ -21,12 +21,13 @@ abstract class DoorScreen(act: MainActivity) : Screen(act) {
     private var name: EditText? = null
     protected fun nameField() = input(T("door.name"), act.prefs.name) { act.prefs.name = it.trim() }.also { name = it }
 
-    protected fun enter(message: String, connect: (onReady: (Session) -> Unit, onFail: (String) -> Unit) -> Unit) {
+    protected fun enter(message: String, film: String? = null, connect: (onReady: (Session) -> Unit, onFail: (String) -> Unit) -> Unit) {
         if (act.prefs.name.isEmpty()) { name?.requestFocus(); return toast(T("door.name.first")) }
         working = message; refresh()
         connect({ s ->
             if (gone || !visible) s.leave() else {
                 if (s.localPlayers.isEmpty()) s.addPlayer(act.prefs.name)
+                if (film != null) s.setRules(s.state.rules.copy(rounds = 1, clipIds = listOf(film)))
                 Game(act, s, shared = false).open()
             }
         }, { key -> working = ""; if (!gone) { refresh(); toast(T(key)) } })
@@ -36,11 +37,12 @@ abstract class DoorScreen(act: MainActivity) : Screen(act) {
     override fun closed() { gone = true }
 }
 
-class OpenRoomScreen(act: MainActivity) : DoorScreen(act) {
+/** [film] is the only one played in the new room. */
+class OpenRoomScreen(act: MainActivity, private val film: String? = null) : DoorScreen(act) {
     override val color = C.TEAL
     override fun content(): View = if (working.isNotEmpty()) waiting() else page(bar(T("home.open")), column(
         nameField(), PuppetView(act, C.PLAYERS[4], 4, chatter = true).size(220, 220).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER },
-        sameWifi(), pad = 0, gap = 14), button(T("open.go"), C.INK, 28) { enter(T("open.busy")) { ok, no -> Sessions.host(act, ok, no) } })
+        sameWifi(), pad = 0, gap = 14), button(T("open.go"), C.INK, 28) { enter(T("open.busy"), film) { ok, no -> Sessions.host(act, ok, no) } })
 }
 
 class JoinRoomScreen(act: MainActivity) : DoorScreen(act) {

@@ -27,6 +27,7 @@ class TooBig : IOException()
 
 /** Everything that touches the phone's codecs, kept thin because it can only run on a real phone. Blocking; not for the main thread. */
 object MediaKit {
+    /** Of uptime, which stands still while the phone sleeps. */
     private const val STALL_MS = 10_000L
 
     /** Null when there is no picture track, or one of a size no phone should be asked to play. */
@@ -135,16 +136,16 @@ object MediaKit {
             fmt.setInteger("color-transfer-request", 3) // API 31, ignored before: turn HDR into ordinary colour
             dec = MediaCodec.createDecoderByType(info.mime); dec.configure(fmt, surface, null, 0); dec.start()
             mux = MediaMuxer(out.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4); if (info.rotation != 0) mux.setOrientationHint(info.rotation)
-            val b = MediaCodec.BufferInfo(); var to = -1; var fed = false; var drawn = false; var shownUs = -1_000_000L; var bytes = 0L; var done = 0f; var alive = SystemClock.elapsedRealtime()
+            val b = MediaCodec.BufferInfo(); var to = -1; var fed = false; var drawn = false; var shownUs = -1_000_000L; var bytes = 0L; var done = 0f; var alive = SystemClock.uptimeMillis()
             while (true) {
                 if (!fed) { val i = dec.dequeueInputBuffer(0); if (i >= 0) {
-                    alive = SystemClock.elapsedRealtime()
+                    alive = SystemClock.uptimeMillis()
                     val n = ex.readSampleData(dec.getInputBuffer(i)!!, 0)
                     if (n < 0 || ex.sampleTime > endUs + 1_000_000) { dec.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); fed = true }
                     else { dec.queueInputBuffer(i, 0, n, ex.sampleTime, 0); ex.advance() }
                 } }
                 if (!drawn) { val o = dec.dequeueOutputBuffer(b, 5_000); if (o >= 0) {
-                    alive = SystemClock.elapsedRealtime()
+                    alive = SystemClock.uptimeMillis()
                     val last = b.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0 || b.presentationTimeUs >= endUs
                     val at = b.presentationTimeUs - startUs
                     if (b.size > 0 && at in 0 until endUs - startUs && keep(at, shownUs)) { shownUs = at; dec.releaseOutputBuffer(o, at * 1000) } else dec.releaseOutputBuffer(o, false)
@@ -154,7 +155,7 @@ object MediaKit {
                     val o = enc.dequeueOutputBuffer(b, if (drawn) 5_000 else 0)
                     if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) { to = mux.addTrack(enc.outputFormat); mux.start(); continue }
                     if (o < 0) break
-                    alive = SystemClock.elapsedRealtime()
+                    alive = SystemClock.uptimeMillis()
                     if (b.size > 0 && b.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
                         bytes += b.size; if (bytes > MAX_VIDEO_BYTES - (1 shl 20)) throw TooBig()
                         mux.writeSampleData(to, enc.getOutputBuffer(o)!!.apply { position(b.offset); limit(b.offset + b.size) }, b)
@@ -164,7 +165,7 @@ object MediaKit {
                     if (b.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) { if (bytes == 0L) throw IOException("no frames"); mux.stop(); return }
                 }
                 step(done) // also the chance to cancel
-                if (SystemClock.elapsedRealtime() - alive > STALL_MS) throw IOException("codec stalled")
+                if (SystemClock.uptimeMillis() - alive > STALL_MS) throw IOException("codec stalled")
             }
         } finally {
             ex.release(); runCatching { dec?.release() }; runCatching { enc?.release() }; runCatching { surface?.release() }; runCatching { mux?.release() }
@@ -184,7 +185,7 @@ object MediaKit {
             ex.selectTrack(t); if (startUs > 100_000) ex.seekTo(startUs - 100_000, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             val fmt = ex.getTrackFormat(t)
             dec = MediaCodec.createDecoderByType(fmt.getString(MediaFormat.KEY_MIME)!!); dec.configure(fmt, null, null, 0); dec.start()
-            var res: SoundTrack? = null; val b = MediaCodec.BufferInfo(); var fed = false; var alive = SystemClock.elapsedRealtime()
+            var res: SoundTrack? = null; val b = MediaCodec.BufferInfo(); var fed = false; var alive = SystemClock.uptimeMillis()
             // The rate in the file can be half the real one (HE-AAC), so trust only what the decoder says
             var rate = 0; var ch = 0; var float = false
             while (true) {
@@ -198,7 +199,7 @@ object MediaKit {
                     rate = f.getInteger(MediaFormat.KEY_SAMPLE_RATE); ch = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT); float = int(f, "pcm-encoding", 2) == 4
                 }
                 if (o >= 0) {
-                    alive = SystemClock.elapsedRealtime()
+                    alive = SystemClock.uptimeMillis()
                     if (b.size > 0) {
                         if (rate <= 0 || ch <= 0) throw IOException("no format")
                         val d = dec.getOutputBuffer(o)!!.apply { position(b.offset); limit(b.offset + b.size) }.order(ByteOrder.nativeOrder())
@@ -211,7 +212,7 @@ object MediaKit {
                     dec.releaseOutputBuffer(o, false)
                     if (b.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return res
                 }
-                if (SystemClock.elapsedRealtime() - alive > STALL_MS) throw IOException("codec stalled")
+                if (SystemClock.uptimeMillis() - alive > STALL_MS) throw IOException("codec stalled")
             }
         } finally { ex.release(); runCatching { dec?.release() } }
     }
@@ -238,7 +239,7 @@ object MediaKit {
                 setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC); setInteger(MediaFormat.KEY_BIT_RATE, 96_000)
             }, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             enc.start(); mux = MediaMuxer(out.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-            val b = MediaCodec.BufferInfo(); var at = 0; var to = -1; var fed = false; var alive = SystemClock.elapsedRealtime()
+            val b = MediaCodec.BufferInfo(); var at = 0; var to = -1; var fed = false; var alive = SystemClock.uptimeMillis()
             while (true) {
                 if (!fed) { val i = enc.dequeueInputBuffer(0); if (i >= 0) {
                     val buf = enc.getInputBuffer(i)!!.apply { clear() }; val n = min(buf.remaining() / 2, pcm.size - at); val s = buf.order(ByteOrder.nativeOrder()).asShortBuffer()
@@ -250,12 +251,12 @@ object MediaKit {
                 val o = enc.dequeueOutputBuffer(b, 5_000)
                 if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) { to = mux.addTrack(enc.outputFormat); mux.start() }
                 if (o >= 0) {
-                    alive = SystemClock.elapsedRealtime()
+                    alive = SystemClock.uptimeMillis()
                     if (b.size > 0 && b.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) mux.writeSampleData(to, enc.getOutputBuffer(o)!!.apply { position(b.offset); limit(b.offset + b.size) }, b)
                     enc.releaseOutputBuffer(o, false)
                     if (b.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) { mux.stop(); return }
                 }
-                if (SystemClock.elapsedRealtime() - alive > STALL_MS) throw IOException("codec stalled")
+                if (SystemClock.uptimeMillis() - alive > STALL_MS) throw IOException("codec stalled")
             }
         } finally { runCatching { enc?.release() }; runCatching { mux?.release() } }
     }

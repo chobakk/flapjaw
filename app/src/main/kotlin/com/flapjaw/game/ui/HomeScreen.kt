@@ -7,6 +7,7 @@ import android.widget.LinearLayout
 import com.flapjaw.game.MainActivity
 import com.flapjaw.game.T
 import com.flapjaw.game.editor.ClipsScreen
+import com.flapjaw.game.editor.pickVideo
 import com.flapjaw.game.play.Sessions
 import com.flapjaw.game.update.AboutScreen
 import com.flapjaw.game.update.Updater
@@ -34,6 +35,7 @@ class HomeScreen(act: MainActivity) : Screen(act) {
             sign, *listOfNotNull(news).toTypedArray(),
             PuppetView(act, C.TOMATO, 1, chatter = true).fill(),
             button(T("home.play"), C.INK, 32) { Game(act, Sessions.local(act), shared = true).open() }.apply { minHeight = act.dp(76) },
+            button(T("own.title"), C.PINK, 26) { pickVideo() },
             row(button(T("home.open"), C.SKY, 22) { act.go(OpenRoomScreen(act)) }, button(T("home.join"), C.LIME, 22) { act.go(JoinRoomScreen(act)) }, gap = 8, even = true),
             small, gap = 9, pad = 18)).apply { background = Rays(C.MUSTARD, 0xFFFFC24D.toInt(), 0.42f) }
     }

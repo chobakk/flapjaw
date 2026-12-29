@@ -29,16 +29,19 @@ class VideoPicture(ctx: Context, private val clip: Clip) : Picture {
         typeface = Fonts.display(ctx); setTextColor(C.INK); setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f); includeFontPadding = false; maxLines = 1
         setPadding(ctx.dp(12), ctx.dp(5), ctx.dp(15), ctx.dp(8)); visibility = View.GONE
     }
-    private var tagged = -1
+    private var tagged = ""
     override val view: View = FrameLayout(ctx).apply {
         addView(pane, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        addView(label, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START).apply { setMargins(ctx.dp(8), ctx.dp(8), ctx.dp(8), 0) })
+        addView(label, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.END).apply { setMargins(ctx.dp(8), ctx.dp(8), ctx.dp(8), 0) })
     }
     override fun show(tMs: Int, running: Boolean, mouths: FloatArray?, focusRole: Int) {
         pane.show(tMs + offset, running)
-        val role = clip.roles.getOrNull(focusRole)?.takeIf { r -> r.cues.any { tMs in it.startMs until it.endMs } }
-        if (role != null && tagged != focusRole) { tagged = focusRole; label.text = role.name; label.background = Ticket(role.color, label.context.dp(1).toFloat(), 2f, 5f) }
-        label.visibility = if (role != null) View.VISIBLE else View.GONE
+        // Nobody is marked in a real picture, so it says whose turn it is: the name, with the seconds to go before a line
+        val role = clip.roles.getOrNull(focusRole); val cue = role?.cues?.firstOrNull { it.endMs > tMs }
+        label.visibility = if (cue != null) View.VISIBLE else View.GONE
+        if (role == null || cue == null) return
+        val left = (cue.startMs - tMs + 999) / 1000; val s = if (left in 1..9) "${role.name}  ${T.count(left)}" else role.name; val key = "$s$left"
+        if (tagged != key) { tagged = key; label.text = s; label.background = Ticket(if (left > 0) C.WHITE else role.color, label.context.dp(1).toFloat(), 2f, 5f) }
     }
     override fun release() = pane.release()
 }

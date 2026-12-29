@@ -102,12 +102,12 @@ class EditorUiTest {
             act.go(ClipScreen(act, c.id)); shot("rtl_clip"); check("rtl clip"); act.home(); act.go(ClipsScreen(act)); shot("rtl_clips"); check("rtl clips"); act.home()
             act.go(EditorScreen(act, "abc")); shot("rtl_lines"); check("rtl lines")
             for (n in listOf("voices", "story", "sound")) { tap(T("editor.$n")); shot("rtl_$n"); check("rtl $n") }
-            act.home(); act.go(PartScreen(act, Uri.parse("content://x/y"), VideoInfo(900_000, 1920, 1080, 0, "video/avc", true))); shot("rtl_part"); check("rtl part")
+            act.home(); act.go(PartScreen(act, Uri.parse("content://x/y"), VideoInfo(900_000, 1920, 1080, 0, "video/avc", true)) { _, _ -> }); shot("rtl_part"); check("rtl part")
         } finally { act.prefs.language = "en"; T.load(act, "en") }
     }
 
     @Test fun choosingAPart() {
-        act.go(PartScreen(act, Uri.parse("content://x/y"), VideoInfo(200_000, 1920, 1080, 0, "video/avc", true))); settle()
+        act.go(PartScreen(act, Uri.parse("content://x/y"), VideoInfo(200_000, 1920, 1080, 0, "video/avc", true)) { _, _ -> }); settle()
         val s = views().filterIsInstance<PartStrip>().single()
         s.peaks = FloatArray(10_001) { (0.5f + 0.5f * sin(it / 90f)) * (0.5f + 0.5f * sin(it / 7f)) }
         for (i in s.pics.indices) s.pics[i] = Bitmap.createBitmap(160, 90, Bitmap.Config.ARGB_8888).apply { eraseColor(C.PLAYERS[i]) }

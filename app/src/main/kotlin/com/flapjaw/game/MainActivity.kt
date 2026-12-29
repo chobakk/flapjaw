@@ -5,7 +5,9 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.Bundle
+import android.os.Parcelable
 import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
@@ -14,6 +16,9 @@ import android.widget.FrameLayout
 import com.flapjaw.game.audio.Music
 import com.flapjaw.game.audio.Sfx
 import com.flapjaw.game.editor.ClipsScreen
+import com.flapjaw.game.editor.FindScreen
+import com.flapjaw.game.editor.Kept
+import com.flapjaw.game.editor.PeopleScreen
 import com.flapjaw.game.play.Session
 import com.flapjaw.game.ui.HomeScreen
 import com.flapjaw.game.ui.Screen
@@ -37,9 +42,13 @@ class MainActivity : Activity() {
         size = resources.configuration.run { fontScale * densityDpi }
         Updater.recall(this); Shop.recall(this)
         go(HomeScreen(this))
+        b?.getString("film")?.let { go(PeopleScreen(this, it)) } ?: b?.getString("video")?.let { go(FindScreen(this, Uri.parse(it))) }
         // Not when Android brings back what it closed, or from the list of recent apps: that file was opened the first time
         if (b == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) received(intent)
     }
+
+    /** A video being worked on survives when Android closes the game in the background. */
+    override fun onSaveInstanceState(b: Bundle) { super.onSaveInstanceState(b); if (session == null) (stack.lastOrNull { it is Kept } as Kept?)?.keep(b) }
 
     /** Open a screen on top; back returns here. */
     fun go(s: Screen) { top?.hide(); stack.add(s); show(s) }
@@ -105,17 +114,20 @@ class MainActivity : Activity() {
         results.remove(c)?.let { return it(ok) }
         // A picker can push the game out of a small phone's memory, and whoever asked is gone. A picked video tells what it was for.
         val uri = ok?.data ?: return
-        if (contentResolver.getType(uri).orEmpty().startsWith("video/")) ClipsScreen(this).let { go(it); it.cut(uri) }
+        if (contentResolver.getType(uri).orEmpty().startsWith("video/")) { home(); go(FindScreen(this, uri)) }
     }
 
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); received(i) }
 
-    /** A film file opened from another app, like a chat. */
+    /** A film file opened from another app, like a chat, or a video shared from the gallery. */
     private fun received(i: Intent) {
-        val uri = i.data ?: return; if (i.action != Intent.ACTION_VIEW) return
+        val uri = (when (i.action) { Intent.ACTION_VIEW -> i.data; Intent.ACTION_SEND -> i.getParcelableExtra<Parcelable>(Intent.EXTRA_STREAM) as? Uri; else -> null }) ?: return
+        // Anything else could point another app's request at our own files
+        if (uri.scheme != "content") return
+        val video = (i.type ?: contentResolver.getType(uri)).orEmpty().startsWith("video/")
         // Films must not change under a running game
         if (session != null) { top?.toast(T("editor.game_on")); return }
-        home(); ClipsScreen(this).let { go(it); it.open(uri) }
+        home(); if (video) go(FindScreen(this, uri)) else ClipsScreen(this).let { go(it); it.open(uri) }
     }
 
     override fun onDestroy() {
