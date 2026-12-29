@@ -23,7 +23,10 @@ class Tahdig : Play(*CUES) {
         private const val GRAN = 0; private const val DAD = 1; private const val TEEN = 2; private const val KID = 3; private const val CAT = 4
         private const val DARK = 20.15f; private const val LIGHT = 21.35f; private const val SNAP = 22.0f; private const val BANG = 22.2f; private const val DING = 29.1f; private const val CRUNCH = 35.62f
         /** When the other guests come up between them, and where. */
-        private val POPS = floatArrayOf(37.72f, 37.98f, 38.24f, 38.5f); private val PLACES = floatArrayOf(-2.55f, 2.45f, -.86f, .80f)
+        private val POPS = floatArrayOf(37.72f, 37.98f, 38.24f, 38.5f); private val PLACES = floatArrayOf(-2.75f, 2.65f, -.92f, .90f)
+        private val HOP = floatArrayOf(.6f, 0f, 1.6f, .3f); private val BANK = floatArrayOf(.16f, -.10f, -.20f, .12f); private val ROLL = floatArrayOf(.10f, -.12f, -.10f, .14f)
+        /** Four knocks in the dark: when, and where. */
+        private val KNOCKS = floatArrayOf(20.5f, 20.72f, 20.9f, 21.12f); private val SPOTS = floatArrayOf(-1.2f, .9f, 0f, -.3f)
         private const val TOP = 1.02f; private const val WALL = -7f; private const val WX = -4.4f; private const val DX = 4.7f; private const val HOOK = 9.2f
         private val SEATS = floatArrayOf(-3.75f, -1.1f, .62f, -1.35f, -2.95f, .15f, 3.75f, -1.1f, -.62f, 1.3f, -2.85f, -.12f)
         private const val PINK = 0xFFFF93B4.toInt(); private const val BLUE = 0xFF58B8EE.toInt(); private const val LIME = 0xFFB4DC3C.toInt(); private const val RED = 0xFFFF5A40.toInt(); private const val GOLD = 0xFFFFB01E.toInt(); private const val CREAM = 0xFFFFF3DC.toInt(); private const val TURQ = 0xFF12A7B4.toInt(); private const val WOOD = 0xFF7A3F22.toInt(); private const val BRASS = 0xFFF0B24A.toInt(); private const val FUR = 0xFF3B3355.toInt(); private const val PLUM = 0xFF5B2F66.toInt()
@@ -185,10 +188,10 @@ class Tahdig : Play(*CUES) {
         guests = Prop(Clay().apply { for (g in 0..3) { val b = g * 5; val fur = g * 2; val pale = g * 2 + 1
             set(); lathe(b, fur, floatArrayOf(0f, -1.2f, .60f, -1.1f, .64f, -.5f, .42f, .0f, 0f, .15f), nu = 18, soft = 3); set(0f, -.32f, .40f, rx = -.25f); ball(b, 8, .34f, .40f, .08f, 18, 8); for (s in intArrayOf(-1, 1)) { set(s * .17f, .06f, .48f); ball(b, 9, .17f, .12f, .08f, 12, 7) }
             set(0f, .72f, 0f); ball(b + 1, fur, .98f, .80f, .82f, 30, 18, 2.4f); for (s in intArrayOf(-1, 1)) { set(s * .56f, 1.22f, 0f, rz = -s * .25f); sheet(b + 1, fur, 14, 5) { u, v, o -> val a = u * TAU; val q = .36f * (1 - v).pow(.8f); o[0] = q * cos(a); o[1] = v * .66f; o[2] = q * .45f * sin(a) }; set(s * .56f, 1.24f, .08f, rz = -s * .25f); sheet(b + 1, 11, 12, 4) { u, v, o -> val a = u * TAU; val q = .24f * (1 - v).pow(.8f); o[0] = q * cos(a); o[1] = v * .46f; o[2] = q * .45f * sin(a) }
-                set(s * .36f, .84f, .55f); ball(b + 1, 10, .29f, nu = 22, nv = 14); set(s * .17f, .44f, .74f); ball(b + 1, pale, .23f, .16f, .14f, 14, 8); for (k in -1..1) { set(); tube(b + 1, 8, floatArrayOf(s * .32f, .46f + k * .03f, .84f, s * 1.15f, .46f + k * .20f, .66f), 4, 6) { .016f } } }
+                set(s * .36f, .84f, .55f); ball(b + 1, 10, .29f, nu = 22, nv = 14); set(s * .345f, .845f, .775f); ball(b + 1, 13, .115f, .175f, .08f, 14, 9); set(s * .345f + .05f, .93f, .85f); ball(b + 1, 8, .035f, nu = 7, nv = 5); set(s * .17f, .44f, .74f); ball(b + 1, pale, .23f, .16f, .14f, 14, 8); for (k in -1..1) { set(); tube(b + 1, 8, floatArrayOf(s * .32f, .46f + k * .03f, .84f, s * 1.15f, .46f + k * .20f, .66f), 4, 6) { .016f } } }
             set(0f, .56f, .88f); ball(b + 1, 11, .11f, .08f, .08f, 12, 7)
             for (i in 0..1) { set(0f, 0f, 0f); ball(b + 2 + i, pale, .19f, .18f, .17f, 14, 8); set(); tube(b + 2 + i, 12, floatArrayOf(0f, -.3f, .08f, 0f, .5f, .08f), 6, 7) { .035f }; if (i == 0) { set(0f, .60f, .08f); ball(b + 2, 12, .13f, .12f, .03f, 12, 6, 2.6f); for (k in 0..2) { set(); tube(b + 2, 12, floatArrayOf((k - 1) * .09f, .62f, .08f, (k - 1) * .09f, .92f, .10f), 5, 6) { .024f } } } else { set(0f, .76f, .08f); ball(b + 3, 12, .085f, .34f, .02f, 10, 6, 2.6f) } } } }.fire(), 20,
-            paints(13).also { p -> for ((g, c) in intArrayOf(0xFFF08A3A.toInt(), CREAM, 0xFF8E98B8.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFF1DE.toInt(), 0xFFFFFFFF.toInt(), 0xFF6E4630.toInt(), 0xFFFFE6C8.toInt()).withIndex()) p.paint(g, c, .8f, felt = 1f, bump = .28f) }.paint(8, 0xFFFFFFFF.toInt(), .8f, felt = .7f).paint(9, 0xFFE8302A.toInt(), .6f, felt = .7f).paint(10, C.WHITE, .05f, 0xFFE8B020.toInt(), Pattern.EYE, bump = 0f).paint(11, 0xFFFF9EB5.toInt(), .5f, felt = .3f).paint(12, 0xFFFFD27A.toInt(), .2f, metal = 1f))
+            paints(14).also { p -> for ((g, c) in intArrayOf(0xFFF08A3A.toInt(), CREAM, 0xFF8E98B8.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFF1DE.toInt(), 0xFFFFFFFF.toInt(), 0xFF6E4630.toInt(), 0xFFFFE6C8.toInt()).withIndex()) p.paint(g, c, .8f, felt = 1f, bump = .28f) }.paint(8, 0xFFFFFFFF.toInt(), .8f, felt = .7f).paint(9, 0xFFE8302A.toInt(), .6f, felt = .7f).paint(10, 0xFFC4F046.toInt(), .05f, bump = 0f).paint(13, C.INK, .08f, bump = 0f).paint(11, 0xFFFF9EB5.toInt(), .5f, felt = .3f).paint(12, 0xFFFFD27A.toInt(), .2f, metal = 1f))
         return listOf(room, table, lamp, gold, bits, rice, things, guests)
     }
 
@@ -247,7 +250,7 @@ class Tahdig : Play(*CUES) {
 
     /** In the dark only eyes; then the light comes back, too soon. */
     private fun spies(i: Int, a: Actor, t: Float, s: Int) { val on = s == 15; val fell = drop(SNAP, BANG, t); val hop = .55f * during(t, BANG, 22.6f, .06f)
-        if (!on) { home(i, a); val u = ease(20.45f, 21.2f, t); rest(i, a); a.stand(mix(a.x.x, if (i == GRAN) -1.8f else if (i == TEEN) 1.8f else a.x.x * .6f, u), a.floor.x + mix(0f, floatArrayOf(.6f, 0f, 1.6f, .3f)[i], u) + .10f * abs(sin(t * 12f + i)), mix(a.z.x, if (i == KID) .3f else -.6f, u), 0f); a.watch(0f, 1.5f, 6f); a.gazeX.to = .9f * sin(t * (9f + i) + i * 2f); a.face(.08f, 0f, 1.08f, 0f); a.gazeY.to = -.2f; return }
+        if (!on) { home(i, a); val u = ease(20.45f, 21.2f, t); rest(i, a); a.stand(mix(a.x.x, if (i == GRAN) -1.8f else if (i == TEEN) 1.8f else a.x.x * .6f, u), a.floor.x + mix(0f, HOP[i], u) + .10f * abs(sin(t * 12f + i)), mix(a.z.x, if (i == KID) .3f else -.6f, u), 0f); a.watch(0f, 1.5f, 6f); a.gazeX.to = .9f * sin(t * (9f + i) + i * 2f); a.face(.08f, 0f, 1.08f, 0f); a.gazeY.to = -.2f; return }
         when (i) {
             GRAN -> { a.stand(-2.15f, TOP + hop, -.30f, .55f); a.arm(1, .55f, 1.15f, 1.15f, 1.2f, 1.3f); a.arm(0, .95f, 2.15f, .45f, .1f, -.2f); a.face(.14f, .2f, 1.08f, .5f); a.watch(2f, 2.4f, 12f); a.bow.to = .08f }
             DAD -> { a.stand(-.62f, .52f + hop, -1.62f, .16f); a.tipX = 1.28f; a.nod.to = -.95f; a.arm(0, .75f, 2.35f, .30f, .2f); a.arm(1, .28f, 2.75f, .40f, .0f, .2f); a.face(.15f, .35f, 1.1f, .9f); a.gazeY.to = .1f; a.gazeX.to = 0f; a.gait = .5f; a.pace = 1f }
@@ -259,14 +262,14 @@ class Tahdig : Play(*CUES) {
     /** Four times the same thought. */
     private fun leap(i: Int, a: Actor, t: Float, s: Int) { val q = slow(t)
         if (s < 20) { val turn = way(i); if (s - 16 != i) { a.stand(0f, -30f, 0f); return }; val u = t - cuts[s - 1]; val dx = sin(turn); val dz = cos(turn); val go = -.7f + .75f * u
-            a.stand(dx * go, 2.55f + .18f * u, dz * go, turn); a.tipX = .62f + .10f * u; a.tipZ = floatArrayOf(.16f, -.10f, -.20f, .12f)[i] + .10f * u; a.nod.to = -.52f; a.yaw.to = 0f; a.face(.12f, -.38f, 1.12f, 0f); a.gazeX.to = floatArrayOf(.45f, -.45f, .45f, -.45f)[i] * .6f; a.gazeY.to = .45f
+            a.stand(dx * go, 2.55f + .18f * u, dz * go, turn); a.tipX = .62f + .10f * u; a.tipZ = BANK[i] + .10f * u; a.nod.to = -.52f; a.yaw.to = 0f; a.face(.12f, -.38f, 1.12f, 0f); a.gazeX.to = if (i % 2 == 0) .27f else -.27f; a.gazeY.to = .45f
             val far = if (i == GRAN || i == TEEN) 1 else 0; a.arm(far, 1.02f, 2.45f, 1.15f, .25f, .5f); a.arm(1 - far, 1.30f, 1.35f, .55f, 1.2f, .2f); a.gait = .9f; a.pace = q * 6f + i; a.squash.to = .08f; a.puff.to = .1f; return }
         // From four sides, and all four too late: she from the left, he from the right, Dad from above, the little one straight up
-        val far = 1.5f * (1 - ease(27.2f, DING, t)); a.yaw.to = 0f; a.face(.10f, -.30f, 1.1f, .5f)
+        val far = .95f * (1 - ease(27.2f, DING, t)); a.yaw.to = 0f; a.face(.10f, -.30f, 1.1f, .5f)
         when (i) { GRAN -> { a.stand(-2.55f - far, 2.45f, -.75f, .72f); a.tipZ = -.45f; a.tipX = .35f; a.nod.to = -.25f; a.gazeX.to = .5f; a.gazeY.to = 0f; a.arm(1, 1.30f, 1.75f, 1.15f, 1.3f, .3f); a.arm(0, .20f, 1.10f, 1.45f, .1f, .9f) }
             DAD -> { a.stand(-.15f, 4.45f + far * .7f, -1.75f - far * .5f, .02f); a.tipX = .80f; a.tipZ = .10f; a.nod.to = -.35f; a.gazeY.to = -.75f; a.gazeX.to = 0f; a.arm(0, .95f, 1.75f, 1.25f, .6f, .9f); a.arm(1, .95f, 1.75f, 1.25f, .6f, .9f) }
             TEEN -> { a.stand(2.60f + far, 2.55f, -.75f, -.72f); a.tipZ = .45f; a.tipX = .35f; a.nod.to = -.25f; a.gazeX.to = -.5f; a.gazeY.to = 0f; a.arm(0, 1.30f, 1.75f, 1.15f, 1.3f, .3f); a.arm(1, .20f, 1.10f, 1.45f, .1f, .9f) }
-            else -> { a.stand(.18f, .92f - far * .7f, -.45f, -.04f); a.tipZ = -.06f; a.nod.to = -.30f; a.gazeY.to = .9f; a.gazeX.to = 0f; a.arm(0, 1.05f, 2.75f, .55f, .1f); a.arm(1, 1.05f, 2.75f, .55f, .1f) } }; a.gait = .8f; a.pace = q * 5f + i * 1.7f; a.jaw.to = max(a.jaw.to, .55f * (1 - ease(DING, DING + .1f, t)))
+            else -> { a.stand(.18f, .98f - far * .12f, -.45f, -.04f); a.tipZ = -.06f; a.nod.to = -.30f; a.gazeY.to = .9f; a.gazeX.to = 0f; a.arm(0, 1.05f, 2.75f, .55f, .1f); a.arm(1, 1.05f, 2.75f, .55f, .1f) } }; a.gait = .8f; a.pace = q * 5f + i * 1.7f; a.jaw.to = max(a.jaw.to, .55f * (1 - ease(DING, DING + .1f, t)))
         // Ding dong: only the eyes still move
         if (t > DING + .22f) { a.face(.13f, .15f, 1.1f, 0f); a.gazeX.to = if (i == TEEN) -.95f else .95f; a.gazeY.to = -.1f; if (i == TEEN) a.gazeX.to = .25f } }
 
@@ -326,14 +329,14 @@ class Tahdig : Play(*CUES) {
             14 -> { f.look(0f, 3.0f, 12.2f, 0f, 2.4f, -1.2f, .30f); f.hand(t, .006f) }
             15 -> { f.look(.2f, 3.1f, 11.6f, .0f, 2.72f, -.6f, .245f); f.to(ease(LIGHT, SNAP, t), .2f, 2.9f, 10.8f, .05f, 2.70f, -.6f, .245f); f.shake(t, .045f * jolt(t, BANG, .4f)); f.blur = .006f }
             16, 17, 18, 19 -> { val i = s - 16; val turn = way(i); val low = if (i == KID) -.95f else -.35f; val sc = cast[i].scale; val y = if (i == KID) 4.25f else 4.40f
-                f.from(sin(turn) * .55f, y + .15f * v, cos(turn) * .55f, turn + mix(-.12f, .16f, v) * (if (i % 2 == 0) 1 else -1), low, 7.4f * mix(1f, sc, .8f), .27f); f.tilt += floatArrayOf(.10f, -.12f, -.10f, .14f)[i]; f.blur = .020f; f.shake(t, .006f * heat[i]) }
-            20 -> { val w = ease(27.2f, DING, t); f.from(meet[0], meet[1] - .20f, meet[2], mix(-.62f, .22f, w), mix(-1.3f, .1f, w), mix(11.4f, 10.0f, w), .325f); f.tilt += .10f * (1 - w); f.blur = .010f; val z = ease(DING + .2f, 29.85f, t); f.to(z * .10f, meet[0], meet[1], 6f, meet[0], meet[1], meet[2], .32f) }
+                f.from(sin(turn) * .55f, y + .15f * v, cos(turn) * .55f, turn + mix(-.12f, .16f, v) * (if (i % 2 == 0) 1 else -1), low, 7.4f * mix(1f, sc, .8f), .27f); f.tilt += ROLL[i]; f.blur = .020f; f.shake(t, .006f * heat[i]) }
+            20 -> { val w = ease(27.2f, DING, t); f.from(meet[0], meet[1] - .20f, meet[2], mix(-.40f, .20f, w), mix(-1.2f, .1f, w), mix(12.2f, 10.6f, w), .325f); f.tilt += .10f * (1 - w); f.blur = .010f; val z = ease(DING + .2f, 29.85f, t); f.to(z * .10f, meet[0], meet[1], 6f, meet[0], meet[1], meet[2], .32f) }
             21 -> { f.from(DX - .05f, 1.75f, WALL + .2f, -.16f, .10f, 7.6f - .8f * v, .265f); f.blur = .008f }
             22 -> { f.from(-3.85f, 2.25f, -1.1f, .48f, .05f, 7.6f - .5f * u, .230f); f.blur = .016f }
             23 -> { f.from(-1.75f, 2.05f, -2.7f, .22f, .12f, 8.0f - .6f * u, .225f); f.blur = .016f }
             24 -> { f.from(3.85f, 2.35f, -1.1f, -.46f, .05f, 7.6f - .5f * u, .240f); f.blur = .016f }
             25 -> { f.from(.0f, 1.88f, -2.2f, -.06f, .02f, 6.6f - .6f * u, .185f); f.shake(t, .016f * jolt(t, CRUNCH, .2f)); f.blur = .018f }
-            else -> { f.look(.5f, 2.5f, 10.6f, .25f, 2.02f, -2f, .275f); f.to(ease(37.45f, 38.2f, t), 0f, 2.9f, 12.0f, 0f, 2.58f, -2f, .272f); f.hand(t, .003f); f.blur = .005f }
+            else -> { f.look(.5f, 2.5f, 10.6f, .25f, 2.02f, -2f, .275f); f.to(ease(37.45f, 38.2f, t), 0f, 3.0f, 11.6f, 0f, 2.78f, -2f, .268f); f.hand(t, .003f); f.blur = .005f }
         } }
 
     private fun lights(f: Frame, t: Float, s: Int, dark: Float) { val on = 1 - dark; val l = lamp.bones; val lx = l.x(0, 0f, -3.25f, 0f); val ly = l.y(0, 0f, -3.25f, 0f); val lz = l.z(0, 0f, -3.25f, 0f); val duel = s in 5..9; val x = f.at[0]; val y = f.at[1]; val z = f.at[2]
@@ -366,7 +369,7 @@ class Tahdig : Play(*CUES) {
         // What lies on the table, and what happens to it
         val b = bits.bones; for (i in 0 until BITS) { b.reset(i); val lie = i in 4..10
             if (fly) { // Around the faces, never in front of them: a ring as the camera sees it, nearer things farther out
-                val r0 = luck(i * 1.7f + s * 3f); val r1 = luck(i * 2.9f + 1 + s); val r2 = luck(i * 4.1f + 2); val a = i * TAU / BITS + .5f * r1 + s; val dx = (f.at[0] - f.eye[0]) / f.focus; val dz = (f.at[2] - f.eye[2]) / f.focus; val deep = mix(-1.6f, 3.4f, r1); val wide = (if (s == 20) 1.25f else 1f) * (2.35f + .30f * deep + 1.0f * r0)
+                val r0 = luck(i * 1.7f + s * 3f); val r1 = luck(i * 2.9f + 1 + s); val r2 = luck(i * 4.1f + 2); val a = i * TAU / BITS + .5f * r1 + s; val dx = (f.at[0] - f.eye[0]) / f.focus; val dz = (f.at[2] - f.eye[2]) / f.focus; val deep = if (s == 20) 2.6f + 2.4f * r1 else mix(-1.6f, 3.4f, r1); val wide = (if (s == 20) 1.12f else 1f) * (2.35f + .30f * deep + 1.0f * r0)
                 b.move(i, f.at[0] + dx * deep - dz * cos(a) * wide * 1.15f, f.at[1] + sin(a) * wide * .82f + q * (.5f - r2) * .5f, f.at[2] + dz * deep + dx * cos(a) * wide * 1.15f)
                 b.turnY(i, r0 * 6f + q * (1.5f * r1)); b.turnX(i, r1 * 6f + q * (2.2f + 2 * r2)); b.turnZ(i, r2 * 6f + q * 1.2f); b.size(i, if (lie) 1.25f else .9f) }
             else { b.move(i, laid[i * 3], TOP + .012f + (if (s == 15 && t > BANG) (1.5f + 5f * luck(i + 3f)) * (t - BANG) else 0f), laid[i * 3 + 1]); b.turnY(i, laid[i * 3 + 2]); if (s == 15 && t > BANG) b.turnX(i, 6f * (luck(i * 1f) - .3f) * (t - BANG))
@@ -391,7 +394,7 @@ class Tahdig : Play(*CUES) {
         if (s == 21) { h.with(flower, cat.bones, B.HAND + 1); h.move(flower, 0f, .25f, .16f); h.turnZ(flower, .1f) }
         if (s >= 22) { h.with(bib, cat.bones, B.TIE); for (i in 0..1) { val p = if (i == 0) fork else knife; h.with(p, cat.bones, B.HAND + i); h.move(p, 0f, .18f, .16f) } }
 
-        guests.seen = t > POPS[0]; val n = guests.bones; if (guests.seen) for (k in 0..3) { val o = k * 5; val up = spring(POPS[k], POPS[k] + .17f, t); val x = PLACES[k]; val y = mix(.2f, 2.72f + .10f * (k / 2), up); val sq = .16f * jolt(t, POPS[k], .4f) * cos((t - POPS[k]) * 24f); for (j in 0..4) { n.reset(o + j); n.move(o + j, x, y, -4.1f); n.size(o + j, if (t < POPS[k]) 0f else .74f) }
+        guests.seen = t > POPS[0]; val n = guests.bones; if (guests.seen) for (k in 0..3) { val o = k * 5; val up = spring(POPS[k], POPS[k] + .17f, t); val x = PLACES[k]; val y = mix(.2f, 3.02f + .22f * (k / 2), up); val sq = .16f * jolt(t, POPS[k], .4f) * cos((t - POPS[k]) * 24f); for (j in 0..4) { n.reset(o + j); n.move(o + j, x, y, -3.9f); n.size(o + j, if (t < POPS[k]) 0f else .84f) }
             n.size(o, 1 - sq * .5f, 1 + sq, 1 - sq * .5f); n.move(o + 1, 0f, .1f + .3f * sq, 0f); n.turnZ(o + 1, .12f * sin(t * 6f + k * 2) * ease(0f, .2f, t - POPS[k])); n.size(o + 1, 1 - sq * .4f, 1 + sq, 1 - sq * .4f)
             for (i in 0..1) { n.move(o + 2 + i, (i * 2 - 1) * .82f, -.12f + .10f * abs(sin((t - 38.5f) * 12f + i * 1.57f)) * ease(38.6f, 38.7f, t), .62f); n.turnZ(o + 2 + i, (i * 2 - 1) * -.12f) }; n.size(o + 4, 0f) }
     }
@@ -410,14 +413,14 @@ class Tahdig : Play(*CUES) {
             val sp = slow(t); for (i in 0 until 16) { val a = i * 2.4f + s; val r = 1.8f + 2.4f * luck(i + 1f); q.add(Puffs.GLOW, f.at[0] + cos(a) * r, f.at[1] + sin(a) * r * .7f - .3f * sp, f.at[2] - .5f + 1.6f * (luck(i + 7f) - .5f), .05f + .07f * luck(i + 4f), 0xFFFFFFFF.toInt(), 1.1f, .9f, soft = 0f) }
             if (s < 20) for (i in 0 until 16) { val a = i * .9f + s; val r = 2.6f + 1.4f * luck(i + 2f); val d = way(s - 16); q.add(Puffs.STREAK, f.at[0] + cos(d) * cos(a) * r, f.at[1] + sin(a) * r, f.at[2] - sin(d) * cos(a) * r, .025f, 0xFFFFE6C0.toInt(), 2f, .35f, 0f, .3f, -sin(d) * 2.6f, -.8f, -cos(d) * 2.6f) } }
         // Knocks in the dark
-        if (s == 14) for (n in 0..3) { val at = floatArrayOf(20.5f, 20.72f, 20.9f, 21.12f)[n]; val u = t - at; if (u in 0f..0.2f) { val x = floatArrayOf(-1.2f, .9f, 0f, -.3f)[n]; for (i in 0 until 8) { val a = i * TAU / 8 + n; val r = .3f + 1.0f * rush(0f, .2f, u); q.add(Puffs.STREAK, x + cos(a) * r, 2.3f + .3f * n + sin(a) * r, 1f, .05f, 0xFFFFE08A.toInt(), 4f, 1 - u / .2f, 0f, .3f, cos(a) * .5f, sin(a) * .5f, 0f) } } }
+        if (s == 14) for (n in 0..3) { val u = t - KNOCKS[n]; if (u in 0f..0.2f) { val x = SPOTS[n]; for (i in 0 until 8) { val a = i * TAU / 8 + n; val r = .3f + 1.0f * rush(0f, .2f, u); q.add(Puffs.STREAK, x + cos(a) * r, 2.3f + .3f * n + sin(a) * r, 1f, .05f, 0xFFFFE08A.toInt(), 4f, 1 - u / .2f, 0f, .3f, cos(a) * .5f, sin(a) * .5f, 0f) } } }
         fun burst(at: Float, x: Float, y: Float, z: Float, k: Float, len: Float, c: Int, n: Int) { val u = t - at; if (u in 0f..len) for (i in 0 until n) { val a = i * TAU / n; val d = (.4f + 2.4f * rush(0f, len, u)) * k; q.add(Puffs.SMOKE, x + cos(a) * d, y + (.2f + luck(i + at)) * u * k, z + sin(a) * d * .6f, (.3f + .6f * u / len) * k, c, 1f, .75f * (1 - u / len), luck(i + at), .3f) } }
         burst(BANG, 0f, TOP + .2f, 0f, 1.1f, .5f, 0xFFFFF0D8.toInt(), 14)
         // Moonlight behind the guest
         if (s == 21) { q.add(Puffs.GLOW, DX, 2.4f, WALL - 1.6f, 2.6f, 0xFFFFE6B0.toInt(), 1.2f, .55f, soft = .99f); for (i in 0 until 14) { val a = i * TAU / 14 + t * .15f; q.add(Puffs.STREAK, DX + cos(a) * .9f, 1.6f + sin(a) * .9f, WALL - .8f, .10f, 0xFFFFE6B0.toInt(), 1.1f, .30f, 0f, .3f, cos(a) * 1.9f, sin(a) * 1.9f, 0f) } }
         // CRUNCH
         val u = t - CRUNCH; if (u in 0f..0.7f) { val b = cat.bones; val x = b.x(B.HEAD, 0f, 0f, 1f); val y = b.y(B.HEAD, 0f, 0f, 1f); val z = b.z(B.HEAD, 0f, 0f, 1f); for (i in 0 until 26) { val a = i * 2.4f; val k = .5f + luck(i + 2f); q.add(Puffs.GLOW, x + cos(a) * 2.0f * u * k, y + sin(a) * 1.8f * u * k - 2.4f * u * u, z + .3f, .055f * (1.2f - u), if (i % 2 == 0) GOLD else 0xFFFFE08A.toInt(), 2f, 1 - u / .7f, soft = 0f) }; if (u < .3f) for (i in 0 until 10) { val a = i * .628f; val r = .8f + 1.0f * rush(0f, .3f, u); q.add(Puffs.STREAK, x + cos(a) * r, y + sin(a) * r * .8f, z, .045f, 0xFFFFE9A0.toInt(), 4.5f, 1 - u / .3f, 0f, .3f, cos(a) * .5f, sin(a) * .4f, 0f) } }
-        for (k in POPS.indices) { val w = t - POPS[k]; if (w in 0f..0.25f) for (i in 0 until 7) { val a = .2f + i * .46f; val r = .8f + .7f * rush(0f, .25f, w); q.add(Puffs.STREAK, PLACES[k] + cos(a) * r, 3.6f + sin(a) * r, -3.6f, .035f, 0xFFFFE9A0.toInt(), 4f, 1 - w / .25f, 0f, .3f, cos(a) * .35f, sin(a) * .35f, 0f) } }
+        for (k in POPS.indices) { val w = t - POPS[k]; if (w in 0f..0.25f) for (i in 0 until 7) { val a = .2f + i * .46f; val r = .8f + .7f * rush(0f, .25f, w); q.add(Puffs.STREAK, PLACES[k] + cos(a) * r, 4.0f + sin(a) * r, -3.6f, .035f, 0xFFFFE9A0.toInt(), 4f, 1 - w / .25f, 0f, .3f, cos(a) * .35f, sin(a) * .35f, 0f) } }
         // The little one's tear, held back with all her might
         if (s == 26 && t < 38.7f) { val b = kid.bones; for (i in 0..1) q.add(Puffs.GLOW, b.x(B.HEAD, (i * 2 - 1) * .47f, .34f, .86f), b.y(B.HEAD, 0f, .30f - .05f * sin(t * 5f), .86f), b.z(B.HEAD, 0f, .3f, .90f) + .03f, .055f * ease(36.2f, 36.8f, t), 0xFFBFE8FF.toInt(), 1.8f, .95f, soft = 0f) }
     }
