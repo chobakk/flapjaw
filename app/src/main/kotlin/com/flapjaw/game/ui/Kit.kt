@@ -144,7 +144,7 @@ class Ticket(val fill: Int, private val u: Float, private val shift: Float = 3f,
             val w = 46 * u; sweep = LinearGradient(0f, 0f, w, w * 0.45f, intArrayOf(C.WHITE.alpha(0f), C.WHITE.alpha(0.75f), C.WHITE.alpha(0f)), null, Shader.TileMode.CLAMP)
             val i = rim + 4 * u; val x0 = r.left + i; val x1 = r.right - i; val y0 = t + i; val y1 = m - i; val e = minOf(bite * u, h / 3) + 6 * u
             val at = ArrayList<Float>()
-            fun side(from: Float, to: Float, put: (Float) -> Unit) { val n = maxOf(1, ((to - from) / (15 * u)).toInt()); for (k in 0..n) put(from + (to - from) * k / n) }
+            fun side(from: Float, to: Float, put: (Float) -> Unit) { val n = maxOf(1, (kotlin.math.abs(to - from) / (15 * u)).toInt()); for (k in 0..n) put(from + (to - from) * k / n) }
             side(x0 + e, x1 - e) { at += it; at += y0 }; side(y0 + e, y1 - e) { at += x1; at += it }; side(x1 - e, x0 + e) { at += it; at += y1 }; side(y1 - e, y0 + e) { at += x0; at += it }
             bulbs = at.toFloatArray()
         }
@@ -155,9 +155,11 @@ class Ticket(val fill: Int, private val u: Float, private val shift: Float = 3f,
 
     override fun draw(c: Canvas) {
         if (r.isEmpty) return
+        // Out of use: the lamp behind the enamel is off
+        val off = (callback as? View)?.isEnabled == false
         val picked = state.contains(android.R.attr.state_selected); val small = shift < 3f; val far = if (small) 5 * u else 11 * u
         if (picked) Soft.draw(c, r.left, r.top, r.right, r.bottom, 13 * u, lit(face, 0.35f).alpha(0.95f))
-        else if (grand) Soft.draw(c, r.left, r.top, r.right, r.bottom, 15 * u, C.MUSTARD.alpha(0.55f))
+        else if (grand && !off) Soft.draw(c, r.left, r.top, r.right, r.bottom, 15 * u, C.MUSTARD.alpha(0.55f))
         Soft.draw(c, r.left + u, r.top + 3 * u, r.right - u, r.bottom + shift * u + 2 * u, far, C.NIGHT.alpha(if (small) 0.5f else 0.7f))
         if (shift > 0) {
             val side = if (paper) 0xFFB98B52.toInt() else if (!bright) C.NIGHT else dim(face, 0.52f)
@@ -165,11 +167,12 @@ class Ticket(val fill: Int, private val u: Float, private val shift: Float = 3f,
         }
         c.fill(body, C.WHITE, rimColor)
         if (grand) { c.edge(inner, 14 * u, 0xFF6E1420.toInt()); c.edge(body, 1.8f * u, BRASS[1]) }
-        c.fill(inner, C.WHITE, faceColor); c.edge(inner, u, dim(face, 0.55f).alpha(0.55f))
-        if (!paper) c.fill(gloss, C.WHITE, glossColor)
+        if (off) c.fill(inner, 0xFF7D6E99.toInt()) else c.fill(inner, C.WHITE, faceColor)
+        c.edge(inner, u, dim(face, 0.55f).alpha(0.55f))
+        if (!paper && !off) c.fill(gloss, C.WHITE, glossColor)
         if (!line.isEmpty) c.edge(line, u, if (bright) dim(if (paper) BRASS[2] else face, 0.2f).alpha(0.32f) else BRASS[1].alpha(0.35f))
         if (picked) c.edge(body, 2.5f * u, C.WHITE)
-        if (grand) lights(c)
+        if (off) c.fill(body, C.NIGHT.alpha(0.35f)) else if (grand) lights(c)
     }
 
     private fun lights(c: Canvas) {
@@ -214,6 +217,9 @@ private fun TextView.wholeWords(size: Float, room: Int) {
     val fit = if (widest > room) maxOf(size * room / widest * 0.98f, minOf(size, context.dp(12).toFloat())) else size
     if (kotlin.math.abs(fit - textSize) > 0.5f) setTextSize(TypedValue.COMPLEX_UNIT_PX, fit)
 }
+
+/** Rows and columns let shadows out, so whatever is larger inside than outside has to keep to its own edges: [up] above and below, or else on the sides. */
+fun <V : View> V.trimmed(up: Boolean): V = apply { addOnLayoutChangeListener { v, l, t, r, b, _, _, _, _ -> val w = r - l; val h = b - t; v.clipBounds = if (up) Rect(-w, 0, 2 * w, h) else Rect(0, -h, w, 2 * h) } }
 
 /** Gives way under the finger and springs back. */
 fun <V : View> V.springy(): V = apply {
@@ -285,7 +291,7 @@ abstract class Screen(val act: MainActivity) {
         setGravity(Gravity.CENTER_VERTICAL); clipChildren = false; clipToPadding = false
         v.forEachIndexed { i, x -> addView(x, (x.layoutParams as? LinearLayout.LayoutParams ?: LinearLayout.LayoutParams(if (even) 0 else WRAP_CONTENT, WRAP_CONTENT, if (even) 1f else 0f)).apply { if (i > 0) marginStart = act.dp(gap) }) }
     }
-    fun scroll(v: View): ScrollView = ScrollView(act).apply { isFillViewport = true; isVerticalScrollBarEnabled = false; isVerticalFadingEdgeEnabled = true; setFadingEdgeLength(act.dp(22)); addView(v) }
+    fun scroll(v: View): ScrollView = ScrollView(act).trimmed(up = true).apply { isFillViewport = true; isVerticalScrollBarEnabled = false; isVerticalFadingEdgeEnabled = true; setFadingEdgeLength(act.dp(22)); addView(v) }
     fun <V : View> V.size(w: Int = MATCH_PARENT, h: Int = WRAP_CONTENT, weight: Float = 0f): V = apply {
         layoutParams = LinearLayout.LayoutParams(if (w > 0) act.dp(w) else w, if (h > 0) act.dp(h) else h, weight)
     }
@@ -308,7 +314,7 @@ abstract class Screen(val act: MainActivity) {
         setTextColor(if (main || bright(fill)) C.INK else C.PAPER); background = Ticket(if (main) C.MUSTARD else fill, act.dp(1).toFloat(), if (grand) 5f else 4f, if (grand) 11f else 8f, grand, act.moves() && enabled); stateListAnimator = null
         val h = act.dp(if (grand) 66 else 56); minHeight = h; minimumHeight = h
         if (grand) setPadding(act.dp(20), act.dp(13), act.dp(20), act.dp(17)) else setPadding(act.dp(18), act.dp(8), act.dp(18), act.dp(12))
-        isEnabled = enabled; alpha = if (enabled) 1f else 0.45f
+        isEnabled = enabled
         isSoundEffectsEnabled = false; setOnClickListener { Sfx.play(Sfx.Kind.TAP); buzz(); onTap() }; springy()
     }
     fun input(hint: String, value: String = "", max: Int = 16, onChange: (String) -> Unit): EditText = EditText(act).apply {

@@ -44,12 +44,14 @@ class Poster(ctx: Context, s: String, private val sp: Int, private val fill: Int
 
     private fun lay(w: Int): StaticLayout {
         val against = T.rtl != TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(text, 0, text.length)
-        return StaticLayout.Builder.obtain(text, 0, text.length, p, w).setIncludePad(false).setLineSpacing(0f, 0.72f)
+        return StaticLayout.Builder.obtain(text, 0, text.length, p, w).setIncludePad(false).setLineSpacing(0f, if (TextDirectionHeuristics.ANYRTL_LTR.isRtl(text, 0, text.length)) 0.72f else 0.62f)
             .setAlignment(if (center) Layout.Alignment.ALIGN_CENTER else if (against) Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL).build()
     }
 
-    /** The font keeps a lot of air above and below its letters; Arabic script needs it, Latin does not. */
-    private val trim get() = if (TextDirectionHeuristics.ANYRTL_LTR.isRtl(text, 0, text.length)) 0 else (p.textSize * 0.15f).toInt()
+    /** The font keeps a lot of air around its letters, so the real edges of the first and the last line count. */
+    private val box = Rect()
+    private val inkTop: Int get() { p.getTextBounds(text, l.getLineStart(0), l.getLineEnd(0), box); return l.getLineBaseline(0) + box.top }
+    private val inkEnd: Int get() { val n = l.lineCount - 1; p.getTextBounds(text, l.getLineStart(n), l.getLineEnd(n), box); return l.getLineBaseline(n) + box.bottom }
     private val stroke get() = maxOf(3.5f * u, p.textSize * 0.10f)
     private val deep get() = maxOf(2 * u, p.textSize * 0.085f)
     private val pad get() = (stroke / 2 + 2 * u).toInt()
@@ -63,7 +65,7 @@ class Poster(ctx: Context, s: String, private val sp: Int, private val fill: Int
             size *= 0.94f
         }
         if (MeasureSpec.getMode(w) != MeasureSpec.EXACTLY) l = lay(minOf(room, ceil((0 until l.lineCount).maxOf { l.getLineWidth(it) }).toInt() + 1))
-        setMeasuredDimension(if (MeasureSpec.getMode(w) == MeasureSpec.EXACTLY) MeasureSpec.getSize(w) else l.width + 2 * pad, resolveSize((l.height + 2 * pad - 2 * trim + deep).toInt(), h)); pic = null
+        setMeasuredDimension(if (MeasureSpec.getMode(w) == MeasureSpec.EXACTLY) MeasureSpec.getSize(w) else l.width + 2 * pad, resolveSize((inkEnd - inkTop + 2 * pad + deep).toInt(), h)); pic = null
     }
 
     override fun onDraw(c: Canvas) {
@@ -73,7 +75,7 @@ class Poster(ctx: Context, s: String, private val sp: Int, private val fill: Int
 
     private fun cut(): Bitmap {
         val b = Bitmap.createBitmap(width + 2 * halo, height + 2 * halo, Bitmap.Config.ARGB_8888); val c = Canvas(b)
-        c.translate(halo + pad.toFloat(), halo + (pad - trim).toFloat())
+        c.translate(halo + pad.toFloat(), halo + (pad - inkTop).toFloat())
         val gilded = fill == C.WHITE; val side = if (gilded) 0xFFB3261E.toInt() else dim(fill, 0.35f)
         fun put(dy: Float, color: Int, w: Float) { p.style = if (w > 0) Paint.Style.FILL_AND_STROKE else Paint.Style.FILL; p.strokeWidth = w; p.color = color; c.translate(0f, dy); l.draw(c); c.translate(0f, -dy) }
         p.maskFilter = BlurMaskFilter(6 * u, BlurMaskFilter.Blur.NORMAL); put(deep + 3 * u, C.NIGHT.alpha(0.75f), stroke); p.maskFilter = null
@@ -82,8 +84,10 @@ class Poster(ctx: Context, s: String, private val sp: Int, private val fill: Int
         for (i in steps downTo 1) put(deep * i / steps, mix(side, 0xFF2A0A1E.toInt(), 0.65f * i / steps), stroke * 0.42f)
         // A thin light edge above the face, then the face itself: bright down to the middle, a crease, and warm below
         put(0f, if (gilded) 0xFFFFE9A8.toInt() else lit(fill, 0.55f), stroke * 0.34f)
-        val top = l.getLineBaseline(0) - p.textSize * 0.72f; val line = if (l.lineCount > 1) (l.getLineBaseline(1) - l.getLineBaseline(0)).toFloat() else p.textSize * 1.02f
-        p.shader = LinearGradient(0f, top, 0f, top + line, if (gilded) intArrayOf(C.WHITE, 0xFFFFF7DE.toInt(), 0xFFFFDF8E.toInt(), 0xFFFFC04A.toInt()) else intArrayOf(lit(fill, 0.6f), lit(fill, 0.22f), fill, dim(fill, 0.12f)), floatArrayOf(0f, 0.48f, 0.56f, 1f), Shader.TileMode.REPEAT)
+        // The shading starts anew on every line, just above its tallest letter
+        val high = (0 until l.lineCount).maxOf { p.getTextBounds(text, l.getLineStart(it), l.getLineEnd(it), box); -box.top }
+        val top = l.getLineBaseline(0) - high - u; val line = if (l.lineCount > 1) (l.getLineBaseline(1) - l.getLineBaseline(0)).toFloat() else inkEnd - top
+        p.shader = LinearGradient(0f, top, 0f, top + line, if (gilded) intArrayOf(C.WHITE, 0xFFFFF7DE.toInt(), 0xFFFFDF8E.toInt(), 0xFFFFC04A.toInt()) else intArrayOf(lit(fill, 0.6f), lit(fill, 0.22f), fill, dim(fill, 0.12f)), floatArrayOf(0f, 0.48f, 0.56f, 1f), if (l.lineCount > 1) Shader.TileMode.REPEAT else Shader.TileMode.CLAMP)
         put(0f, C.WHITE, 0f); p.shader = null
         return b
     }
@@ -167,14 +171,14 @@ class PuppetView(ctx: Context, private val color: Int, private val kind: Int, ch
     init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
     override fun onAttachedToWindow() { super.onAttachedToWindow(); framed = spot ?: !onPaper() }
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
-        val r = maxOf(1f, minOf(w, h) / 2f); val x = w / 2f; val y = h / 2f
+        val r = minOf(minOf(w, h) / 2f, 120 * u).coerceAtLeast(1f); val x = w / 2f; val y = h / 2f
         back = RadialGradient(x, y - r * 0.45f, r * 1.6f, intArrayOf(0xFFFFF3CC.toInt(), 0xFFFFD98A.toInt(), lit(mix(color, 0xFF6B2A5E.toInt(), 0.55f), 0.1f)), floatArrayOf(0f, 0.42f, 1f), Shader.TileMode.CLAMP)
         rim = LinearGradient(x - r, y - r, x + r, y + r, BRASS, null, Shader.TileMode.CLAMP)
     }
     override fun onDraw(c: Canvas) {
         val t = if (moves) SystemClock.uptimeMillis() / 1000f + kind * 0.7f else kind * 0.7f + 0.35f
         val open = if (chatter) chat(t) else jaw
-        val box = minOf(width, height).toFloat(); val x = width / 2f; val y = height / 2f; val hop = if (chatter && moves) open * box * 0.02f else 0f
+        val box = minOf(minOf(width, height).toFloat(), if (framed) 240 * u else 900 * u); val x = width / 2f; val y = height / 2f; val hop = if (chatter && moves) open * box * 0.02f else 0f
         if (framed) {
             val r = box / 2 - 4 * u
             Soft.draw(c, x - r * 0.7f, y - r * 0.6f, x + r * 0.7f, y + r * 0.8f, r * 0.5f, C.NIGHT.alpha(0.75f))
@@ -307,14 +311,14 @@ fun Screen.toggle(label: String, note: String, on: Boolean, onChange: (Boolean) 
 }
 
 fun Screen.slider(max: Int, value: Int, label: String, onChange: (Int) -> Unit): SeekBar = SeekBar(act).apply {
-    val u = act.dp(1).toFloat()
+    val u = act.dp(1).toFloat(); val bar = this
     this.max = max; progress = value; contentDescription = label; minimumHeight = act.dp(48); splitTrack = false
     progressDrawable = object : Drawn() {
         private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
         override fun draw(c: Canvas) {
-            val y = bounds.exactCenterY(); val a = bounds.left.toFloat(); val b = bounds.right.toFloat(); val x = a + (b - a) * (level / 10_000f).let { if (layoutDirection == View.LAYOUT_DIRECTION_RTL) 1 - it else it }
+            val y = bounds.exactCenterY(); val a = bounds.left.toFloat(); val b = bounds.right.toFloat(); val rtl = bar.layoutDirection == View.LAYOUT_DIRECTION_RTL; val x = a + (b - a) * (bar.progress / bar.max.toFloat()).let { if (rtl) 1 - it else it }
             p.color = C.INK; p.strokeWidth = 10 * u; c.drawLine(a, y, b, y, p)
-            p.color = C.MUSTARD; p.strokeWidth = 5 * u; c.drawLine(if (layoutDirection == View.LAYOUT_DIRECTION_RTL) b else a, y, x, y, p)
+            p.color = C.MUSTARD; p.strokeWidth = 5 * u; c.drawLine(if (rtl) b else a, y, x, y, p)
         }
         override fun onLevelChange(l: Int): Boolean { invalidateSelf(); return true }
     }

@@ -14,6 +14,7 @@ import android.view.ViewConfiguration
 import com.flapjaw.game.ui.C
 import com.flapjaw.game.ui.Fonts
 import com.flapjaw.game.ui.dp
+import com.flapjaw.game.ui.trimmed
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -30,6 +31,7 @@ abstract class Strip(ctx: Context) : View(ctx) {
     protected val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val words = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = C.INK; textSize = 12f * resources.displayMetrics.scaledDensity; typeface = Fonts.bold(ctx) }
     protected val slop = ViewConfiguration.get(ctx).scaledTouchSlop
+    init { trimmed(up = false) }
 
     /** Bars for the loudness between two x positions; [at] turns an x into a time. */
     protected fun wave(c: Canvas, peaks: FloatArray, x0: Float, x1: Float, mid: Float, half: Float, at: (Float) -> Int) {

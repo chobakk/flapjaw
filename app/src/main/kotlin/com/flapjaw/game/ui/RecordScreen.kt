@@ -142,7 +142,7 @@ class RecordScreen(g: Game) : GameScreen(g) {
         val still = still(c, r.cues.firstOrNull()?.let { (it.startMs + it.endMs) / 2 } ?: 0, p.role)
         return page(head(T("card.you", me?.name ?: "")), column(FrameLayout(act).apply { addView(still, FrameLayout.LayoutParams(-1, act.dp(if (tall) 220 else 130), Gravity.CENTER)) },
             Poster(act, r.name, 56, C.WHITE, 2),
-            *(if (p.note.isEmpty()) emptyArray() else arrayOf<View>(Flip(act, panel(title(T("card.note"), 26).centered(), fill = C.TOMATO).apply { setGravity(Gravity.CENTER) },
+            *(if (p.note.isEmpty()) emptyArray() else arrayOf<View>(Flip(act, panel(title(T("card.note"), 26).centered(), fill = C.TOMATO).apply { setGravity(Gravity.CENTER); background = Ticket(C.TOMATO, act.dp(1).toFloat(), 5f, 12f, true, act.moves()) },
                 panel(title(T("card.note"), 22), text(T(p.note), 20, bold = true), text(T("card.note.more"), 14), gap = 4), turned) { turned = true }.apply { rotation = -1.2f })),
             panel(*listOfNotNull(text(r.blurb, 19, bold = true), text(c.premise, 16), if (ears) null else text(T("card.ears"), 14)).toTypedArray(), fill = C.VELVET),
              *(if (note.isEmpty()) emptyArray() else arrayOf<View>(tag(note))), pad = 0, gap = 10),
@@ -293,7 +293,7 @@ class RecordScreen(g: Game) : GameScreen(g) {
             sent.filter { st.part(it)?.done == false }.forEach { id -> session.performance(id)?.let { session.submit(id, it) } }
         } }
         val foot = slot({ session.isHost to hostName }) { if (session.isHost) button(T("wait.skip"), sp = 20) { ask(T("wait.skip.ask"), T("wait.skip.more"), T("wait.skip.yes")) { session.skipWaiting() } } else null }
-        return page(head(""), column(Poster(act, T("wait.title"), 58, C.WHITE, 2), text(T("wait.more"), 18), list, again, pad = 0, gap = 12), foot)
+        return page(head(""), column(Poster(act, T("wait.title"), 58, C.WHITE, 2), text(T("wait.more"), 18), list, again, *crowd(), pad = 0, gap = 12), foot)
     }
 
     override fun paused() {

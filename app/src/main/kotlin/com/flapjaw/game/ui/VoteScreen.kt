@@ -55,7 +55,7 @@ class VoteScreen(g: Game) : GameScreen(g) {
         val v = voter ?: return waiting()
         if (gate) return handOver(v, T("vote.gate")) { gate = false; refresh(1) }
         val cards = st.ballot().map { p -> slot({ (chosen == p.id) to (hearing == p.id) }) { card(p, v) } }
-        return page(head(""), column(Poster(act, T(if (st.rules.mode == GameMode.VERSUS) "vote.duel" else "vote.title", v.name), 50, C.WHITE, 3), text(T("vote.more")), *cards.toTypedArray(), pad = 0, gap = 10),
+        return page(head(""), column(Poster(act, T(if (st.rules.mode == GameMode.VERSUS) "vote.duel" else "vote.title", v.name), 50, C.WHITE, 3), text(T("vote.more")), *cards.toTypedArray(), *crowd(), pad = 0, gap = 10),
             slot({ chosen }) { button(if (chosen < 0) T("vote.pick") else T("vote.go", st.part(chosen)?.let { name(it.playerId) } ?: ""), C.INK, 28, enabled = chosen >= 0) { cast(v) } })
     }
 
@@ -70,7 +70,7 @@ class VoteScreen(g: Game) : GameScreen(g) {
             setPadding(act.dp(12), act.dp(8), act.dp(12), act.dp(12)); isSelected = on
             if (own) alpha = 0.55f else { isFocusable = true; setOnClickListener { buzz(); Sfx.play(Sfx.Kind.TICK); chosen = p.id; changed() } }
         }
-        return if (!on) card else FrameLayout(act).apply { clipChildren = false; addView(card); addView(Stamp(act, fresh), FrameLayout.LayoutParams(act.dp(50), act.dp(50), Gravity.START or Gravity.BOTTOM).apply { marginStart = act.dp(50); bottomMargin = act.dp(4) }) }
+        return if (!on) card else FrameLayout(act).apply { clipChildren = false; addView(card); addView(Stamp(act, fresh), FrameLayout.LayoutParams(act.dp(50), act.dp(50), Gravity.START or Gravity.BOTTOM).apply { marginStart = act.dp(36); bottomMargin = act.dp(3) }) }
     }
 
     private fun hear(p: Part, role: Role) {
@@ -89,7 +89,7 @@ class VoteScreen(g: Game) : GameScreen(g) {
 
     private fun waiting() = page(head(""), column(Poster(act, T("vote.wait"), 56, C.WHITE, 2),
         slot({ st.voted to st.players }) { panel(*st.players.map { p -> val done = p.id in st.voted; val sits = !done && st.votesFor(p.id).isEmpty()
-            row(face(p).size(62, 62), title(p.name, 24).stretch(), tag(T(if (done) "vote.done" else if (sits) "vote.sits" else if (p.connected) "vote.thinking" else "wait.away"), if (done) C.LIME else C.WHITE, 15)) }.toTypedArray(), fill = C.VELVET, gap = 4) }, pad = 0),
+            row(face(p).size(62, 62), title(p.name, 24).stretch(), tag(T(if (done) "vote.done" else if (sits) "vote.sits" else if (p.connected) "vote.thinking" else "wait.away"), if (done) C.LIME else C.WHITE, 15)) }.toTypedArray(), fill = C.VELVET, gap = 4) }, *crowd(), pad = 0),
         slot({ session.isHost }) { if (session.isHost) button(T("vote.skip"), sp = 20) { ask(T("vote.skip.ask"), T("vote.skip.more"), T("wait.skip.yes")) { session.skipWaiting() } } else null })
 
     override fun paused() { hush(); if (visible) super.changed() }
@@ -128,7 +128,7 @@ class ResultsScreen(g: Game) : GameScreen(g) {
             act.root.postDelayed({ revealed = true; cue(); if (visible && best.isNotEmpty()) { act.world.burst(Burst.CONFETTI); act.world.burst(Burst.APPLAUSE) } }, at(others) + 150)
         } else revealed = true
         val mine = g.reels.filter { it.key.startsWith("${st.round}-") }
-        return page(head(T("results.title", maxOf(1, st.round))), column(*cards.toTypedArray(), more, *(if (mine.isEmpty()) emptyArray() else arrayOf<View>(button(T("results.watch"), C.VELVET, 19) { reels(mine) })), pad = 0, gap = 14),
+        return page(head(T("results.title", maxOf(1, st.round))), column(*crowd(150), *cards.toTypedArray(), more, *(if (mine.isEmpty()) emptyArray() else arrayOf<View>(button(T("results.watch"), C.VELVET, 19) { reels(mine) })), pad = 0, gap = 14),
             slot({ session.isHost to hostName }) { hostButton(T(if (st.round >= st.rules.rounds) "results.final" else "results.next"), "results.wait") { session.advance() } })
     }
 

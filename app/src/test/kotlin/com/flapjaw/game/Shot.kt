@@ -19,7 +19,7 @@ object Shot {
     fun fresh(): MainActivity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
     /** [wait] ms first, so that a page is pictured after its pieces have flown in. */
     fun save(v: View, name: String, wait: Long = 600) {
-        ShadowLooper.idleMainLooper(wait, java.util.concurrent.TimeUnit.MILLISECONDS)
+        repeat((wait / 50).toInt()) { ShadowLooper.idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS) }; ShadowLooper.idleMainLooper()
         if (v.width == 0) { val m = v.resources.displayMetrics; v.measure(View.MeasureSpec.makeMeasureSpec(m.widthPixels, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(m.heightPixels, View.MeasureSpec.EXACTLY)); v.layout(0, 0, m.widthPixels, m.heightPixels) }
         val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(Canvas(b)); png(b, name)
     }

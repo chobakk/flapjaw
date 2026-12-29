@@ -21,9 +21,9 @@ class HomeScreen(act: MainActivity) : Screen(act) {
 
     override fun content(): View {
         val sign = LinearLayout(act).apply {
-            orientation = LinearLayout.VERTICAL; setGravity(Gravity.CENTER_HORIZONTAL); rotation = -3f; clipChildren = false; clipToPadding = false; setPadding(0, act.dp(26), 0, 0)
+            orientation = LinearLayout.VERTICAL; setGravity(Gravity.CENTER_HORIZONTAL); rotation = -3f; clipChildren = false; clipToPadding = false; setPadding(0, act.dp(if (tall) 52 else 26), 0, 0)
             addView(Poster(act, T("app.name"), 116, C.WHITE, center = true))
-            addView(tag(T("home.tag"), C.PINK, 17).apply { rotation = 2f }, LinearLayout.LayoutParams(-2, -2))
+            addView(tag(T("home.tag"), C.PINK, 17).apply { rotation = 2f }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = act.dp(6) })
         }
         val small = row(
             button(T("home.clips"), C.VELVET, 18) { act.go(ClipsScreen(act)) },

@@ -32,7 +32,6 @@ class LobbyScreen(g: Game) : GameScreen(g) {
     }
 
     override fun changed() { val last = st.players.lastOrNull()?.id ?: -1; if (last > newest) newest = last; super.changed(); cue() }
-    private fun crowd(): View? = if (act.world.view == null) null else onStage { View(act) }.size(h = 190)
 
     override fun body(): View {
         val seats = slot({ st.players }) { Flow(act, act.dp(6), center = true).set((0 until MAX_PLAYERS).filter { g.shared || it <= st.players.size }.map { i -> seat(st.players.getOrNull(i)) }) }
@@ -54,21 +53,21 @@ class LobbyScreen(g: Game) : GameScreen(g) {
                 setOnEditorActionListener { _, _, _ -> add(); true }
             }
             val entry = slot({ st.players.size >= MAX_PLAYERS }) { if (st.players.size >= MAX_PLAYERS) text(T("lobby.full"), bold = true) else row(field.apply { (parent as? ViewGroup)?.removeView(this) }.stretch(), button(T("lobby.add"), C.MUSTARD) { add() }) }
-            return page(head(T("lobby.who")), column(*listOfNotNull(entry, crowd(), seats, free, rules).toTypedArray(), pad = 0, gap = 16), foot)
+            return page(head(T("lobby.who")), column(entry, *crowd(), seats, free, rules, pad = 0, gap = 16), foot)
         }
         val code = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL; setGravity(Gravity.CENTER_HORIZONTAL); clipChildren = false; background = Ticket(C.VELVET, act.dp(1).toFloat(), 5f, 14f, true, act.moves())
             setPadding(act.dp(20), act.dp(18), act.dp(20), act.dp(22)); rotation = -1.5f
             addView(Poster(act, st.code.toList().joinToString(" "), 92, C.WHITE, center = true).apply { contentDescription = T("lobby.code", st.code.toList().joinToString(" ")) })
-            addView(text(T("lobby.code.more"), 16, C.PAPER, bold = true).centered())
+            addView(text(T("lobby.code.more"), 16, C.PAPER, bold = true).centered(), LinearLayout.LayoutParams(-1, -2).apply { topMargin = act.dp(8) })
             addView(slot({ session.address }) { session.address.ifEmpty { null }?.let { text(T("lobby.address", it), 14, C.PAPER).centered() } })
         }
         val chat = slot({ st.chat.lastOrNull() to st.chat.size }) {
             val last = st.chat.lastOrNull()
             ticketRow(T("lobby.chat"), if (last == null) T("lobby.chat.none") else "${last.name}: ${last.text}", C.LILAC, one = true) { act.go(ChatScreen(g)) }
         }
-        return page(head(T("lobby.room")), column(*listOfNotNull(code, text(T("door.wifi") + ". " + T("door.wifi.more"), 15).centered(), crowd(), seats, row(chat, ticketRow(T("lobby.tables"), T("lobby.tables.more"), C.LIME) { act.go(MiniScreen(act, session)) }, gap = 8, even = true)
-            .apply { for (i in 0..1) getChildAt(i).layoutParams.height = ViewGroup.LayoutParams.MATCH_PARENT; (chat.getChildAt(0).layoutParams).height = ViewGroup.LayoutParams.MATCH_PARENT }, free, rules).toTypedArray(), pad = 0, gap = 14), foot)
+        return page(head(T("lobby.room")), column(code, text(T("door.wifi") + ". " + T("door.wifi.more"), 15).centered(), *crowd(), seats, row(chat, ticketRow(T("lobby.tables"), T("lobby.tables.more"), C.LIME) { act.go(MiniScreen(act, session)) }, gap = 8, even = true)
+            .apply { for (i in 0..1) getChildAt(i).layoutParams.height = ViewGroup.LayoutParams.MATCH_PARENT; (chat.getChildAt(0).layoutParams).height = ViewGroup.LayoutParams.MATCH_PARENT }, free, rules, pad = 0, gap = 14), foot)
     }
 
     private fun ticketRow(head: String, more: String, fill: Int, one: Boolean = false, onTap: () -> Unit): View = panel(title(head, 25), text(more, 15).apply { if (one) { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END } }, fill = fill, gap = 0)
@@ -88,10 +87,12 @@ class LobbyScreen(g: Game) : GameScreen(g) {
 
     private fun seat(p: Player?): View {
         val w = minOf(act.dp(84), (act.root.width - act.dp(40 + 18)) / 4).coerceAtLeast(act.dp(66))
-        val v = if (p != null) who(p, 66, chatter = p.connected)
+        // In 3D the players stand above their names
+        val v = if (act.world.view != null) column(tag(p?.name ?: "+", p?.color ?: C.VELVET, 15).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; minHeight = act.dp(48) }, pad = 0)
+        else if (p != null) who(p, 66, chatter = p.connected)
         else column(TextView(act).apply { text = "+"; typeface = Fonts.display(act); textSize = 34f; setTextColor(BRASS[0]); gravity = Gravity.CENTER; includeFontPadding = false; background = Dashes(act) }.size(66, 66).centred(), pad = 4, gap = 0)
         val mine = p != null && p.device == session.device
-        v.layoutParams = ViewGroup.LayoutParams(w, if (p == null) act.dp(100) else ViewGroup.LayoutParams.WRAP_CONTENT)
+        v.layoutParams = ViewGroup.LayoutParams(w, if (p == null && act.world.view == null) act.dp(100) else ViewGroup.LayoutParams.WRAP_CONTENT)
         if (p == null) { v.contentDescription = T("lobby.add.more"); v.setOnClickListener { if (g.shared) focus() else naming("", T("lobby.add.more")) { session.addPlayer(it) } } }
         else if (mine) { v.contentDescription = T("lobby.edit", p.name); v.setOnClickListener { edit(p) } }
         else {
