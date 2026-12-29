@@ -1,9 +1,49 @@
 package com.flapjaw.game.ui
 
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
 import com.flapjaw.game.MainActivity
 import com.flapjaw.game.T
+import com.flapjaw.game.editor.ClipsScreen
+import com.flapjaw.game.play.Sessions
 
 class HomeScreen(act: MainActivity) : Screen(act) {
     override val color = C.MUSTARD
-    override fun content() = column(title(T("app.name"), 84), text(T("home.tag")), gap(), button(T("home.play"), C.INK) {}, button("سلام") {}, input("Name") {})
+
+    override fun content(): View {
+        val sign = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL; setGravity(Gravity.CENTER_HORIZONTAL); rotation = -4f
+            addView(Poster(act, T("app.name"), 104, C.WHITE, center = true))
+            addView(tag(T("home.tag"), C.PINK, 17), LinearLayout.LayoutParams(-2, -2))
+        }
+        val small = row(
+            button(T("home.clips"), C.LILAC, 18) { act.go(ClipsScreen(act)) },
+            button(T("home.how"), C.WHITE, 18) { act.go(HowToScreen(act)) },
+            button(T("home.settings"), C.WHITE, 18) { act.go(SettingsScreen(act)) }, gap = 6, even = true)
+        // Longer languages wrap inside a ticket; keep the three the same height
+        for (i in 0 until small.childCount) small.getChildAt(i).apply { setPadding(act.dp(6), act.dp(6), act.dp(9), act.dp(9)); layoutParams.height = LinearLayout.LayoutParams.MATCH_PARENT }
+        return column(
+            sign,
+            PuppetView(act, C.TOMATO, 1, chatter = true).fill(),
+            button(T("home.play"), C.INK, 32) { Game(act, Sessions.local(act), shared = true).open() }.apply { minHeight = act.dp(76) },
+            row(button(T("home.open"), C.SKY, 22) { act.go(OpenRoomScreen(act)) }, button(T("home.join"), C.LIME, 22) { act.go(JoinRoomScreen(act)) }, gap = 8, even = true),
+            small, gap = 9, pad = 18).apply { background = Rays(C.MUSTARD, 0xFFFFC24D.toInt(), 0.42f) }
+    }
+}
+
+/** Four steps, readable in twenty seconds. */
+class HowToScreen(act: MainActivity) : Screen(act) {
+    override val color = C.SKY
+    override fun content(): View {
+        val steps = (1..4).map { i ->
+            row(FrameLayout(act).apply {
+                addView(PuppetView(act, C.PLAYERS[i - 1], i, chatter = true), FrameLayout.LayoutParams(act.dp(92), act.dp(92)))
+                addView(Poster(act, "$i", 40, C.WHITE), FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START))
+            }, column(title(T("how.$i"), 27), text(T("how.$i.more"), 16), pad = 0, gap = 2).stretch(), gap = 14)
+        }
+        return page(bar(T("home.how")), column(*steps.toTypedArray(), text(T("how.tip"), 16, bold = true), pad = 0, gap = 16),
+            button(T("how.ok"), C.INK) { act.back() })
+    }
 }
