@@ -54,8 +54,8 @@ class Bones(val n: Int) {
     }
 }
 
-/** A finished shape in memory: 24 bytes a corner (place 3 floats, normal 4 shorts with blush last, bone, paint, light left by neighbours, spare). */
-class Solid(val corners: ByteBuffer, val faces: ByteBuffer, val count: Int)
+/** A finished shape in memory: 24 bytes a corner (place 3 floats, normal 4 shorts with blush last, bone, paint, light left by neighbours, turn to blink). [faces] holds a coarser cover after the first [count], for shadows and mirrors. */
+class Solid(val corners: ByteBuffer, val faces: ByteBuffer, val count: Int, val few: Int)
 
 /**
  * Models shapes out of smooth sheets, all in code. Every part belongs to a bone and a paint; [set] places it inside the bone.
@@ -63,15 +63,20 @@ class Solid(val corners: ByteBuffer, val faces: ByteBuffer, val count: Int)
  */
 class Clay {
     private var p = FloatArray(30000); private var nr = FloatArray(30000); private var tag = ByteArray(40000); private var shade = FloatArray(10000); private var blush = FloatArray(10000)
-    private var faces = ShortArray(60000); private var np = 0; private var nf = 0
+    private var faces = ShortArray(60000); private var rough = ShortArray(20000); private var np = 0; private var nf = 0; private var nc = 0
     val corners get() = np
     private val at = Bones(1); private val o = FloatArray(3)
+    /** 1..255 for what comes next: its turn to blink, 0 = steady. */
+    var turn = 0
     /** Last touch on every corner in bone space, for shapes that share a curve such as the smile. */
     var warp: ((FloatArray) -> Unit)? = null
 
     fun set(x: Float = 0f, y: Float = 0f, z: Float = 0f, rx: Float = 0f, ry: Float = 0f, rz: Float = 0f, sx: Float = 1f, sy: Float = sx, sz: Float = sx) = apply {
         at.reset(0); at.move(0, x, y, z); at.turnZ(0, rz); at.turnY(0, ry); at.turnX(0, rx); at.size(0, sx, sy, sz)
     }
+
+    /** On from [set], along its own turned axes. */
+    fun move(x: Float, y: Float, z: Float = 0f) = apply { at.move(0, x, y, z) }
 
     /** A sheet of (nu + 1) x (nv + 1) corners, or nu around when [round]. Closed shapes turn their outside out by themselves; open ones face where u goes right and v goes up. */
     fun sheet(bone: Int, paint: Int, nu: Int, nv: Int, round: Boolean = true, f: (u: Float, v: Float, o: FloatArray) -> Unit) {
@@ -83,12 +88,15 @@ class Clay {
             f(i / nu.toFloat(), j / nv.toFloat(), o)
             val x = at.x(0, o[0], o[1], o[2]); val y = at.y(0, o[0], o[1], o[2]); val z = at.z(0, o[0], o[1], o[2])
             o[0] = x; o[1] = y; o[2] = z; warp?.invoke(o)
-            o.copyInto(p, np * 3); tag[np * 4] = bone.toByte(); tag[np * 4 + 1] = paint.toByte(); shade[np] = 1f; blush[np] = 0f; np++
+            o.copyInto(p, np * 3); tag[np * 4] = bone.toByte(); tag[np * 4 + 1] = paint.toByte(); tag[np * 4 + 3] = turn.toByte(); shade[np] = 1f; blush[np] = 0f; np++
         }
         for (j in 0 until nv) for (i in 0 until nu) {
             val a = from + j * cols + i; val b = from + j * cols + (i + 1) % cols; val c = a + cols; val d = b + cols
             for (k in intArrayOf(a, b, d, a, d, c)) faces[nf++] = k.toShort()
         }
+        // Every second corner is enough for a shadow, where there are plenty
+        val k2 = if (nu >= 12 && nv >= 8 && nu % 2 == 0 && nv % 2 == 0) 2 else 1; val r0 = nc; while (nc + nu * nv * 6 > rough.size) rough = rough.copyOf(rough.size * 2)
+        for (j in 0 until nv step k2) for (i in 0 until nu step k2) { val a = from + j * cols + i; val b = from + j * cols + (i + k2) % cols; for (k in intArrayOf(a, b, b + cols * k2, a, b + cols * k2, a + cols * k2)) rough[nc++] = k.toShort() }
         fun idx(k: Int) = (faces[k].toInt() and 0xFFFF) * 3
         if (round) {
             var vol = 0.0; val cx = p[from * 3]; val cy = p[from * 3 + 1]; val cz = p[from * 3 + 2]
@@ -96,6 +104,7 @@ class Clay {
                 val ax = p[a] - cx; val ay = p[a + 1] - cy; val az = p[a + 2] - cz; val bx = p[b] - cx; val by = p[b + 1] - cy; val bz = p[b + 2] - cz; val qx = p[c] - cx; val qy = p[c + 1] - cy; val qz = p[c + 2] - cz
                 vol += ax * (by * qz - bz * qy) + ay * (bz * qx - bx * qz) + az * (bx * qy - by * qx) }
             if (vol < 0) for (k in f0 until nf step 3) { val t = faces[k + 1]; faces[k + 1] = faces[k + 2]; faces[k + 2] = t }
+            if (vol < 0) for (k in r0 until nc step 3) { val t = rough[k + 1]; rough[k + 1] = rough[k + 2]; rough[k + 2] = t }
         }
         for (k in from * 3 until np * 3) nr[k] = 0f
         for (k in f0 until nf step 3) { val a = idx(k); val b = idx(k + 1); val c = idx(k + 2)
@@ -179,9 +188,9 @@ class Clay {
         for (i in 0 until np) {
             for (k in 0..2) v.putFloat(p[i * 3 + k])
             for (k in 0..2) v.putShort((nr[i * 3 + k] * 32767).toInt().toShort()); v.putShort((blush[i] * 32767).toInt().toShort())
-            v.put(tag[i * 4]); v.put(tag[i * 4 + 1]); v.put((shade[i].coerceIn(0f, 1f) * 255).toInt().toByte()); v.put(0)
+            v.put(tag[i * 4]); v.put(tag[i * 4 + 1]); v.put((shade[i].coerceIn(0f, 1f) * 255).toInt().toByte()); v.put(tag[i * 4 + 3])
         }
-        val f = ByteBuffer.allocateDirect(nf * 2).order(ByteOrder.nativeOrder()); for (i in 0 until nf) f.putShort(faces[i])
-        v.position(0); f.position(0); return Solid(v, f, nf)
+        val f = ByteBuffer.allocateDirect((nf + nc) * 2).order(ByteOrder.nativeOrder()); for (i in 0 until nf) f.putShort(faces[i]); for (i in 0 until nc) f.putShort(rough[i])
+        v.position(0); f.position(0); return Solid(v, f, nf, nc)
     }
 }

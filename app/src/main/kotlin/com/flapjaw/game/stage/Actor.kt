@@ -24,6 +24,8 @@ class Actor(val color: Int, val kind: Int, private val seed: Int) {
     /** Where it stands: x, height of the ground, z; and how much of it is there, 0 = gone. */
     val x = Spring(0f, 7f, .85f); val floor = Spring(0f, 9f, .8f); val z = Spring(0f, 7f, .9f); val here = Spring(0f, 11f, .55f)
     var turned = 0f
+    /** How fast the theatre moves past on the way to another room, 0 = standing. It runs along. */
+    var rush = 0f
     private var t = seed * 1.37f; private var since = 0f
 
     /** Alone on stage: arms may reach out further. */
@@ -110,6 +112,7 @@ class Actor(val color: Int, val kind: Int, private val seed: Int) {
         } else { gx *= .6f; if (mood == Mood.IDLE) { gx = side * -.25f; gy = 0f } }
         val yelp = ease(.12f, .42f, poked)
         if (yelp > 0) { mouth = max(mouth, .92f * yelp); smile = mix(smile, 1f, yelp); brow = .14f; angle = .1f; for (i in 0..1) put(i, 1.32f, 1.75f, .5f, .7f, 0f) }
+        if (rush != 0f) { twist.to = rush * .55f; yaw.to = rush * .25f; lean.to = -rush * .16f; gx = rush; mouth = max(mouth, .45f); brow = .10f; for (i in 0..1) put(i, 1.18f, 1.45f + .25f * sin(t * 17f + i * PI.toFloat()), .3f, .8f, 0f); if (hop <= 0f && crouch <= 0f) { crouch = .03f; power = 2.5f + .5f * rnd(floor(t * 4)) } }
         // ---- the hop: crouch, fly, land ----
         if (crouch > 0) { crouch -= d; squash.to = -.20f; if (crouch <= 0) { hopV = power; hop = .001f; squash.v += 4.6f } }
         if (hop > 0) { hopV -= 15.5f * d; hop += hopV * d; squash.to = (hopV * .018f).coerceIn(-.03f, .10f); for (i in 0..1) foot[i].to = .4f

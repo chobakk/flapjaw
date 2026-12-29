@@ -25,10 +25,10 @@ enum class Place { FOYER, DRESSING, STUDIO, CINEMA, JURY, PODIUM }
 enum class Mood { IDLE, TALK, WAVE, CHEER, SULK, NERVOUS, LISTEN }
 enum class Burst { CONFETTI, FIREWORKS, FLASH, APPLAUSE }
 
-/** One 3D puppet. [kind] 0..7 is the headgear, as in Puppet. [step] lifts it onto a podium, 0 = floor. [jaw] is asked every frame, 0..1; null lets [mood] move the mouth. */
+/** One 3D puppet. [kind] 0..7 is the headgear, as in Puppet. [step] is its place on the podium: 1 the highest step, 3 the lowest, 0 = not on it. [jaw] is asked every frame, 0..1; null lets [mood] move the mouth. */
 class Doll(val color: Int, val kind: Int, val mood: Mood = Mood.IDLE, val step: Int = 0, val jaw: (() -> Float)? = null)
 
-/** What the 3D theatre behind the pages shows. [calm]: the page needs the phone's power (recording, editing, video), so nothing may move. */
+/** What the 3D theatre behind the pages shows. [calm]: the page needs the phone's power (recording, editing, video), so nothing may move, once the camera has arrived. */
 class Show(val place: Place, val color: Int, val cast: List<Doll> = emptyList(), val calm: Boolean = false)
 
 /** The 3D theatre behind every page. Main thread only; the drawing itself is Engine, on the GL thread. */
@@ -57,12 +57,13 @@ class World(private val act: MainActivity) {
         now = still; this.at = at; seen.fill(-1); jaws.fill(-1f)
         // The view is empty, so a finger on it means the puppet behind it. Scrolling still works: the touch isn't kept
         at?.setOnTouchListener { p, e -> if (e.action == MotionEvent.ACTION_DOWN) { p.getLocationInWindow(place); poke(place[0] + e.x, place[1] + e.y) }; false }
-        v.later { show(still) }; talk(true)
+        v.later { show(still, moves) }; talk(true)
         if (at == null) aim(0, 0, 0, 0) else if (at.width > 0 && at.isAttachedToWindow) look()
     }
-    fun burst(b: Burst) {}
+    /** Fires once over the page's show; nothing where nothing may move. */
+    fun burst(b: Burst) { if (moves) gl?.later { burst(b) } }
     /** Draws the curtain over the 3D picture or opens it; [then] runs when it has arrived (at once without [view]). */
-    fun curtain(shut: Boolean, then: () -> Unit = {}) = then()
+    fun curtain(shut: Boolean, then: () -> Unit = {}) { val v = gl ?: return then(); v.later { curtain(shut, moves) }; if (moves) v.postDelayed(then, 900) else then() }
     fun resume() { gl?.onResume(); talk(true) }
     fun pause() { gl?.onPause(); talk(false) }
     private fun talk(on: Boolean) { lips.off(); if (on && gl != null && now?.run { !calm && cast.any { it.jaw != null } } == true) lips.on() }
@@ -120,8 +121,8 @@ class World(private val act: MainActivity) {
             })
             setRenderer(this); renderMode = RENDERMODE_WHEN_DIRTY
             setOnTouchListener { _, e -> if (e.action == MotionEvent.ACTION_DOWN) { getLocationInWindow(place); poke(place[0] + e.x, place[1] + e.y) }; false }
-            Thread({ try { val order = listOf(1) + (0..7).filter { it != 1 }; for (k in order) { val s = Puppets.build(k); val r = ready.copyOf(); r[k] = s; ready = r; requestRender() }
-                val room = Rooms.stage(); later { set += room } } catch (e: Throwable) { fail(e) } }, "clay").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 }.start()
+            Thread({ try { fun one(k: Int) { val s = Puppets.build(k); val r = ready.copyOf(); r[k] = s; ready = r; requestRender() }; fun room(p: Place) { val r = Rooms.build(p); later { open(p, r) } }
+                one(1); room(Place.FOYER); room(Place.DRESSING); for (k in 0..7) if (k != 1) one(k); for (p in Place.values().drop(2)) room(p); val a = Rooms.pier(); val b = Thing(a.solid, Bones(1), a.paints); later { piers(a, b) } } catch (e: Throwable) { fail(e) } }, "clay").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 }.start()
         }
         /** On the GL thread, and then draws at least once. A change of page may cost a few slow frames; those don't count. */
         fun later(job: Engine.() -> Unit) { queueEvent { if (!dead) { engine.job(); pace.rest() } }; requestRender() }
@@ -137,14 +138,15 @@ class World(private val act: MainActivity) {
         override fun onSurfaceCreated(g: GL10?, c: EGLConfig?) = safe { frames = 0; engine.start() }
         override fun onSurfaceChanged(g: GL10?, w: Int, h: Int) = safe { engine.level = pace.level; engine.resize(w, h); pace.rest() }
         override fun onDrawFrame(g: GL10?) = safe {
-            val calm = now?.calm ?: true
+            // While it moves; a calm show still gets there first
+            val calm = engine.still
             if (!calm) { val wait = last + (beat * .97e9f).toLong() - System.nanoTime(); if (hz > 75 && wait > 1_000_000) Thread.sleep(wait / 1_000_000) }
             val t = System.nanoTime(); val dt = ((t - last) / 1e9f).coerceIn(0f, .1f); last = t
             engine.step(dt, jaws); engine.draw(); frames++
             if (frames == 2) { val e = GLES30.glGetError(); check(e == 0) { "GL error $e" } }
             if (frames == 12 && engine.blank()) error("the picture stays black")
             if (frames == 1) postDelayed({ if (!dead) prefs.edit().putInt("tries", 0).apply() }, 1500)
-            if (!calm) { if (pace.frame(dt)) engine.level = pace.level; requestRender() }
+            if (!engine.still) { if (pace.frame(dt)) engine.level = pace.level; requestRender() }
         }
     }
 }
