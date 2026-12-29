@@ -28,7 +28,7 @@ internal object TerrorOfFogLane : Acted("foglane", FogLane.LENGTH, ::FogLane, Fo
     // Steps in the fog; the lamps go out one by one
     sweep(18f, 2.4f, 1175f, 1245f, .05f, Inst.WAIL, .3f, 5f); hiss(18f, 3f, 300f, 160f, .4f, .4f, true)
     for ((i, h) in floatArrayOf(18.25f, 18.95f, 19.6f, 20.2f).withIndex()) { val v = 1.0f + .15f * i; thud(h, v); sweep(h, .5f, 62f, 30f, .7f, Inst.TUBA); for (k in 0..3) note(h + .05f + k * .05f, 93f + (k * 5) % 7, .1f, .05f, Inst.VIBES); hiss(h + .05f, .3f, 5000f, 900f, .28f, .3f); sweep(h + .05f, .25f, 900f, 240f, .08f, Inst.PURE) }
-    sweep(20.0f, .9f, 36f, 70f, .5f, Inst.REED, .8f, 6f); pop(20.38f, .5f, 280f); pop(20.44f, .5f, 320f); chord(20.4f, .5f, .10f, Inst.ORGAN, 38, 44, 50)
+    sweep(19.7f, 1.1f, 36f, 70f, .5f, Inst.REED, .8f, 6f); pop(20.55f, .5f, 280f); pop(20.61f, .5f, 320f); chord(20.57f, .4f, .10f, Inst.ORGAN, 38, 44, 50)
     // His tune again, as big as she is
     hiss(21f, 1.9f, 180f, 700f, .9f, .2f, true); sweep(21f, 1.4f, 41f, 34f, .6f, Inst.REED, 1.1f, 8f); terror(21f, .36f, .5f, Inst.TUBA, -5); terror(21f, .36f, .22f, Inst.BRASS, 7); terror(21f, .36f, .12f, Inst.BRASS, 19); kick(21f, 1f); crash(21f, .5f)
     // Lights on, and it was only somebody's mother
@@ -36,7 +36,7 @@ internal object TerrorOfFogLane : Acted("foglane", FogLane.LENGTH, ::FogLane, Fo
     fun home(at: Float, v: Float) { tune(at, .22f, .24f * v, Inst.VIBES, 77, -1, 81, 84, -1, 82, 81, -1, 79); tune(at, .22f, .10f * v, Inst.SQUEEZE, 65, -1, 69, 72, -1, 70, 69, -1, 67); tune(at, .22f, .34f * v, Inst.BASS, 41, 0, 0, 48, 0, 0, 41); for (k in intArrayOf(1, 2, 4, 5, 7, 8)) chord(at + k * .22f, .1f, .07f * v, Inst.PLUCK, 60, 65, 69) }
     home(23.1f, 1f)
     // The hat
-    whoosh(25.18f, .2f, .3f, 1500f, 500f); pop(25.35f, .6f, 500f); boing(25.36f, .22f, 240f, .3f); block(25.55f, 74f, .25f); tune(25.62f, .27f, .22f, Inst.BRASS, 62, 61, 60, 59, -1); tune(25.62f, .27f, .20f, Inst.TUBA, 46, 45, 44, 43, -1)
+    whoosh(25.18f, .2f, .3f, 1500f, 500f); pop(25.35f, .6f, 500f); boing(25.36f, .22f, 240f, .3f); block(25.55f, 74f, .25f); pop(25.80f, .4f, 620f); pop(25.91f, .4f, 760f); tune(25.62f, .27f, .22f, Inst.BRASS, 62, 61, 60, 59, -1); tune(25.62f, .27f, .20f, Inst.TUBA, 46, 45, 44, 43, -1)
     home(26.82f, .85f)
     // And one for him
     whoosh(28.22f, .32f, .6f, 2400f, 300f); thud(28.52f, 1.3f); boing(28.53f, .35f, 120f, .4f); hiss(28.52f, .5f, 900f, 300f, .5f, 0f); pop(28.87f, .5f, 460f)
