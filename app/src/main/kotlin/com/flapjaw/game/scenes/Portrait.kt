@@ -17,7 +17,7 @@ internal object Portrait : Film("portrait", 23000,
     private val cry = floatArrayOf(0f, 0f, 0f, 1f); private val sneeze = floatArrayOf(0f, 0.25f, 1f, 0.5f); private val finale = floatArrayOf(1f, 0.3f, 0.3f, 0.3f)
 
     /** A big white umbrella throws the lamp back at the family from the left. */
-    override val light = Light(70f, 60f, 0xFFFFE8B8.toInt(), 0.2f, 0xFF7A70C8.toInt(), 0.32f, 0xFFFFF6DC.toInt(), 0xFF120A30.toInt(), 0.62f)
+    override val light = Light(70f, 60f, 0xFFFFE8B8.toInt(), 0.2f, 0xFF7A70C8.toInt(), 0.22f, 0xFFFFF6DC.toInt(), 0xFF120A30.toInt(), 0.62f)
     /** The little lamp over a picture on a wall at night. */
     private val gallery = Light(400f, -60f, 0xFFFFDC90.toInt(), 0.26f, 0xFF5A4AA8.toInt(), 0.5f, 0xFFFFEDC0.toInt(), 0xFF0C0626.toInt(), 0.85f)
 

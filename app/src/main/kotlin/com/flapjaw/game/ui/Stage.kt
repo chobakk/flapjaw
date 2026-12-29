@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.widget.FrameLayout
 import com.flapjaw.game.model.Clip
@@ -83,14 +85,14 @@ class DrawnPicture(ctx: Context, private val clip: Clip) : Picture {
     }
     private fun expose(w: Int, h: Int) {
         busy = true; fresh = true; val t = t; val m = mouths; val f = focus
-        PAINTER.execute { if (gone) return@execute; val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); Canvas(b).play(w, h, t, m, f); view.post { busy = false; photo = b; view.invalidate() } }
+        PAINTER.execute { if (gone) return@execute; val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); Canvas(b).play(w, h, t, m, f); HOME.post { busy = false; if (!gone) photo = b; view.invalidate() } }
     }
     override fun show(tMs: Int, running: Boolean, mouths: FloatArray?, focusRole: Int) {
         t = tMs; this.mouths = mouths; focus = focusRole; fresh = false; view.invalidate()
         if (running && !ran) { ran = true; photo = null; PAINTER.execute { val c = Canvas(Bitmap.createBitmap(8, 6, Bitmap.Config.ARGB_8888)); for (i in 0..30) if (!gone) c.play(8, 6, clip.lengthMs * i / 30, null, -1) } }
     }
     override fun release() { gone = true; photo = null }
-    private companion object { val PAINTER = Executors.newSingleThreadExecutor { Thread(it, "sets").apply { isDaemon = true; priority = 3 } } }
+    private companion object { val HOME = Handler(Looper.getMainLooper()); val PAINTER = Executors.newSingleThreadExecutor { Thread(it, "sets").apply { isDaemon = true; priority = 3 } } }
 }
 
 /** Chattering mouth while a cue is on. */

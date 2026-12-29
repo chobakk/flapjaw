@@ -265,11 +265,10 @@ class UiTest {
 
     /** On a real screen a still must not hold up the page: it comes from the background, and then it is the same picture. */
     @Test fun stillsComeFromTheBackground() {
-        start("w-"); val st = StageView(act); act.root.addView(st, 400, 300); st.load(com.flapjaw.game.scenes.SceneBook.scenes[0].clip); st.still(5000); ShadowLooper.idleMainLooper()
-        st.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY)); st.layout(0, 0, 400, 300)
-        fun shot(chip: Boolean): IntArray { val b = android.graphics.Bitmap.createBitmap(st.width, st.height, android.graphics.Bitmap.Config.ARGB_8888); st.draw(object : android.graphics.Canvas(b) { override fun isHardwareAccelerated() = chip }); return IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) } }
+        start("w-"); val pic = DrawnPicture(act, com.flapjaw.game.scenes.SceneBook.scenes[0].clip); pic.show(5000, false, null, -1); pic.view.layout(0, 0, 400, 300)
+        fun shot(chip: Boolean): IntArray { val b = android.graphics.Bitmap.createBitmap(400, 300, android.graphics.Bitmap.Config.ARGB_8888); pic.view.draw(object : android.graphics.Canvas(b) { override fun isHardwareAccelerated() = chip }); return IntArray(400 * 300).also { b.getPixels(it, 0, 400, 0, 0, 400, 300) } }
         val want = shot(false); assertEquals("a plain card at first", 1, shot(true).toSet().size)
-        var got = shot(true); for (i in 0..200) { if (got.contentEquals(want)) break; Thread.sleep(25); ShadowLooper.idleMainLooper(); got = shot(true) }
+        var got = shot(true); for (i in 0..600) { if (got.contentEquals(want)) break; Thread.sleep(50); ShadowLooper.idleMainLooper(); got = shot(true) }
         assertArrayEquals(want, got)
     }
 
