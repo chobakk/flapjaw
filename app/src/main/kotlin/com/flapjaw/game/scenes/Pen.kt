@@ -151,9 +151,9 @@ internal class Pen {
     fun flat(f: Flat, depth: Float = 1f) = plane(depth) { put(f) }
     /** [f] where it stands, its soft shadow first. */
     fun put(f: Flat, a: Float = 1f) {
-        val pic = f.paint(base); p.shader = null; p.style = Paint.Style.FILL; p.color = INK.fade(a)
-        pic.shadow?.let { aim((f.l + f.r) / 2, (f.t + f.b) / 2, f.off); rect.set(f.l + ox, f.t + oy, f.r + ox, f.b + oy); c.drawBitmap(it, null, rect, p) }
-        rect.set(f.l, f.t, f.r, f.b); c.drawBitmap(pic.face, null, rect, p)
+        val pic = f.paint(base)
+        pic.shadow?.let { aim((f.l + f.r) / 2, (f.t + f.b) / 2, f.off); rect.set(f.l + ox, f.t + oy, f.r + ox, f.b + oy); airy(it, a) }
+        rect.set(f.l, f.t, f.r, f.b); p.shader = null; p.style = Paint.Style.FILL; p.color = INK.fade(a); c.drawBitmap(pic.face, null, rect, p)
     }
 
     // ---- light and air ----
@@ -212,7 +212,7 @@ internal class Pen {
         if (w > 0f) {
             aim(x, y, 1f); p.style = Paint.Style.FILL; p.shader = null
             if (slow) { p.color = light.drop.fade(0.085f); for (i in 1..6) dropped(w * 0.5f * i) }
-            else { if (w >= 6f) { p.color = light.drop.fade(0.16f); dropped(w * 2.1f) }; p.color = light.drop.fade(0.34f); dropped(w * 1.05f) }
+            else { if (w >= 7f) { p.color = light.drop.fade(0.16f); dropped(w * 2.1f) }; p.color = light.drop.fade(0.34f); dropped(w * 1.05f) }
             p.color = blend(color, light.rim, gleam); dropped(-1.1f - w * 0.09f)
         }
         face(color); c.drawPath(path, p); p.shader = null
@@ -247,7 +247,7 @@ internal class Pen {
         if (w > 0f) {
             aim((l + r) / 2, (t + b) / 2, 1f); p.style = Paint.Style.FILL; p.shader = null
             if (slow) { p.color = light.drop.fade(0.085f); for (i in 1..6) slab(w * 0.5f * i, round) }
-            else { if (w >= 6f) { p.color = light.drop.fade(0.16f); slab(w * 2.1f, round) }; p.color = light.drop.fade(0.34f); slab(w * 1.05f, round) }
+            else { if (w >= 7f) { p.color = light.drop.fade(0.16f); slab(w * 2.1f, round) }; p.color = light.drop.fade(0.34f); slab(w * 1.05f, round) }
             p.color = blend(color, light.rim, gleam); slab(-1.1f - w * 0.09f, round)
         }
         face(color); slab(0f, round); p.shader = null

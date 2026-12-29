@@ -84,7 +84,7 @@ internal object RightOfWay : Film("berg", 19600,
         at(585f, 430f + 5 * wave(t, 0.3f) + 5 * laugh * abs(wave(t, 3f)), 1.2f * wave(t, 0.25f) + 2 * jolt(t, RAM, 0.8f, 3f)) {
             flap(140f, -92f, -160f, m, 27f, 5) {
                 poly(ICE, 8f, -120f, -170f, -206f, -118f, -110f, -104f)
-                poly(ICE, 8f, -190f, 40f, -176f, -50f, -150f, -110f, -118f, -190f, -70f, -240f, -34f, -330f, 14f, -286f, 50f, -340f, 96f, -230f, 138f, -170f, 152f, -60f, 196f, 40f)
+                poly(ICE, 5.5f, -190f, 40f, -176f, -50f, -150f, -110f, -118f, -190f, -70f, -240f, -34f, -330f, 14f, -286f, 50f, -340f, 96f, -230f, 138f, -170f, 152f, -60f, 196f, 40f)
                 poly(C.SKY, 0f, 14f, -280f, 50f, -330f, 92f, -226f, 134f, -166f, 148f, -58f, 188f, 40f, 110f, 40f, 92f, -120f, 48f, -200f)
                 poly(0x66FFFFFF, 0f, -118f, -190f, -70f, -240f, -34f, -330f, -20f, -250f, -60f, -200f); poly(0x33609CD0, 0f, -34f, -330f, 14f, -286f, 0f, -214f, -20f, -250f); poly(0x44FFFFFF, 0f, -176f, -50f, -150f, -110f, -120f, -20f, -170f, 30f)
                 poly(0x3D3F78B8, 0f, 50f, -340f, 96f, -230f, 74f, -166f, 48f, -200f); poly(0x3D3F78B8, 0f, 138f, -170f, 152f, -60f, 100f, -40f, 92f, -120f); line(14f, -286f, 48f, -200f, 3f, 0x99FFFFFF.toInt()); line(48f, -200f, 92f, -120f, 3f, 0x99FFFFFF.toInt()); line(92f, -120f, 110f, 40f, 3f, 0x99FFFFFF.toInt()); line(-60f, 14f, -20f, -16f, 4f, 0x884C94C0.toInt()); line(-20f, -16f, 10f, 4f, 3f, 0x884C94C0.toInt())

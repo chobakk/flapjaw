@@ -20,8 +20,8 @@ internal class Flat(val l: Float, val t: Float, val r: Float, val b: Float, priv
     fun paint(light: Light): Picture = synchronized(shelf) {
         made?.takeIf { it.light === light }?.let { if (shelf.last() !== this) { shelf.remove(this); shelf.add(this) }; return it }
         val face = print(light, if (blur > 0f) min(res, 3f / blur) else res, blur)
-        // The shadow needs no detail, so a small picture of it is enough
-        val shadow = if (off > 0f) print(light, 0.2f, off * 0.7f).also { b -> val w = b.width; val q = IntArray(w * b.height); b.getPixels(q, 0, w, 0, 0, w, b.height); for (i in q.indices) q[i] = light.drop.fade((q[i] ushr 24) / 255f * 0.5f); b.setPixels(q, 0, w, 0, 0, w, b.height) } else null
+        // The shadow needs no detail, so a smaller picture of it is enough
+        val shadow = if (off > 0f) print(light, 0.4f, off * 0.7f).also { b -> val w = b.width; val q = IntArray(w * b.height); b.getPixels(q, 0, w, 0, 0, w, b.height); for (i in q.indices) q[i] = light.drop.fade((q[i] ushr 24) / 255f * 0.5f); b.setPixels(q, 0, w, 0, 0, w, b.height) } else null
         shelf.remove(this); shelf.add(this)
         // Let go of the films nobody has looked at for a while
         var sum = 0; for (i in shelf.indices.reversed()) { sum += shelf[i].made?.face?.byteCount ?: 0; if (sum > 24_000_000) shelf.removeAt(i).made = null }

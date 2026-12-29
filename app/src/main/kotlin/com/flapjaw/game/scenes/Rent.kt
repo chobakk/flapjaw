@@ -58,13 +58,13 @@ internal object Rent : Film("rent", 20500,
         push()
         val close = during(t, 6.1f, 8.4f, 0.4f); val crest = 545f - tide
         // in on the empty pockets, a push towards the angry moon, and slowly out when the light has changed hands
-        camera(mix(400f, 300f, close) + 24 * storm, mix(300f, 235f, close) + 7 * jolt(t, 9f, 2f) + 5 * storm * wave(t, 0.7f), 1.03f + 0.72f * close + 0.07f * storm + 0.05f * (1 - ease(t, 16.8f, 20.5f)) , 1.6f * jolt(t, 15.6f, 0.9f, 5f) + 1.1f * storm * wave(t, 0.45f))
+        camera(mix(400f, 300f, close) + 24 * storm, mix(300f, 235f, close) + 7 * jolt(t, 9f, 2f) + 9 * storm * wave(t, 0.45f), 1.03f + 0.72f * close + 0.07f * storm + 0.05f * (1 - ease(t, 16.8f, 20.5f)) , 1.6f * jolt(t, 15.6f, 0.9f, 5f))
         flat(sky, 0.2f)
         plane(0.15f) { for (i in 0..9) { val a = 0.5f + 0.5f * wave(t, 0.3f + 0.5f * rnd(i), rnd(i + 3)); val x = rnd(i + 50) * 860 - 30; val y = rnd(i + 90) * 380; line(x - 5 * a, y, x + 5 * a, y, 2f, CREAM.fade(a)); line(x, y - 7 * a, x, y + 7 * a, 2f, CREAM.fade(a)) }
             // a shooting star nobody has time for
             if (t in 4.6f..5.3f) { val u = (t - 4.6f) / 0.7f; for (k in 0..5) line(60f + 330 * u - k * 22, 60f + 110 * u - k * 7.3f, 82f + 330 * u - k * 22, 67f + 110 * u - k * 7.3f, 5f - 0.7f * k, CREAM.fade((1 - u) * (1 - k / 6f))) } }
         val up = 1 - ease(my, 330f, 640f); val glowing = up * (0.62f + 0.1f * wave(t, 0.4f)) * (if (dark) shine else 1f)
-        plane(0.7f) { glow(590f, my, 350f, if (storm > 0.5f) 0xFFB8421E.toInt() else 0xFF8E7434.toInt(), glowing) }
+        plane(0.7f) { glow(590f, my, 310f, if (storm > 0.5f) 0xFFB8421E.toInt() else 0xFF8E7434.toInt(), glowing) }
         plane(0.85f) { sea(496f - tide * 0.75f, t * 0.16f, PINE); glitter(590f, 520f - tide * 0.75f, t, 0xFFFFE9A8.toInt(), glowing * 0.9f, 5) }
         tower(t, dark, storm)
         if (dark) { c.drawColor(0x700A0826); if (t > 17.35f) candle(380f - 3 * mouth(KEEPER), 218f, t) }
@@ -75,7 +75,7 @@ internal object Rent : Film("rent", 20500,
         // spray where the tide meets the tower
         if (storm > 0.05f) for (i in 0..2) puffs(170f + 60 * (i - 1), crest + 30, ((t * 0.9f + i * 0.37f) % 1f), 26f * storm, 0xFFE4FFFA.toInt(), 5, 1.3f, i * 7)
         fish(t, crest)
-        plane(1.25f) { sea(592f - tide * 0.9f, -t * 0.3f + 0.4f, if (dark) 0xFF0F4748.toInt() else 0xFF0E8278.toInt(), w = 10f) }
+        if (tide > 5f) plane(1.25f) { sea(592f - tide * 0.9f, -t * 0.3f + 0.4f, if (dark) 0xFF0F4748.toInt() else 0xFF0E8278.toInt(), w = 10f) }
         if (storm > 0.05f) for (i in 0..13) { val u = (t * 2.4f + rnd(i)) % 1f; val x = 900f - 1100 * u; val y = 60f + 480 * rnd(i + 20) + 60 * u; line(x, y, x + 70, y - 9, 3f, C.WHITE.fade(0.34f * storm * (1 - abs(2 * u - 1)))) }
         flat(post, 1.6f)
         pop()
@@ -92,7 +92,7 @@ internal object Rent : Film("rent", 20500,
         if (shine > 0f) for (i in 0..11) { val a = i * 0.5236f + t * 0.22f; val r = (430f + 90 * wave(t, 0.5f, i * 0.37f)) * shine; beam(x + cos(a) * 90, y + sin(a) * 90, x + cos(a) * r, y + sin(a) * r, 150f, 0xFFFFD27A.toInt(), 0.5f) }
         at(x, y, -4 * m + 3 * wave(t, 0.25f), flip = true) {
             flap(-116f, 34f, 131f, m, 30f, 5) {
-                ball(0f, 0f, 135f, 135f, blend(C.MUSTARD, 0xFFFF7420.toInt(), hot), 9f); puff(-64f, 60f, 110f, 100f, 0xFFB05A10.toInt(), 0.4f)
+                ball(0f, 0f, 135f, 135f, blend(C.MUSTARD, 0xFFFF7420.toInt(), hot), 9f)
                 ball(-78f, -40f, 20f, 16f, CRATER, 4f); ball(-40f, 92f, 25f, 17f, CRATER, 4f); ball(-94f, 8f, 9f, 8f, CRATER, 4f); ball(52f, 98f, 11f, 8f, CRATER, 4f)
                 ball(-74f, -36f, 13f, 9f, 0xFFC87A14.toInt(), 0f); ball(-37f, 95f, 17f, 10f, 0xFFC87A14.toInt(), 0f); puff(46f, 12f, 30f, 18f, C.TOMATO, 0.32f + 0.4f * angry)
                 // nose first, so that eyes and monocle sit over it
@@ -118,7 +118,7 @@ internal object Rent : Film("rent", 20500,
         hx = mix(hx, 238f + 9 * wave(t, 2.4f) * (1 - take), grab); hy = mix(hy, 218f, grab)
         hx = mix(hx, x + 5, take); hy = mix(hy, y - 215, take)
         val back = ease(t, 17.2f, 17.8f); hx = mix(hx, 440f, back); hy = mix(hy, 330f + 18 * wave(t, 0.8f), back)
-        if (shine > 0f) glow(x + 4, y - 150, 210f, 0xFFFFD27A.toInt(), 0.75f * shine)
+        if (shine > 0f) glow(x + 4, y - 150, 200f, 0xFFFFD27A.toInt(), 0.9f * shine)
         if (y < 500) { limb(x - 104, y + 78, hx, hy, mix(230f, 130f, angry), 1f, 22f, C.MUSTARD); hand(hx, hy, 23f, C.MUSTARD, -120f) }
     }
 
@@ -129,7 +129,6 @@ internal object Rent : Film("rent", 20500,
     }
 
     private fun Pen.lamp(on: Float) {
-        if (on > 0f) glow(0f, -38f, 120f, 0xFFFFC04A.toInt(), 0.7f * on)
         shining = on > 0f; blob(if (on > 0f) 0xFFFFF6D6.toInt() else C.WHITE, 5f, -18f, -2f, -34f, -34f, 0f, -72f, 34f, -34f, 18f, -2f); shining = false; arc(-12f, -30f, 0f, -52f, 12f, -30f, 4f, C.MUSTARD)
         box(-18f, -4f, 18f, 14f, C.TOMATO, 5f, 4f); for (i in 0..1) line(-16f, 2f + i * 6, 16f, 2f + i * 6, 2f, 0x55140C2A)
     }
@@ -155,7 +154,7 @@ internal object Rent : Film("rent", 20500,
             // the lens turns all night: the beam shortens as it comes round, and for a moment it looks at us
             val a = t * 0.85f + 2.6f; val co = cos(a); val at = sin(a).coerceAtLeast(0f); val face = at * at * at * at
             val lx = 170f + 40 * loose; val ly = 262f - 60 * loose
-            glow(lx, ly, 150f + 230 * face, 0xFFFFB13A.toInt(), 0.8f)
+            glow(lx, ly, 130f + 170 * face, 0xFFFFB13A.toInt(), 1f)
             beam(lx, ly, lx + 960 * co, ly - 40 - 30 * co, 130f + 210 * abs(co), 0xFFFFE08A.toInt(), 0.62f * abs(co) + 0.1f)
             at(lx, 306f - 60 * loose, 24 * jolt(t, 15f, 1.5f, 2.4f)) { lamp(1f) }
         }

@@ -36,6 +36,7 @@ internal fun Pen.sea(y: Float, drift: Float, color: Int, l: Float = -300f, w: Fl
     shape(color, w) { moveTo(o, 1000f); lineTo(o, y); for (i in 0..13) quadTo(o + i * 100 + 50, y + 34, o + i * 100 + 100, y); lineTo(o + 1400, 1000f); close() }
     path.rewind(); path.moveTo(o, y + 20); for (i in 0..13) path.quadTo(o + i * 100 + 50, y + 54, o + i * 100 + 100, y + 20)
     stroke(0x2EFFFFFF, 5f); c.drawPath(path, p)
+    if (w < 8f) return
     path.rewind(); path.moveTo(o - 50, y + 62); for (i in 0..13) path.quadTo(o + i * 100, y + 92, o + i * 100 + 50, y + 62)
     stroke(0x1EFFFFFF, 5f); c.drawPath(path, p)
 }

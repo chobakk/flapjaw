@@ -21,7 +21,7 @@ internal object HighNote : Film("highnote", 20800,
         for (i in 0..11) for (k in 0..5) { val x = -60f + i * 84 + k % 2 * 42; at(x, 30f + k * 78) { star(0xFF6F58BE.toInt(), 0f, 15f, 4, 0.35f); ball(0f, 0f, 4f, 4f, 0xFF9A82E0.toInt(), 0f) } }
         // the painted sun: rings of card, one on the other
         at(505f, 270f) { for (i in 0..23) at(0f, 0f, i * 15f) { poly(if (i % 2 == 0) 0xFFFFC94A.toInt() else 0xFFE88A2A.toInt(), 5f, -21f, -188f, 0f, if (i % 2 == 0) -262f else -238f, 21f, -188f) }
-            ball(0f, 0f, 198f, 198f, 0xFFE8912C.toInt(), 9f); ball(0f, 0f, 182f, 182f, C.MUSTARD, 7f); ball(0f, 0f, 150f, 150f, 0xFFFFC94A.toInt(), 7f); puff(-30f, -40f, 170f, 170f, 0xFFFFF0B0.toInt(), 0.6f) }
+            ball(0f, 0f, 198f, 198f, 0xFFE8912C.toInt(), 9f); ball(0f, 0f, 182f, 182f, C.MUSTARD, 7f); ball(0f, 0f, 150f, 150f, 0xFFFFC94A.toInt(), 7f); puff(-30f, -40f, 190f, 190f, 0xFFFFF0B0.toInt(), 0.85f) }
         for (i in 0..5) cloud(-20f + i * 170, 440f + 16 * rnd(i), 1.3f, if (i % 2 == 0) 0xFFF08CA8.toInt() else 0xFFB890EC.toInt(), 9f)
     }
     private val boards = Flat(-90f, 440f, 890f, 700f, 0.9f, solid = false) {
@@ -52,9 +52,9 @@ internal object HighNote : Film("highnote", 20800,
         push()
         val inh = during(t, 10.2f, 11.5f, 0.4f); val hold = ease(t, NOTE, 14f) * (1 - ease(t, FALLS, 15.1f))
         // creeps in while she fills up, shakes with the note, and stands well back for the wreckage
-        camera(400f + 70 * inh + 7 * big * wave(t, 13f) + 26 * hold, 300f - 20 * inh + 6 * big * wave(t, 17f) + 20 * jolt(t, FALLS, 0.8f), 1.04f + 0.25f * inh + 0.1f * hold, 0.9f * big * wave(t, 7f) + 2 * jolt(t, FALLS, 0.9f, 6f))
+        camera(400f + 70 * inh + 7 * big * wave(t, 13f) + 26 * hold, 300f - 20 * inh + 6 * big * wave(t, 17f) + 20 * jolt(t, FALLS, 0.8f), 1.04f + 0.25f * inh + 0.1f * hold, 2 * jolt(t, FALLS, 0.9f, 6f))
         flat(hall, 0.55f)
-        glow(515f, 270f, 260f, 0xFFB0701C.toInt(), 0.35f + 0.45f * big)
+        glow(515f, 270f, 260f, 0xFFB0701C.toInt(), 0.45f * big)
         for (i in 0..1) { val x = 150f + i * 440; at(x + 30, 480f, if (ruin) (11f - 20 * i) * spring(t, FALLS, FALLS + 0.5f) else 0.5f * big * wave(t, 11f, i * 0.4f)) { box(-34f, -330f, 34f, 0f, C.PINK, 8f); for (k in -1..1) { box(k * 19f - 5, -318f, k * 19f + 5, -8f, 0xFFE8788E.toInt(), 0f, 5f) }; box(-48f, -352f, 48f, -326f, C.PINK, 7f, 6f); box(-42f, -330f, 42f, -320f, 0xFFFFC0CC.toInt(), 4f, 4f); if (t > 13f) crack(-20f, -300f, 130f); if (t > 13.6f) crack(10f, -190f, 90f) } }
         flat(boards)
         if (t > 12.6f) at(470f, 500f) { crack(0f, 0f, 90f); crack(-90f, 30f, 80f) }
@@ -72,14 +72,14 @@ internal object HighNote : Film("highnote", 20800,
         // programmes and petals torn along by the note
         if (big > 0.2f) for (i in 0..8) { val u = (t * 0.9f + rnd(i)) % 1f; at(620f - 760 * u, 180f + 330 * rnd(i + 9) + 40 * wave(t, 1.4f, rnd(i)), 700 * u + i * 40, big, big * (0.4f + 0.6f * abs(wave(t, 2f, rnd(i))))) { if (i % 3 == 0) box(-13f, -17f, 13f, 17f, C.WHITE, 4f) else ball(0f, 0f, 11f, 7f, C.TOMATO, 3f) } }
         chandelier(t, big)
-        beam(120f, -120f, sx + 24, 640f, 500f, 0xFFFFE2A0.toInt(), (0.42f + 0.25f * big) * spot)
+        beam(120f, -120f, sx + 24, 640f, 500f, 0xFFFFE2A0.toInt(), (0.34f + 0.2f * big) * spot)
         dust(210f, 60f, 640f, 540f, 24, 0xFFFFE8B8.toInt(), 0.5f * spot, vx = 6f - 160 * big, vy = 8f)
         // side curtains, one comes down
         val gust = big * wave(t, 6f)
         plane(1.12f) {
-            at(-34f, 0f, -1.2f * wave(t, 0.21f) + 3f * gust, 1 + 0.02f * wave(t, 0.4f) + 0.09f * gust, 1f) { put(drape) }
+            at(-34f, 0f, 3f * gust, 1 + 0.035f * wave(t, 0.3f) + 0.09f * gust, 1f) { put(drape) }
             val down = if (t > 13.4f) ease(t, 13.4f, 13.9f) else 0f
-            at(836f + 10 * down, 380 * down, 1.2f * wave(t, 0.21f, 0.3f) + 3f * gust + 9 * down, 1 + 0.02f * wave(t, 0.4f, 0.4f) + 0.09f * gust, 1 - 0.1f * jolt(t, 13.8f, 0.6f, 3f), flip = true) { put(drape) }
+            at(836f + 10 * down, 380 * down, 3f * gust + 9 * down, 1 + 0.035f * wave(t, 0.3f, 0.4f) + 0.09f * gust, 1 - 0.1f * jolt(t, 13.8f, 0.6f, 3f), flip = true) { put(drape) }
             at(400f, -26f + 6 * gust) { move(-400f, 0f); put(valance) }
         }
         // the crash: a flash, sparks from the candles, and a lot of old dust
@@ -95,7 +95,7 @@ internal object HighNote : Film("highnote", 20800,
         val fall = if (t < 14.35f) 0f else ((t - 14.35f) / (FALLS - 14.35f)).coerceAtMost(1f); val y = 64f + 366 * fall * fall
         val sway = 4 * wave(t, 0.4f) + 20 * during(t, 7f, 14.4f, 1f) * wave(t, 1.1f)
         at(mix(250f, 178f, fall), if (fall < 1f) 20f else 0f, sway * (1 - fall)) {
-            if (fall < 1f) { rod(0f, -60f, 0f, y - 30, 5f, 0xFFD98A20.toInt()); glow(0f, y, 190f, 0xFFFF9A3D.toInt(), 0.42f) }
+            if (fall < 1f) { rod(0f, -60f, 0f, y - 30, 5f, 0xFFD98A20.toInt()) }
             at(0f, y, 7 * fall) {
                 for (k in 0..1) { val f = if (k == 0) -1 else 1; arc(8f * f, -24f, 100f * f, -16f, 110f * f, 40f, 11f, 0xFF9A5A14.toInt()); arc(8f * f, -26f, 100f * f, -18f, 110f * f, 38f, 6f, C.MUSTARD) }
                 blob(C.MUSTARD, 6f, -10f, -44f, 10f, -44f, 15f, -14f, 26f, 40f, -26f, 40f, -15f, -14f)
