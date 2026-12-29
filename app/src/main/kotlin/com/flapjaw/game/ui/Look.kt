@@ -70,8 +70,29 @@ class Poster(ctx: Context, s: String, private val sp: Int, private val fill: Int
     }
 }
 
-/** The mascot, and every player's face: a puppet head whose jaw swings on a pin. Drawn in a 100x100 box. */
+/**
+ * The mascot, and every player's face: the heads of the 3D puppets, photographed by tools/glview into assets/puppets/0..8.webp
+ * (one a kind in its player's colour, 8 is the tomato mascot). Without its photo a puppet is drawn by hand, in a 100x100 box.
+ */
 object Puppet {
+    private const val HEAD = 384; private const val EYE_X = 108; private const val EYE_Y = 122; private const val EYE_W = 212; private const val EYE_H = 150 // as in tools/glview/pack.js
+    private val sheets = arrayOfNulls<Bitmap>(9); private val tried = BooleanArray(9); private var assets: android.content.res.AssetManager? = null; private var shrink = 1
+    private val photo = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG); private val from = Rect(); private val to = RectF()
+
+    /** Before the first page: opens the pictures in the background, the mascot first. */
+    fun load(c: Context) {
+        assets = c.applicationContext.assets; shrink = if (c.getSystemService(android.app.ActivityManager::class.java).isLowRamDevice) 2 else 1
+        Thread({ for (i in 8 downTo 0) sheet(i) }, "faces").apply { isDaemon = true }.start()
+    }
+    @Synchronized private fun sheet(i: Int): Bitmap? {
+        val a = assets
+        if (!tried[i] && a != null) { tried[i] = true
+            sheets[i] = try { a.open("puppets/$i.webp").use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = shrink; inScaled = false }) }?.apply { setHasMipMap(true) } } catch (e: java.io.IOException) { null } }
+        return sheets[i]
+    }
+    private fun Canvas.cut(b: Bitmap, x: Int, y: Int, w: Int, h: Int, l: Float, t: Float, k: Float) { val s = b.width / (3f * HEAD)
+        from.set((x * s).toInt(), (y * s).toInt(), ((x + w) * s).toInt(), ((y + h) * s).toInt()); to.set(l, t, l + w * k, t + h * k); drawBitmap(b, from, to, photo) }
+
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND }
     private val path = Path()
 
@@ -83,8 +104,15 @@ object Puppet {
     private fun Canvas.dot(x: Float, y: Float, r: Float, color: Int) { p.style = Paint.Style.FILL; p.color = color; drawCircle(x, y, r, p) }
     private fun Canvas.line(vararg v: Float, w: Float = 3f, color: Int = C.INK) { p.style = Paint.Style.STROKE; p.strokeWidth = w; p.color = color; drawLines(v, p) }
 
-    /** [kind] 0..7 changes the headgear so faces differ without colour. [look] -1..1 moves the eyes. */
+    /** [kind] 0..7 changes the headgear so faces differ without colour. [look] -1..1 moves the eyes. The photos come in each kind's own colour; [color] tells the mascot from player 2. */
     fun draw(c: Canvas, x: Float, y: Float, size: Float, color: Int, kind: Int, jaw: Float, look: Float = 0f, blink: Boolean = false) {
+        val b = sheet(if (kind == 1 && color == C.TOMATO) 8 else kind and 7)
+        if (b != null) {
+            val k = size * 1.28f / HEAD; val l = x - size * .14f; val t = y - size * .13f; val j = (jaw * 5 + .5f).toInt().coerceIn(0, 5)
+            c.cut(b, j % 3 * HEAD, j / 3 * HEAD, HEAD, HEAD, l, t, k)
+            val g = (look * 2 + 2.5f).toInt().coerceIn(0, 4); val e = if (blink) 4 else if (g < 2) g else if (g > 2) g - 1 else return
+            return c.cut(b, e * EYE_W, 2 * HEAD, EYE_W, EYE_H, l + EYE_X * k, t + EYE_Y * k, k)
+        }
         c.save(); c.translate(x, y); c.scale(size / 100f, size / 100f)
         val up = -jaw * 13f; val down = jaw * 15f
         // Mouth, only once it is open: shut, teeth would peek out under the lip

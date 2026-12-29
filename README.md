@@ -22,4 +22,6 @@ It needs two repository secrets: `SIGNING_KEY` (the `.jks` file as base64) and `
 
 On Ubuntu 24.04 with Java 21: `tools/fetch-libs.sh ~/flapjaw-libs`, then `export FLAPJAW_LIB=~/flapjaw-libs` and `./build.sh test` or `./build.sh apk`. The code is plain Kotlin without AndroidX, and builds without the Android SDK.
 
+**The 3D theatre** is package `stage` (OpenGL ES 3.0, everything modelled in code). See it without a phone: `./build.sh check`, then `tools/glview/see.sh home moods` replays the app's own drawing calls in Chromium (needs Node with Playwright) and puts pictures in `build/glview`; the scenes are in `Takes.kt`: `foyer-tall`, `jury-wide`, `podium-small` and so on show each room with 1, 3 and 8 puppets, `travel`, `curtain` and `bursts` are strips of frames. Rooms are in `Rooms.kt`, their light on the cast in `Engine.LIGHT`, everything see-through or flying in `Air.kt`. Don't run it beside `build.sh`: both use `build/main`. After changing a puppet, make the small faces again: `tools/glview/see.sh faces && NODE_PATH=$(npm root -g) node tools/glview/pack.js build/glview app/src/main/assets/puppets`.
+
 Fonts: Lalezar and Vazirmatn, SIL Open Font License. Voice finding for your own videos runs on the phone with pyannote segmentation 3.0 (MIT) and 3D-Speaker CAM++ (Apache 2.0), converted by `tools/voices-model.py`.
