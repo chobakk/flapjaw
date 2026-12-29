@@ -13,7 +13,7 @@ internal object Lift : Film("lift", 22300,
     Voice("lady", C.LILAC, 2500, 4200, 4900, 7000, 10800, 12500, 18800, 20700),
     Voice("plant", C.LIME, 8700, 10500, 12400, 14100, 17300, 19000)) {
 
-    override val light = Light(400f, -120f, 0xFFFFEBB4.toInt(), 0.24f, 0xFFB06AA8.toInt(), 0.42f, 0xFFFFF0C4.toInt(), 0xFF240C1E.toInt(), 0.7f)
+    override val light = Light(400f, -120f, 0xFFFFF0C4.toInt(), 0.16f, 0xFFB88AB8.toInt(), 0.34f, 0xFFFFF0C4.toInt(), 0xFF240C1E.toInt(), 0.7f)
     /** Stuck: only the red lamp over the door still works. */
     private val alarm = Light(640f, 40f, 0xFFFF6A50.toInt(), 0.34f, 0xFF8A3A78.toInt(), 0.62f, 0xFFFF9070.toInt(), 0xFF12041A.toInt(), 0.92f)
 

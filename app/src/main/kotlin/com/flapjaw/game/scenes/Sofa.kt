@@ -19,36 +19,66 @@ internal object Sofa : Film("sofa", 22300,
     /** When each lost thing comes out. */
     private val finds = floatArrayOf(8.3f, 8.9f, 9.7f, 10.5f, 11.0f, 11.5f, 11.9f, 12.3f, 12.7f, 13.0f, 13.3f)
 
-    override val light = Light(250f, -200f, 0xFFFFE9B0.toInt(), 0.16f, 0xFF2A2060.toInt(), 0.2f)
+    override val light = Light(400f, 20f, 0xFFFFF4C0.toInt(), 0.12f, 0xFF5FA0C0.toInt(), 0.5f, 0xFFFFFFFF.toInt(), 0xFF06202C.toInt(), 0.75f)
+
+    private val room = Flat(-90f, -90f, 890f, 700f, 0.9f, solid = true) {
+        tint(0f, -60f, 0f, 480f, 0xFF3FA8A0.toInt(), 0xFF7AD6C6.toInt(), 0xFF9CE8D6.toInt()); box(-90f, -90f, 890f, 480f, C.TEAL, 0f); plain()
+        gleam = 0.8f; for (i in 0..12) for (k in 0..6) { val x = -84f + i * 75; val y = -72f + k * 75; box(x, y, x + 69, y + 69, blend(0xFF8ADCCB.toInt(), if (rnd(i * 7 + k) > 0.8f) 0xFF62C4B8.toInt() else 0xFFA4EADB.toInt(), 0.2f + 0.7f * rnd(i * 11 + k)), 2.5f, 5f); line(x + 9, y + 10, x + 22, y + 10, 3f, 0x66FFFFFF) }
+        // a frosted window with the night behind it
+        box(20f, 46f, 190f, 246f, C.WHITE, 8f, 8f); tint(30f, 56f, 180f, 236f, 0xFF27407A.toInt(), 0xFF4A7ABA.toInt()); box(32f, 58f, 178f, 234f, NIGHT, 0f, 4f); plain(); puff(138f, 98f, 46f, 46f, CREAM, 0.7f); ball(138f, 98f, 16f, 16f, CREAM, 0f); for (i in 0..5) box(26f, 70f + i * 29, 184f, 78f + i * 29, 0xFFE4F4F0.toInt(), 4f, 3f)
+        // shelf of things in jars
+        for (i in 0..3) { val x = 246f + i * 44; if (x > 330f) continue; tint(x, 0f, x + 34, 0f, 0xFFE0FFF8.toInt(), 0xFF8AC8D0.toInt()); box(x, 196f, x + 34, 246f, C.SKY, 5f, 7f); plain(); ball(x + 17, 226f, 9f, 11f, intArrayOf(C.TOMATO, C.LIME, C.PINK, C.MUSTARD)[i], 0f); box(x - 2, 188f, x + 36, 199f, C.MUSTARD, 4f, 3f) }
+        box(232f, 246f, 346f, 256f, C.WHITE, 6f, 3f)
+        tint(0f, 470f, 0f, 640f, 0xFFD8BC8A.toInt(), CREAM, 0xFFE0BE8E.toInt()); box(-90f, 470f, 900f, 720f, CREAM, 0f); plain()
+        for (r in 0..3) for (k in -7..7) if ((r + k) and 1 == 0) { val y0 = 484f + r * r * 9f + r * 22; val y1 = 484f + (r + 1) * (r + 1) * 9f + (r + 1) * 22; val s0 = 88f + (y0 - 478) * 0.5f; val s1 = 88f + (y1 - 478) * 0.5f; poly(0x50C09058, 0f, 400 + k * s0, y0, 400 + (k + 1) * s0, y0, 400 + (k + 1) * s1, y1, 400 + k * s1, y1) }
+        box(-90f, 456f, 900f, 486f, 0xFFE8FFF8.toInt(), 6f); line(-90f, 476f, 900f, 476f, 3f, 0x332A8A80); puff(400f, 545f, 320f, 60f, C.WHITE, 0.6f)
+    }
+    private val lampHead = Flat(-140f, -40f, 140f, 140f, 1.2f, off = 14f) {
+        rod(0f, -40f, 0f, 50f, 15f, 0xFFD8E8F0.toInt()); tint(0f, 34f, 0f, 112f, 0xFFFFE28A.toInt(), C.MUSTARD, 0xFFC87A18.toInt()); blob(C.MUSTARD, 8f, -118f, 106f, -88f, 56f, 0f, 36f, 88f, 56f, 118f, 106f); plain()
+        ball(0f, 106f, 118f, 17f, 0xFFE8A83A.toInt(), 6f); shining = true; ball(0f, 107f, 106f, 12f, 0xFFFFFBE8.toInt(), 0f); shining = false; for (i in -2..2) ball(i * 42f, 107f, 15f, 6f, C.WHITE, 0f); arc(-84f, 76f, -60f, 56f, -20f, 48f, 7f, 0x88FFFFFF.toInt())
+    }
+    /** The tray of tools right under the camera's nose. */
+    private val tray = Flat(480f, 540f, 960f, 740f, 0.5f, 6f) { box(540f, 612f, 960f, 740f, 0xFF3C7C88.toInt(), 0f, 14f); line(600f, 620f, 640f, 566f, 13f, 0xFFB8DCE4.toInt()); line(660f, 620f, 684f, 574f, 11f, 0xFFB8DCE4.toInt()); ball(690f, 566f, 15f, 15f, 0xFFB8DCE4.toInt(), 0f); line(760f, 620f, 744f, 566f, 13f, 0xFFE8A05A.toInt()) }
 
     override fun Pen.play(t: Float) {
-        c.drawColor(0xFF8ADCCB.toInt())
         push()
-        val near = during(t, 7.8f, 10.4f, 0.6f)
-        camera(mix(400f, 375f, near) + 8 * jolt(t, GULP, 0.5f), 300f + 20 * near + 10 * jolt(t, BONK, 0.4f), 1.02f + 0.2f * near)
-        for (i in 0..8) line(-50f + i * 112, -40f, -50f + i * 112, 470f, 3f, C.TEAL); for (i in 0..5) line(-60f, 20f + i * 84, 900f, 20f + i * 84, 3f, C.TEAL)
-        box(-60f, 470f, 900f, 720f, CREAM, 6f); dots(-40f, 500f, 850f, 640f, 40f, 6f, 0xFFEBCF97.toInt())
-        // lamp
-        val l = 4 * wave(t, 0.2f)
-        poly(0x66FFF0CC, 0f, 300f + l, 74f, 500f + l, 74f, 720f, 480f, 120f, 480f)
-        at(400f, -30f, l * 0.5f) { line(0f, -20f, 0f, 60f, 9f); blob(C.MUSTARD, 6f, -112f, 104f, -84f, 56f, 0f, 38f, 84f, 56f, 112f, 104f); ball(0f, 104f, 112f, 14f, C.WHITE, 5f) }
+        val near = during(t, 7.8f, 10.4f, 0.6f); val peril = during(t, 14.6f, 16.4f, 0.4f); val swing = 4 * wave(t, 0.2f) + 26 * jolt(t, BONK, 2.2f, 0.9f) + 14 * jolt(t, GULP, 2f, 0.9f)
+        camera(mix(400f, 375f, near) + 8 * jolt(t, GULP, 0.5f) - 20 * peril, 300f + 20 * near + 14 * jolt(t, BONK, 0.5f) + 14 * jolt(t, GULP, 0.6f, 6f), 1.05f + 0.19f * near + 0.09f * peril, 1.6f * jolt(t, BONK, 0.6f, 7f))
+        lampX = 400f + swing * 3
+        flat(room, 0.75f)
+        beam(400f + swing, 60f, 400f + swing * 5, 700f, 900f, 0xFFFFEFB0.toInt(), 0.36f)
+        // the heart monitor screams while he is in there
+        if (peril > 0f) glow(690f, 190f, 330f, 0xFFFF3A2A.toInt(), peril * (0.35f + 0.35f * wave(t, 3f)))
         monitor(t)
+        shade(402f, 588f, 260f, 18f, 0.6f)
         sofa(t)
+        shade(700f, 582f, 80f, 13f, 0.55f)
         nurse(t)
         for (i in 0 until finds.size) if (t > finds[i] + 0.55f) thing(i, t)
-        if (t <= DIVE) surgeon(t)
-        for (i in 0 until finds.size) if (t in finds[i]..finds[i] + 0.55f) thing(i, t)
-        if (t > 17.5f) { val u = ((t - 17.5f) / 1.2f).coerceIn(0f, 1f); val gone = ease(t, 19.6f, 20.2f); if (gone < 1f) at(mix(mix(290f, 130f, u), 660f, gone), mix(mix(380f, 545f, u * u), 400f, gone) - 420 * u * (1 - u) - 200 * gone * (1 - gone), 700 * u + 20) { headMirror() }
-            for (i in 0..5) { val v = ((t - 17.5f - i * 0.12f) / 2.4f).coerceIn(0f, 1f); if (v > 0f && v < 1f) at(300f - 190 * v * (0.5f + rnd(i)), 360f - 180 * sin(v * 3f) * rnd(i + 3) + 170 * v + 10 * wave(t, 1f, rnd(i)), 60 * wave(t, 0.8f, rnd(i))) { blob(HERON, 4f, -24f, 0f, 0f, -10f, 26f, 0f, 0f, 10f); line(-30f, 0f, 14f, 0f, 3f) } } }
+        if (t <= DIVE) { shade(130f - 260 * (1 - ease(t, 0.9f, 2.3f)), 572f, 52f, 10f, 0.55f); surgeon(t) }
+        for (i in 0 until finds.size) if (t in finds[i]..finds[i] + 0.55f) { thing(i, t); puffs(290f, 410f, (t - finds[i]) / 0.55f, 20f, 0xFFFFE8D0.toInt(), 4, 1f, i) }
+        for (i in 0 until finds.size) if (t - finds[i] - 0.55f in 0f..0.5f) puffs(590f + i * 53 % 190, 596f - i / 4 * 26, (t - finds[i] - 0.55f) / 0.5f, 18f, 0xFFE8CFA0.toInt(), 5, 1.4f, i)
+        if (t in GULP..17f) for (i in 0..7) { val u = ((t - GULP) / 0.9f - 0.04f * i).coerceIn(0f, 1f); if (u > 0f && u < 1f) feather(250f - 90 * u * (i % 3 - 0.5f) - 60 * u, 380f - 260 * u * (0.4f + rnd(i)) + 230 * u * u, 340 * u + i * 60, 0.8f) }
+        if (t > 17.5f) { val u = ((t - 17.5f) / 1.2f).coerceIn(0f, 1f); val gone = ease(t, 19.6f, 20.2f)
+            for (k in 0..2) puffs(270f - 60 * k, 390f - 26 * k, (t - 17.45f - 0.1f * k) / 1.6f, 44f, 0xFFB7D843.toInt(), 6, 1.3f, k * 6)
+            if (gone < 1f) at(mix(mix(290f, 130f, u), 660f, gone), mix(mix(380f, 545f, u * u), 400f, gone) - 420 * u * (1 - u) - 200 * gone * (1 - gone), 700 * u + 20) { headMirror() }
+            for (i in 0..8) { val v = ((t - 17.5f - i * 0.1f) / 2.6f).coerceIn(0f, 1f); if (v > 0f && v < 1f) feather(300f - 220 * v * (0.4f + rnd(i)), 360f - 200 * sin(v * 3f) * rnd(i + 3) + 180 * v + 10 * wave(t, 1f, rnd(i)), 60 * wave(t, 0.8f, rnd(i)), 1f) } }
+        dust(160f, 110f, 640f, 560f, 21, 0xFFFFFBE0.toInt(), 0.5f)
+        at(400f, -30f, swing * 0.5f) { put(lampHead); glow(0f, 108f, 190f, 0xFFFFF0B0.toInt(), 0.6f, 90f) }
+        flat(tray, 1.5f)
         pop()
     }
+    private fun Pen.feather(x: Float, y: Float, deg: Float, s: Float) = at(x, y, deg, s) { blob(HERON, 4f, -26f, 0f, 0f, -11f, 28f, 0f, 0f, 11f); line(-32f, 0f, 14f, 0f, 3f, C.WHITE); line(-4f, 0f, 6f, -8f, 2f, 0x99FFFFFF.toInt()); line(-4f, 0f, 6f, 8f, 2f, 0x99FFFFFF.toInt()) }
 
     private fun Pen.monitor(t: Float) = at(690f, 200f) {
-        box(-74f, -62f, 74f, 56f, C.WHITE, 6f, 10f); box(-60f, -48f, 60f, 28f, NIGHT, 5f, 5f); line(0f, 56f, 0f, 280f, 9f)
-        val calm = t > BONK && t < 12f; val rate = if (calm) 0.6f else 1.6f
-        var px = -56f; var py = -8f
-        for (i in 1..28) { val x = -56f + i * 4; val k = ((i / 28f) * 2.2f - t * rate) % 1f; val f = (k + 1) % 1f; val y = -8f + if (f < 0.08f) -26f else if (f < 0.16f) 20f else 0f; line(px, py, x, y, 4f, C.LIME); px = x; py = y }
-        ball(-44f, 42f, 6f, 6f, C.TOMATO, 3f); ball(-24f, 42f, 6f, 6f, C.LIME, 3f)
+        rod(0f, 56f, 0f, 280f, 10f, 0xFFD8E8F0.toInt()); box(-74f, -62f, 74f, 56f, C.WHITE, 8f, 10f); box(-62f, -50f, 62f, 30f, 0xFF10203A.toInt(), 4f, 7f)
+        val calm = t > BONK && t < 12f; val rate = if (calm) 0.6f else 1.6f; val red = t in 14.6f..GULP + 0.4f; val q = if (red) 0xFFFF5A48.toInt() else C.LIME
+        for (i in 0..3) line(-58f, -36f + i * 18, 58f, -36f + i * 18, 1.5f, 0x3380FFE0)
+        val fx = -56f + ((t * rate / 2.2f) % 1f) * 112
+        path.rewind(); for (i in 0..28) { val x = -56f + i * 4; val k = ((i / 28f) * 2.2f - t * rate) % 1f; val f = (k + 1) % 1f; val y = -8f + if (f < 0.08f) -26f else if (f < 0.16f) 20f else 0f; if (i == 0) path.moveTo(x, y) else path.lineTo(x, y) }
+        stroke(q.fade(0.3f), 11f); c.drawPath(path, p); stroke(q, 4f); c.drawPath(path, p); glow(fx.coerceIn(-50f, 50f), -8f, 46f, q, 0.4f)
+        arc(-56f, 6f, -58f, -44f, -30f, -45f, 5f, 0x33FFFFFF)
+        ball(-44f, 43f, 6f, 6f, C.TOMATO, 3f); ball(-24f, 43f, 6f, 6f, C.LIME, 3f); if (red) glow(-44f, 43f, 40f, 0xFFFF3A2A.toInt(), 0.5f + 0.5f * wave(t, 3f))
     }
 
     private fun Pen.sofa(t: Float) {
@@ -56,28 +86,30 @@ internal object Sofa : Film("sofa", 22300,
         val scared = (1 - ease(t, BONK, BONK + 0.1f)) * (0.4f + 0.6f * during(t, 4.3f, 6.4f)); val hit = jolt(t, BONK, 0.6f, 4f); val full = ease(t, GULP, GULP + 0.2f); val chew = during(t, GULP, 17.2f, 0.1f)
         at(402f + 3 * scared * wave(t, 10f), 520f, 0f, 1 + 0.05f * full + 0.04f * hit + 0.03f * chew * wave(t, 2.6f), 1 - 0.09f * hit + 0.05f * full * (1 - 0.5f * chew * wave(t, 2.6f))) {
             // trolley
-            box(-196f, 8f, 196f, 26f, C.WHITE, 6f, 6f); for (s in intArrayOf(-160, 160)) { line(s.toFloat(), 26f, s.toFloat(), 44f, 8f); ball(s.toFloat(), 54f, 14f, 14f, C.INK); ball(s.toFloat(), 54f, 5f, 5f, C.WHITE, 2f) }
-            for (s in intArrayOf(-140, 140)) poly(WOOD, 5f, s - 14f, -14f, s + 14f, -14f, s + 7f, 10f, s - 7f, 10f)
+            box(-196f, 8f, 196f, 26f, C.WHITE, 7f, 6f); for (k in 0..1) { val s = -160f + 320 * k; rod(s, 26f, s, 44f, 8f, 0xFFB8CCD8.toInt()); ball(s, 54f, 14f, 14f, 0xFF3A3A5A.toInt()); ball(s, 54f, 5f, 5f, C.WHITE, 2f) }
+            for (k in 0..1) { val s = -140f + 280 * k; poly(WOOD, 5f, s - 14f, -14f, s + 14f, -14f, s + 7f, 10f, s - 7f, 10f) }
             flap(166f, -92f, -176f, open, 30f, 5, inside = if (t > DIVE) ({ push(); move(-402f, -520f); surgeon(t); pop() }) else null) {
                 blob(C.TOMATO, 7f, -176f, -92f, -168f, -206f, -120f, -240f, 0f, -254f, 120f, -240f, 166f, -206f, 172f, -92f, 172f, -20f, 0f, -12f, -176f, -20f)
+                puff(-60f, -200f, 150f, 60f, 0xFFFF9A78.toInt(), 0.45f); for (i in 0..3) for (k in 0..1) { val x = -126f + i * 84; val y = -216f + k * 84 + if (i % 4 == 1 || i % 4 == 2) -6 else 0; for (n in 0..3) { val a = 0.785f + n * 1.571f; line(x + 9 * cos(a), y + 9 * sin(a), x + 24 * cos(a), y + 20 * sin(a), 3f, 0x668E1420) } }
                 for (i in 0..7) ball(-126f + i % 4 * 84, -216f + i / 4 * 84 + if (i % 4 == 1 || i % 4 == 2) -6 else 0, 6f, 6f, VELVET, 4f)
-                line(-168f, -52f, 168f, -52f, 5f)
+                line(-168f, -52f, 168f, -52f, 4f, 0xAA7A1220.toInt()); line(-166f, -47f, 166f, -47f, 3f, 0x55FFB0A0); puff(-120f, -120f, 26f, 15f, 0xFFFF9EB5.toInt(), 0.4f)
                 // eyes where two buttons should be
                 val dazed = t in BONK..GULP; val r = 27f + 7 * scared
                 if (dazed && t < 12f) for (s in 0..1) { val x = -86f + s * 86; ball(x, -164f, r, r, C.WHITE, 4f); path.rewind(); path.moveTo(x, -164f); for (i in 1..22) { val a = i * 0.7f + t * 3; path.lineTo(x + cos(a) * i * 0.95f, -164f + sin(a) * i * 0.95f) }; stroke(C.INK, 4f); c.drawPath(path, p) }
                 else if (t in 12f..14.1f) { glad(-86f, -164f, 24f); glad(0f, -164f, 24f) }
                 else { val lx = if (t < 2.4f) -0.8f + 1.4f * ease(t, 1f, 1.4f) - 1.4f * ease(t, 1.7f, 2f) else if (t in 5.6f..BONK) 0.8f else if (t > 20.4f) 0.8f else -0.7f; val lid = if (t in GULP..17.2f) 0.62f else if (t in 17.2f..20.4f) 0.4f else blink(t, 1); eye(-86f, -164f, r, lx, 0f, lid, VELVET); eye(0f, -164f, r, lx, 0f, lid, VELVET) }
                 brow(-90f, -204f - 8 * scared, 22f, -16 * scared + 4, 9f); brow(4f, -204f - 8 * scared, 22f, 16 * scared - 4, 9f)
-                if (scared > 0.3f) { val u = (t * 1.1f) % 1f; blob(C.SKY, 4f, 70f, -214f + 80 * u, 78f, -196f + 80 * u, 70f, -186f + 80 * u, 62f, -196f + 80 * u) }
+                if (scared > 0.3f) { val u = (t * 1.1f) % 1f; bead(70f, -200f + 80 * u, 1.3f) }
                 mark(SOFA, -40f, -264f)
             }
             // arm rests with little trembling hands
-            blob(VELVET, 6f, -218f, -4f, -222f, -112f, -196f, -138f, -164f, -120f, -166f, -4f); ball(-194f, -112f, 22f, 22f, C.TOMATO, 5f)
-            blob(VELVET, 6f, 164f, -4f, 162f, -120f, 194f, -138f, 220f, -112f, 216f, -4f); ball(192f, -112f, 22f, 22f, C.TOMATO, 5f)
+            blob(VELVET, 6f, -218f, -4f, -222f, -112f, -196f, -138f, -164f, -120f, -166f, -4f); ball(-194f, -112f, 22f, 22f, C.TOMATO, 5f); ball(-194f, -112f, 7f, 7f, C.MUSTARD, 3f)
+            blob(VELVET, 6f, 164f, -4f, 162f, -120f, 194f, -138f, 220f, -112f, 216f, -4f); ball(192f, -112f, 22f, 22f, C.TOMATO, 5f); ball(192f, -112f, 7f, 7f, C.MUSTARD, 3f)
         }
         // seeing stars
-        if (t in BONK..9.6f) for (i in 0..3) { val a = t * 4 + i * PI.toFloat() / 2; at(380f + 110 * cos(a), 226f + 24 * sin(a), t * 120) { poly(C.MUSTARD, 4f, 0f, -17f, 5f, -5f, 17f, 0f, 5f, 5f, 0f, 17f, -5f, 5f, -17f, 0f, -5f, -5f) } }
-        if (t in BONK..BONK + 0.25f) at(545f, 262f, 10f) { shape(C.WHITE, 6f) { for (i in 0..15) { val a = i * 0.3927f; val r = if (i % 2 == 0) 88f else 44f; if (i == 0) moveTo(r, 0f) else lineTo(cos(a) * r, sin(a) * r) }; close() } }
+        if (t in BONK..9.6f) for (i in 0..3) { val a = t * 4 + i * PI.toFloat() / 2; at(380f + 110 * cos(a), 226f + 24 * sin(a), t * 120) { glow(0f, 0f, 40f, 0xFFFFC04A.toInt(), 0.6f); star(C.MUSTARD, 4f, 19f) } }
+        if (t in BONK..BONK + 0.6f) { val u = (t - BONK) / 0.6f; glow(545f, 262f, 330f, 0xFFFFF0C0.toInt(), 1 - u); sparks(545f, 262f, u, 230f, 0xFFFFE680.toInt(), 14, 8f); stroke(C.WHITE.fade(0.7f * (1 - u)), 16 * (1 - u) + 1); c.drawCircle(545f, 262f, 60 + 260 * u, p) }
+        if (t in BONK..BONK + 0.25f) at(545f, 262f, 10f, 0.9f + 1.2f * (t - BONK)) { star(C.TOMATO, 7f, 112f, 8, 0.5f); star(C.MUSTARD, 5f, 84f, 8, 0.5f); star(C.WHITE, 5f, 56f, 8, 0.5f) }
     }
 
     private fun Pen.surgeon(t: Float) {
@@ -98,7 +130,7 @@ internal object Sofa : Film("sofa", 22300,
             limb(6f, -262f, hx - 12, hy + 14, 118f, -1f, 20f, HERON)
             at(hx, hy, 14 * dig - 4 * m + 8 * tug) {
                 flap(-24f, 8f, 132f, m, 26f, 0) {
-                    poly(ORANGE_BEAK, 6f, 20f, -14f, 136f, 6f, 130f, 12f, 20f, 26f)
+                    poly(ORANGE_BEAK, 6f, 20f, -14f, 136f, 6f, 130f, 12f, 20f, 26f); line(34f, -6f, 96f, 3f, 4f, 0x88FFF0C0.toInt())
                     blob(HERON, 6f, -30f, -4f, -20f, -38f, 14f, -44f, 38f, -18f, 38f, 18f, 8f, 32f, -24f, 22f)
                     blob(C.INK, 3f, -18f, -34f, -44f, -46f, -76f, -34f, -44f, -30f, -16f, -20f)
                     eye(4f, -16f, 13f, 0.7f, 0.3f * dig, maxOf(blink(t, 2), 0.25f), HERON); eye(28f, -18f, 12f, 0.7f, 0.3f * dig, maxOf(blink(t, 2), 0.25f), HERON); brow(8f, -36f, 14f, 8f, 5f)
@@ -117,7 +149,7 @@ internal object Sofa : Film("sofa", 22300,
         }
     }
     private const val ORANGE_BEAK = 0xFFFF9A3D.toInt()
-    private fun Pen.headMirror() { line(-24f, 8f, 26f, 4f, 7f, C.TOMATO); ball(6f, -4f, 19f, 19f, C.WHITE, 5f); ball(6f, -4f, 5f, 5f, C.INK, 0f) }
+    private fun Pen.headMirror() { line(-24f, 8f, 26f, 4f, 7f, C.TOMATO); ball(6f, -4f, 19f, 19f, C.WHITE, 5f); puff(2f, -9f, 15f, 15f, 0xFF9AD8F0.toInt(), 0.8f); ball(6f, -4f, 5f, 5f, C.INK, 0f); arc(-6f, -8f, -4f, -17f, 6f, -18f, 3f, C.WHITE); glow(4f, -6f, 40f, 0xFFFFFBE0.toInt(), 0.35f) }
 
     private fun Pen.nurse(t: Float) {
         val m = mouth(NURSE); val raise = ease(t, 5.6f, 6.4f); val bonk = ease(t, 7.12f, BONK); val rest = ease(t, 7.8f, 8.4f); val cheer = during(t, 10.9f, 13.6f); val alarm = during(t, 14.8f, 17.2f); val chief = t > 20.2f
@@ -125,12 +157,13 @@ internal object Sofa : Film("sofa", 22300,
             limb(-22f, -20f, -26f, 0f, 24f, 1f, 18f, BROWN); limb(22f, -20f, 26f, 0f, 24f, -1f, 18f, BROWN)
             // hedgehog: spikes behind, round front
             shape(BROWN, 6f) { for (i in 0..24) { val a = (100 + i * 9.6f) * PI.toFloat() / 180; val r = if (i % 2 == 0) 108f else 84f; val x = cos(a) * r * 0.86f - 6; val y = -84f + sin(a) * r; if (i == 0) moveTo(x, y) else lineTo(x, y) }; close() }
+            for (i in 0..8) { val a = (112 + i * 24f) * PI.toFloat() / 180; line(cos(a) * 58 - 6, -84f + sin(a) * 66, cos(a) * 76 - 6, -84f + sin(a) * 88, 4f, 0x99E8A878.toInt()) }
             blob(C.WHITE, 6f, -20f, -78f, 24f, -92f, 58f, -74f, 66f, -34f, 34f, -8f, -30f, -8f, -46f, -40f)
-            at(24f, -42f) { blob(C.TOMATO, 4f, 0f, 15f, -16f, -3f, -9f, -14f, 0f, -7f, 9f, -14f, 16f, -3f) }
+            heart(24f, -42f, 0.62f + 0.04f * wave(t, 1.6f))
             at(6f, -88f, -5 * m) {
                 flap(-34f, -8f, 78f, m, 36f, 2) {
                     blob(C.MUSTARD, 6f, -36f, -12f, -34f, -50f, 0f, -66f, 36f, -50f, 76f, -18f, 78f, -4f, 44f, 14f, -4f, 18f, -30f, 8f)
-                    ball(78f, -16f, 12f, 11f, C.INK, 3f); ball(-26f, -46f, 13f, 14f, C.MUSTARD, 5f); ball(12f, -22f, 9f, 6f, C.PINK, 0f)
+                    ball(78f, -16f, 12f, 11f, C.INK, 3f); ball(-26f, -46f, 13f, 14f, C.MUSTARD, 5f); puff(14f, -22f, 16f, 11f, C.TOMATO, 0.55f)
                     val r = 11f + 7 * alarm; val lx = if (chief) 0.9f else 0.7f
                     eye(6f, -40f, r, lx, -0.2f, if (chief) 0.4f else blink(t, 6), C.MUSTARD); eye(32f, -40f, r, lx, -0.2f, if (chief) 0.4f else blink(t, 6), C.MUSTARD)
                     if (chief) { brow(4f, -56f, 12f, 16f, 6f); brow(34f, -56f, 11f, -16f, 6f) }
@@ -141,7 +174,7 @@ internal object Sofa : Film("sofa", 22300,
             }
             var ax = 74f; var ay = -34f; ax = mix(ax, 58f, raise * (1 - rest)); ay = mix(ay, -190f, raise * (1 - rest)); ax = mix(ax, 96f, bonk * (1 - rest)); ay = mix(ay, -130f, bonk * (1 - rest))
             val up = (cheer + alarm).coerceAtMost(1f); ax = mix(ax, 92f, up); ay = mix(ay, -160f + 12 * wave(t, 3.4f), up); val snip = ease(t, 20.6f, 21f); ax = mix(ax, 96f, snip); ay = mix(ay, -120f, snip)
-            if (raise > 0.05f && rest < 0.9f) at(ax, ay, mix(-28f, 62f, bonk) + 20 * rest) { box(-6f, -86f, 6f, 24f, WOOD, 5f, 3f); box(-44f, -126f, 44f, -78f, C.TEAL, 6f, 8f); line(-30f, -126f, -30f, -78f, 4f); line(30f, -126f, 30f, -78f, 4f) }
+            if (raise > 0.05f && rest < 0.9f) at(ax, ay, mix(-28f, 62f, bonk) + 20 * rest) { box(-6f, -86f, 6f, 24f, WOOD, 5f, 3f); box(-44f, -126f, 44f, -78f, C.TEAL, 6f, 8f); line(-30f, -124f, -30f, -80f, 4f); line(30f, -124f, 30f, -80f, 4f); line(-22f, -117f, 22f, -117f, 5f, 0x66FFFFFF) }
             limb(28f, -72f, ax, ay, 76f, 1f, 16f, C.MUSTARD); hand(ax, ay, 12f, C.MUSTARD)
             val bx = mix(-58f, -74f, up); val by = mix(-30f, -168f + 12 * wave(t, 3.4f, 0.4f), up); limb(-26f, -66f, bx, by, 72f, 1f, 16f, C.MUSTARD); hand(bx, by, 12f, C.MUSTARD)
             if (snip > 0.3f) at(ax, ay - 8, 10f) { val o = 14 * abs(wave(t, 1.8f)); for (s in intArrayOf(-1, 1)) at(0f, 0f, s * (o + 4)) { line(0f, 0f, 0f, -62f, 13f); line(0f, 0f, 0f, -62f, 6f, C.WHITE); stroke(C.INK, 6f); c.drawCircle(s * 4f, 14f, 9f, p) } }
