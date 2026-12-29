@@ -154,7 +154,7 @@ class RecordScreen(g: Game) : GameScreen(g) {
             }
             else -> { val run = job
                 recorder.start(recordMs(c, r), { if (run == job) took(it) }, { if (run == job) { note = T("rec.fail"); to(Step.CARD) } })
-                stage.run(focus) { val t = recorder.positionMs; meter.jaw = (recorder.level * 1.6f).coerceAtMost(1f); say(t); t } }
+                stage.run(focus) { val t = recorder.positionMs; meter.jaw = ((recorder.level - 0.35f) * 1.8f).coerceIn(0f, 1f); say(t); t } }
         }
         if (step == Step.TAPE) picture.addView(tag(T("tape.on"), C.TOMATO), FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { val m = act.dp(12); setMargins(m, m, m, m) })
         val low = if (tall) column(meter.size(180, 180).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER }, label, line, pad = 0, gap = 2) else row(meter.size(96, 96), column(label, line, pad = 0, gap = 0).stretch(), gap = 8)

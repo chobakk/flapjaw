@@ -12,7 +12,6 @@ import com.flapjaw.game.audio.*
 import com.flapjaw.game.model.*
 import com.flapjaw.game.play.loading
 import java.io.File
-import java.io.IOException
 
 /** The screen, with the cast below it moving their jaws to their own voices. */
 class Cinema(private val s: Screen, private val clip: Clip, private val film: Film, cast: Map<Int, Player>, private val onSkip: () -> Unit) {
@@ -121,8 +120,8 @@ class PremiereScreen(g: Game) : GameScreen(g) {
         Work.run({
             val (pcm, mouths) = mixFilm(act, c, f, voices)
             val file = File(act.cacheDir, "reel-${st.round}-$i.aac")
-            // Watching again later is a bonus; a full disk must not stop the premiere
-            try { file.writeBytes(Codec.encode(pcm)) } catch (e: IOException) { file.delete() }
+            // Watching again later is a bonus; a full disk or a stubborn encoder must not stop the premiere
+            try { file.writeBytes(Codec.encode(pcm)) } catch (e: Exception) { file.delete() }
             Triple(pcm, mouths, file)
         }) { r -> made(i, r, f, c) }
     }
