@@ -139,8 +139,8 @@ class JourneyTest {
         door.newIntent(view); settle(); assertTrue(act.top is ClipScreen); assertEquals(c.id, ClipStore.videos(act).single().id)
     }
 
-    @Test @Config(qualifiers = "fa-w411dp-h891dp-xhdpi") fun englishOnAPersianPhone() {
-        java.util.Locale.getDefault().let { old -> try { java.util.Locale.setDefault(java.util.Locale("fa")); act = Shot.app(); assertEquals("en", T.code); assertEquals(View.LAYOUT_DIRECTION_LTR, act.root.layoutDirection) } finally { java.util.Locale.setDefault(old) } }
+    @Test @Config(qualifiers = "fa-w411dp-h891dp-xhdpi") fun englishOnAnArabicPhone() {
+        java.util.Locale.getDefault().let { old -> try { java.util.Locale.setDefault(java.util.Locale("ar")); act = Shot.app(); assertEquals("en", T.code); assertEquals(View.LAYOUT_DIRECTION_LTR, act.root.layoutDirection) } finally { java.util.Locale.setDefault(old) } }
     }
 
     // ---- updates ----

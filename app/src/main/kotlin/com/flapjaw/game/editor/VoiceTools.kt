@@ -11,7 +11,7 @@ import java.io.File
 
 /** The Voices tab's tools for finding out who talks and putting mistakes right. [mix] hands over the film's own sound; [apply] takes the changed draft. */
 class VoiceTools(private val s: Layered, private val dir: File, private val edit: Editing, private val mix: ((ShortArray) -> Unit) -> Unit, private val apply: (Draft) -> Unit) {
-    private val player = PcmPlayer()
+    private val player = PcmPlayer(s.act)
     /** The button whose voice is playing. */
     private var on: Button? = null
     /** How many people to look for; 0 lets the game guess. */
