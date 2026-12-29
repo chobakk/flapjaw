@@ -19,7 +19,7 @@ import kotlin.math.sin
 /** Darkens the 3D picture where a page keeps its words: at the top and the bottom, and everywhere on [calm] pages. */
 class Scrim(private val calm: Boolean) : Drawn() {
     private val p = Paint()
-    override fun onBoundsChange(b: Rect) { p.shader = LinearGradient(0f, 0f, 0f, b.height().toFloat(), (if (calm) floatArrayOf(0.72f, 0.62f, 0.62f, 0.78f) else floatArrayOf(0.62f, 0.12f, 0.28f, 0.80f)).map { C.NIGHT.alpha(it) }.toIntArray(), floatArrayOf(0f, 0.24f, 0.55f, 1f), Shader.TileMode.CLAMP) }
+    override fun onBoundsChange(b: Rect) { p.shader = LinearGradient(0f, 0f, 0f, b.height().toFloat(), (if (calm) floatArrayOf(0.72f, 0.62f, 0.62f, 0.78f) else floatArrayOf(0.62f, 0.10f, 0.20f, 0.80f)).map { C.NIGHT.alpha(it) }.toIntArray(), floatArrayOf(0f, 0.24f, if (calm) 0.55f else 0.72f, 1f), Shader.TileMode.CLAMP) }
     override fun draw(c: Canvas) = c.drawRect(bounds, p)
 }
 

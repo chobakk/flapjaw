@@ -196,7 +196,7 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
         val aspect = spot[2].to * w / (spot[3].to * h).coerceAtLeast(.01f)
         // The winners stand on their boxes behind everyone else, the best in the middle
         val best = list.indices.filter { list[it].step > 0 }.sortedBy { list[it].step }; val rest = list.indices.filter { list[it].step <= 0 }; val top = best.maxOfOrNull { list[it].step } ?: 0; val podium = best.isNotEmpty()
-        fun height(rows: Int) = if (!podium) TALL + (rows - 1) * RISE else TALL + (rows - 1) * RISE * .8f + (top + if (rest.isEmpty()) 0 else 1) * STEP + 1.1f
+        fun height(rows: Int) = if (!podium) TALL + (rows - 1) * RISE else TALL + (rows - 1) * RISE * .8f + (top + if (rest.isEmpty()) 0 else 1) * STEP + 1.7f
         // As many rows as make the puppets biggest
         val more = if (podium) 1 else 0; val m = rest.size
         fun across(r: Int) = maxOf(best.size, if (r == 0) 0 else ceil(m / r.toFloat()).toInt())

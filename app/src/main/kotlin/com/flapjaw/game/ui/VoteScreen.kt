@@ -66,9 +66,9 @@ class VoteScreen(g: Game) : GameScreen(g) {
             column(title(who?.name ?: "", if (who?.name.orEmpty().split(' ').any { it.length > 9 }) 19 else 25), text(T("vote.as", role?.name ?: ""), 15), pad = 0, gap = 0).stretch(),
             if (own) text(T("vote.you"), 15, bold = true).size(-2) else if (session.performance(p.id) == null || role == null) null
             else button(T(if (hearing == p.id) "vote.stop" else "vote.hear"), C.SKY, 17) { if (hearing == p.id) { hush(); changed() } else hear(p, role) }).toTypedArray(), gap = 8),
-            fill = if (on) C.MUSTARD else C.WHITE).apply {
+            fill = if (on) C.MUSTARD else if (own) C.VELVET else C.WHITE).apply {
             setPadding(act.dp(12), act.dp(8), act.dp(12), act.dp(12)); isSelected = on
-            if (own) alpha = 0.55f else { isFocusable = true; setOnClickListener { buzz(); if (chosen != p.id) Sfx.play(Sfx.Kind.STAMP); chosen = p.id; changed() } }
+            if (!own) { isFocusable = true; setOnClickListener { buzz(); if (chosen != p.id) Sfx.play(Sfx.Kind.STAMP); chosen = p.id; changed() } }
         }
         return if (!on) card else FrameLayout(act).apply { clipChildren = false; addView(card); addView(Stamp(act, fresh), FrameLayout.LayoutParams(act.dp(50), act.dp(50), Gravity.START or Gravity.BOTTOM).apply { marginStart = act.dp(36); bottomMargin = act.dp(3) }) }
     }
@@ -87,9 +87,9 @@ class VoteScreen(g: Game) : GameScreen(g) {
         if (voter?.id == v.id) { pick(); refresh(1) }
     }
 
-    private fun waiting() = page(head(""), column(Poster(act, T("vote.wait"), 56, C.WHITE, 2),
+    private fun waiting() = page(head(""), column(Poster(act, T("vote.wait"), 56, C.WHITE, 2), *crowd(),
         slot({ st.voted to st.players }) { panel(*st.players.map { p -> val done = p.id in st.voted; val sits = !done && st.votesFor(p.id).isEmpty()
-            row(face(p).size(62, 62), title(p.name, 24).stretch(), tag(T(if (done) "vote.done" else if (sits) "vote.sits" else if (p.connected) "vote.thinking" else "wait.away"), if (done) C.LIME else C.WHITE, 15)) }.toTypedArray(), fill = C.VELVET, gap = 4) }, *crowd(), pad = 0),
+            row(face(p).size(62, 62), title(p.name, 24).stretch(), tag(T(if (done) "vote.done" else if (sits) "vote.sits" else if (p.connected) "vote.thinking" else "wait.away"), if (done) C.LIME else C.WHITE, 15)) }.toTypedArray(), fill = C.VELVET, gap = 4) }, pad = 0),
         slot({ session.isHost }) { if (session.isHost) button(T("vote.skip"), sp = 20) { ask(T("vote.skip.ask"), T("vote.skip.more"), T("wait.skip.yes")) { session.skipWaiting() } } else null })
 
     override fun paused() { hush(); if (visible) super.changed() }

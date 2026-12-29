@@ -62,7 +62,9 @@ class PagesTest {
         snap("01-home"); act.go(HowToScreen(act)); snap("02-how"); act.back(); act.go(OpenRoomScreen(act)); snap("03-open"); act.back(); act.go(JoinRoomScreen(act)); snap("04-join"); act.back()
         act.go(SettingsScreen(act)); snap("05-settings"); act.back(); act.go(MicScreen(act)); snap("06-mic"); act.back(); act.go(LanguageScreen(act)); snap("07-language"); act.back(); act.go(AboutScreen(act)); snap("08-about"); act.back(); act.go(ClipsScreen(act)); snap("09-clips"); act.back()
 
-        val room = FakeSession(act, true, "KWMP", names.drop(1)); room.addPlayer(names[0]); var g = Game(act, room, false); g.open(); snap("10-room"); act.go(MiniScreen(act, room)); snap("11-tables"); act.back(); act.go(ChatScreen(g)); room.chat(1, names[1]); snap("12-chat"); act.back(); act.home()
+        val room = FakeSession(act, true, "KWMP", names.drop(1)); room.addPlayer(names[0]); var g = Game(act, room, false); g.open(); snap("10-room"); act.go(MiniScreen(act, room)); snap("11-tables"); act.back(); act.go(ChatScreen(g)); room.chat(1, names[1]); snap("12-chat"); act.back()
+        // Everybody has their own phone, and this one is done first
+        room.cast(); room.startRecording(); if (names.size > 2) snap("23-wait"); room.skipWaiting(); room.openVoting(); room.vote(room.state.players.last().id, room.state.films[0].parts[0].id); if (names.size > 2) snap("30-counting"); act.home()
         val s = FakeSession(act, true, ""); g = Game(act, s, true); g.open(); names.forEach { s.addPlayer(it) }; snap("13-names"); act.go(RulesScreen(g)); snap("14-rules"); act.back()
         s.cast(); snap("15-cast"); s.startRecording(); val r = act.also { settle() }.top as RecordScreen; snap("16-gate")
         fun step(x: RecordScreen.Step) = RecordScreen::class.java.getDeclaredMethod("to", RecordScreen.Step::class.java).apply { isAccessible = true }.invoke(r, x)

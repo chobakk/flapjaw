@@ -188,8 +188,10 @@ class PremiereScreen(g: Game) : GameScreen(g) {
     override fun body(): View {
         val c = clip; val f = film
         return when (step) {
-            Step.STANDBY -> page(head(""), column(gap(), onStage { PuppetView(act, C.TOMATO, 1, true, spot = true) }.size(210, 210).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER },
-                Poster(act, T("premiere.title"), 66, C.WHITE, 2, true), text(T(if (g.shared) "premiere.more.one" else "premiere.more"), 18, bold = true).centered(), gap(), pad = 0),
+            Step.STANDBY -> page(head(""), column(*(if (act.world.view == null) arrayOf(gap(), PuppetView(act, C.TOMATO, 1, true, spot = true).size(210, 210).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER })
+                // The empty screen hangs beside the way out, and the film will take its place
+                else arrayOf(View(act).size(if (tall) 290 else 200, 0, 1f).apply { filmView = this; (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER }, onStage { View(act) }.apply { minimumHeight = act.dp(130) }.size(h = 0, weight = 1.4f))),
+                Poster(act, T("premiere.title"), 66, C.WHITE, 2, true), text(T(if (g.shared) "premiere.more.one" else "premiere.more"), 18, bold = true).centered(), *(if (act.world.view == null) arrayOf(gap()) else emptyArray()), pad = 0),
                 slot({ Triple(session.isHost, hostName, called) }) { control(listOf(button(T("premiere.go"), C.INK, 28) { show(st.filmOnScreen) })) })
             Step.TITLE -> scroll(column(gap(), column(text(if (st.films.size > 1) T("premiere.n", index + 1, st.films.size) else T("premiere.one"), 20, 0xFFFFD98A.toInt(), bold = true).centered(),
                 Poster(act, c?.title ?: "…", 80, C.WHITE, 3, true), text(c?.premise ?: "", 18).centered(), pad = 30, gap = 18).apply { background = Ticket(C.VELVET, act.dp(1).toFloat(), 6f, 18f, true, act.moves()); drop() }, gap(),

@@ -57,6 +57,7 @@ object Rooms {
         val o = i * 12; for (k in 0..2) { this[o + k] = light(c, 16 - k * 8); this[o + 4 + k] = light(second, 16 - k * 8) }
         this[o + 3] = rough; this[o + 7] = pattern; this[o + 8] = felt; this[o + 9] = metal; this[o + 10] = bump; this[o + 11] = glow
     }
+    private val RED = floatArrayOf(.80f, .008f, .004f)
     private fun FloatArray.dye(i: Int, c: FloatArray, k: Float, second: Float = k) { for (n in 0..2) { this[i * 12 + n] = c[n] * k; this[i * 12 + 4 + n] = c[n] * second } }
     private fun shade(c: Int, k: Float) = (255 shl 24) or (((c shr 16 and 255) * k).toInt() shl 16) or (((c shr 8 and 255) * k).toInt() shl 8) or ((c and 255) * k).toInt()
 
@@ -191,7 +192,7 @@ object Rooms {
             val ry = maxOf(top + .55f, minOf(top + 1.5f, f.top(-3.6f) * .84f)); b.put(2, 0f, ry, -3.6f, s.coerceAtMost(1.5f)); val lx = f.mid(-5f) - maxOf(f.half(-5f) - .75f * s, f.wide + 1.2f); b.put(3, lx, 0f, -5f, s)
             for (i in 0..1) { b.put(4 + i, lx + (i - .5f) * 1.02f * s, 2.0f * s, -5f + .58f * s, s); b.turnZ(4 + i, -f.t * 1.4f) }
             val mx = minOf(f.wide * .74f + .1f, f.half(1.5f) * .80f); b.put(6, mx, 1.42f + .02f * sin(f.t * .7f), 1.55f, .92f); b.turnY(6, -.45f); b.turnZ(6, .10f); b.put(7, 0f, .004f, -.2f, maxOf(1.9f, f.wide * 1.15f), 1f, maxOf(1.5f, f.wide * .8f))
-            body[0].paints.dye(12, f.tint, .30f); val on = .05f + f.live * (1.6f + .35f * sin(f.t * 2.4f)); body[0].paints[5 * 12 + 11] = on; body[0].paints[6 * 12 + 11] = .15f + 2.05f * f.live
+            body[0].paints.dye(12, f.tint, .30f); val on = .05f + f.live * (1.6f + .35f * sin(f.t * 2.4f)); body[0].paints[5 * 12 + 11] = on; body[0].paints.dye(5, RED, .06f + .94f * f.live); body[0].paints[6 * 12 + 11] = .15f + 2.05f * f.live
             set(0, 0f, .55f, .12f); set(1, .075f, .085f, .17f); set(2, .05f, .035f, .06f); set(3, .5f * s, wy - .6f, -4.4f, 3.0f * s); set(4, 1.25f, .62f, .22f); set(5, 0f, ry - .2f, -3.0f, 3.4f); set(6, on * 1.15f, .06f, .04f)
             beam(0, f.mid(0f) - f.half(0f) * .8f, f.top(0f) * 1.05f, f.back, .2f, 0f, .2f, f.back, 1.6f * s, .34f, .33f, .42f)
         }

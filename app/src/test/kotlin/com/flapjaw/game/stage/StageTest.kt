@@ -57,6 +57,18 @@ class StageTest {
         assertTrue(c[3].floor.to > c[5].floor.to && c[5].floor.to > c[1].floor.to && c[1].floor.to > c[0].floor.to); assertEquals(0f, c[3].x.to, 0f); r.close()
     }
 
+    @Test fun theCastReadsLikeThePage() {
+        val (r, e) = engine("mirror"); fun row(m: Boolean): List<Float> { e.mirror = m; e.aim(0f, 0f, .9f, .12f); e.show(Show(Place.DRESSING, C.SKY, List(3) { Takes.doll(it) })); return e.cast.map { it.x.to } }
+        val a = row(false); val b = row(true); assertTrue(a[0] < a[1] && a[1] < a[2]); assertEquals(a.reversed(), b); r.close()
+    }
+
+    /** The cinema's screen hangs exactly where the page shows its film, wherever the camera looks from. */
+    @Test fun aSpotOfThePictureIsFoundInTheRoom() {
+        val f = Frame(); Mat.camera(f.see, .7f, 3.1f, 17f, 0f, 1.8f, -.4f, .3f, .46f, 1f, 41f, .1f, -.35f); val s = f.see
+        for ((px, py) in listOf(-.9f to .8f, .4f to -.2f, .9f to .1f)) { val q = f.at(px, py, -5.2f); val w = s[3] * q[0] + s[7] * q[1] + s[11] * -5.2f + s[15]
+            assertEquals(px, (s[0] * q[0] + s[4] * q[1] + s[8] * -5.2f + s[12]) / w, .001f); assertEquals(py, (s[1] * q[0] + s[5] * q[1] + s[9] * -5.2f + s[13]) / w, .001f) }
+    }
+
     @Test fun calmShowsStandStill() {
         val (r, e) = engine("calm"); e.show(Show(Place.STUDIO, C.PINK, List(4) { Takes.doll(it, Mood.values()[it + 1]) }, calm = true)); e.aim(0f, 0f, .8f, .4f)
         e.step(.016f, null); e.draw(); val a = e.cast.map { it.bones.m.toList() }; e.step(.016f, null); e.draw()

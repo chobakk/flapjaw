@@ -198,7 +198,7 @@ class RecordScreen(g: Game) : GameScreen(g) {
                 stage.run(focus) { val t = recorder.positionMs; if (!rolling && t > 0 && film != null && run == job) { rolling = true; player.play(if (t < 40) film else film.copyOfRange(msToSamples(t).coerceAtMost(film.size), film.size)) {} }; loud = if (!live(t)) 0f else ((recorder.level - 0.16f) * 2.2f).coerceIn(0f, 1f); meter.jaw = loud; vu.level = loud; say(t); t } }
         }
         if (step == Step.TAPE) for (v in arrayOf(on, off)) picture.addView(v, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { val m = act.dp(12); setMargins(m, m, m, m) })
-        val low = if (tall) column(doll.apply { minimumHeight = act.dp(170) }.fill(), label, line, pad = 0, gap = 2) else row(doll.size(96, 96), column(label, line, pad = 0, gap = 0).stretch(), gap = 8)
+        val low = if (tall) column(doll.apply { minimumHeight = act.dp(170) }.fill(), label, line, pad = 0, gap = 2) else row(if (doll === meter || wordy) doll.size(96, 96) else doll.size(136, 156), column(label, line, pad = 0, gap = 0).stretch(), gap = 8)
         val foot = if (recording) button(T("tape.over"), C.VELVET, 20) { to(Step.COUNT) } else button(T("tape.skip"), C.INK, if (tall) 26 else 20) { seen = true; roll() }
         return LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
