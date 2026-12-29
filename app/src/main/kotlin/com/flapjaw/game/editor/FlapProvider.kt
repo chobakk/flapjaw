@@ -1,5 +1,6 @@
 package com.flapjaw.game.editor
 
+import com.flapjaw.game.Edition
 import android.content.ClipData
 import android.content.ContentProvider
 import android.content.ContentValues
@@ -14,10 +15,10 @@ import com.flapjaw.game.model.Clip
 import java.io.File
 import java.io.FileNotFoundException
 
-/** Hands packed clips to the app the player shares them with: content://com.flapjaw.game.flap/<id>/<title>.flap, read only. */
+/** Hands packed clips to the app the player shares them with: content://<package>.flap/<id>/<title>.flap, read only. */
 class FlapProvider : ContentProvider() {
     companion object {
-        const val AUTHORITY = "com.flapjaw.game.flap"
+        const val AUTHORITY = "${Edition.PACKAGE}.flap"
         fun fileName(title: String) = title.map { if (it.isLetterOrDigit() || it == ' ' || it == '-') it else '-' }.joinToString("").trim().ifEmpty { "film" } + ".flap"
         /** [ClipStore.pack] the clip first. */
         fun send(clip: Clip): Intent {

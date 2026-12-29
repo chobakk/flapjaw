@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- For android:configChanges. All of locale|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|
+         smallestScreenSize|density|layoutDirection|fontScale and 0x80000000, which aapt has no name for: since Android 12 a new
+         wallpaper changes the system's colours and restarts every page that doesn't say this, and the running game would be gone -->
+    <integer name="config_changes">0xc0003ff4</integer>
+</resources>

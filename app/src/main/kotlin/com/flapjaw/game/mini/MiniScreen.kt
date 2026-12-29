@@ -15,6 +15,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.flapjaw.game.Edition
 import com.flapjaw.game.MainActivity
 import com.flapjaw.game.T
 import com.flapjaw.game.play.Session
@@ -133,7 +134,8 @@ class MiniScreen(act: MainActivity, private val session: Session) : Screen(act) 
     }
 
     private fun menu(): View {
-        val rows = MiniState.GAMES.map { g ->
+        val chips = "cards" in Edition.MINI_GAMES
+        val rows = Edition.MINI_GAMES.map { g ->
             val about = column(title(T("mini.$g.name"), 26), text(T("mini.$g.about"), 16), gap = 0, pad = 0)
             val t = table(g); val who = (if (t.on) t.seats.map { it.id } else emptyList<Int>()).union(t.bets.keys)
             if (who.isNotEmpty()) about.addView(text(T("mini.playing", names(who)), 14, bold = true))
@@ -142,8 +144,8 @@ class MiniScreen(act: MainActivity, private val session: Session) : Screen(act) 
                 setOnClickListener { game = g; refresh() }
             }
         }
-        val top = arrayListOf(header(null)); if (local.isNotEmpty()) top += tags(local, picked = -1, value = { "${now.chips(it)}" })
-        return scroll(column(*top.toTypedArray(), *rows.toTypedArray(), text(T("mini.fun"), 15), gap = 12, pad = 16))
+        val top = arrayListOf(header(null)); if (chips && local.isNotEmpty()) top += tags(local, picked = -1, value = { "${now.chips(it)}" })
+        return scroll(column(*top.toTypedArray(), *rows.toTypedArray(), *(if (chips) arrayOf(text(T("mini.fun"), 15)) else emptyArray()), gap = 12, pad = 16))
     }
 
     private fun icon(c: Canvas, g: String, w: Float, h: Float) = when (g) {

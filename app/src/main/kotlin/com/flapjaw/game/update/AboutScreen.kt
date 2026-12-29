@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.view.View
 import android.widget.LinearLayout
+import com.flapjaw.game.Edition
 import com.flapjaw.game.MainActivity
 import com.flapjaw.game.T
 import com.flapjaw.game.ui.C
@@ -25,8 +26,9 @@ class AboutScreen(act: MainActivity) : Screen(act) {
             title(T("app.name"), 72),
             text(T("about.what")),
             update,
+            panel(title(T("about.privacy"), 24), text(T("about.privacy.text"), 16)),
             panel(title(T("about.madeBy"), 24), text(T("about.maker")), text(T("about.fonts"), 15), text(T("about.voices"), 15), button(T("set.fonts"), sp = 18) { act.go(LicenceScreen(act)) }),
-            button(T("about.releases")) { browse("https://github.com/${Updater.REPO}/releases") },
+            *(if (Edition.UPDATES_ITSELF) arrayOf(button(T("about.releases")) { browse("https://github.com/${Updater.REPO}/releases") }) else emptyArray()),
             gap = 18,
         ))
     }
@@ -42,7 +44,7 @@ class AboutScreen(act: MainActivity) : Screen(act) {
             if (r.notes.isNotBlank()) views += text(r.notes)
         }
         if (status.isNotEmpty()) views += text(status, bold = true).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
-        if (!busy) views += if (r == null) button(T("about.check"), C.INK) { check() } else button(T("about.install"), C.INK) { install(r) }
+        if (Edition.UPDATES_ITSELF && !busy) views += if (r == null) button(T("about.check"), C.INK) { check() } else button(T("about.install"), C.INK) { install(r) }
         update.removeAllViews()
         update.addView(panel(*views.toTypedArray(), gap = 12))
     }

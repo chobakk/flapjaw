@@ -53,10 +53,13 @@ jobs:
         run: |
           printf %s "$KEY" | base64 -d > "$FLAPJAW_KEYSTORE"
           ./build.sh apk
+          EDITION=bazaar ./build.sh apk; cp build/bazaar/flapjaw.apk "ververoo-bazaar-$VERSION.apk"
           rm "$FLAPJAW_KEYSTORE"
           tools/release-file.sh "$NOTES"
       - uses: actions/upload-artifact@v4
         with: { name: ververoo, path: build/release/ }
+      - uses: actions/upload-artifact@v4
+        with: { name: ververoo-bazaar, path: "ververoo-bazaar-*.apk" }
       - name: Publish
         if: inputs.publish
         run: gh release create "v$VERSION" build/release/* --target "$GITHUB_SHA" --title "Ververoo $VERSION" --notes "$NOTES"

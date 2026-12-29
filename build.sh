@@ -1,20 +1,23 @@
 #!/bin/bash
 # Builds without the Android SDK: ./build.sh check | test [Filter] | apk | devicetest
+# EDITION=bazaar builds the one for the Cafe Bazaar store: no updater, no games with chips, its own package name
 # LIB holds the downloaded jars; every checkout builds into its own ./build
 set -euo pipefail
 cd "$(dirname "$0")"; LIB=${FLAPJAW_LIB:?set FLAPJAW_LIB to the folder with kotlin/ robo/ app/ and the android-all jars}
 unset JAVA_TOOL_OPTIONS _JAVA_OPTIONS
 IFS=. read -r a b c < VERSION; VER="--version-name $a.$b.$c --version-code $((a*10000+b*100+c))"
-SRC=app/src/main; B=build; mkdir -p $B; SDK=/usr/lib/android-sdk/platforms/android-23/android.jar
+SRC=app/src/main; ED=${EDITION:-own}; B=build; [ $ED = own ] || B=build/$ED; mkdir -p $B; MANIFEST=$SRC/AndroidManifest.xml; PKG=com.flapjaw.game
+if [ $ED = bazaar ]; then PKG=com.chobakk.ververoo; MANIFEST=$B/AndroidManifest.xml; grep -v 'REQUEST_INSTALL_PACKAGES\|InstallAnswer' $SRC/AndroidManifest.xml | sed "s/com\.flapjaw\.game\.flap/$PKG.flap/" > $MANIFEST; fi
+SDK=/usr/lib/android-sdk/platforms/android-23/android.jar
 APPJARS=$(ls "$LIB"/app/*.jar 2>/dev/null | tr '\n' ':' || true)
 # At most three heavy steps at once on this machine
 slot() { local i; while :; do for i in 1 2 3; do exec 9>"/tmp/flapjaw-slot-$i"; if flock -n 9; then "$@"; local r=$?; exec 9>&-; return $r; fi; done; sleep 1; done; }
 kc() { slot java -Xmx1400m -XX:+UseSerialGC -cp "$LIB/kotlin/*" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -jvm-target 1.8 -Xlambdas=class -Xsam-conversions=class -Xstring-concat=inline -Xsuppress-deprecated-jvm-target-warning -nowarn "$@"; }
-compile() { rm -rf $B/main; kc -cp "$SDK:$LIB/kotlin/kotlin-stdlib-2.1.21.jar:$APPJARS" -d $B/main $SRC/kotlin; }
+compile() { rm -rf $B/main; kc -cp "$SDK:$LIB/kotlin/kotlin-stdlib-2.1.21.jar:$APPJARS" -d $B/main $SRC/kotlin app/src/$ED/kotlin; }
 addDex() { rm -rf $B/dex; mkdir $B/dex; unzip -qo $B/dex.zip 'classes*.dex' -d $B/dex; (cd $B/dex && zip -q ../raw.apk classes*.dex); }
 finish() {
   zipalign -f 4 $B/raw.apk $B/aligned.apk
-  apksigner sign --ks "${FLAPJAW_KEYSTORE:?}" --ks-pass pass:"${FLAPJAW_KEYPASS:?}" --out $B/$1.apk $B/aligned.apk
+  apksigner sign --v1-signing-enabled true --ks "${FLAPJAW_KEYSTORE:?}" --ks-pass pass:"${FLAPJAW_KEYPASS:?}" --out $B/$1.apk $B/aligned.apk
   apksigner verify $B/$1.apk && ls -la $B/$1.apk
 }
 case "${1:-check}" in
@@ -38,8 +41,9 @@ apk) compile
   rm -rf $B/deps; mkdir $B/deps; for j in "$LIB/kotlin/kotlin-stdlib-2.1.21.jar" $(ls "$LIB"/app/*.jar 2>/dev/null || true); do unzip -qo "$j" '*.class' -x 'META-INF/*' -d $B/deps; done
   java -cp "$(ls "$LIB"/robo/asm-*.jar | tr '\n' ':')" tools/Unlambda.java $B/main $B/deps
   dalvik-exchange --dex --min-sdk-version=26 --multi-dex --output=$B/dex.zip $B/main $B/deps
-  aapt package -f $VER -M $SRC/AndroidManifest.xml -S $SRC/res -A $SRC/assets -I $SDK -F $B/raw.apk
+  aapt package -f $VER --rename-manifest-package $PKG -M $MANIFEST -S $SRC/res -A $SRC/assets -I $SDK -F $B/raw.apk
   addDex
+  if [ $ED = bazaar ]; then ! aapt dump permissions $B/raw.apk | grep INSTALL && ! grep -rlq 'PackageInstaller\|releases/' $B/main || { echo "the store's APK can install or fetch updates"; exit 1; }; fi
   finish flapjaw ;;
 devicetest) # The checks in app/src/device, which run inside the installed app; needs ./build.sh apk first
   [ -d $B/videos ] || tools/test-videos.sh $B/videos

@@ -82,13 +82,21 @@ class LobbyScreen(g: Game) : GameScreen(g) {
         v.layoutParams = ViewGroup.LayoutParams(w, if (p == null) act.dp(100) else ViewGroup.LayoutParams.WRAP_CONTENT)
         if (p == null) { v.contentDescription = T("lobby.add.more"); v.setOnClickListener { if (g.shared) focus() else naming("", T("lobby.add.more")) { session.addPlayer(it) } } }
         else if (mine) { v.contentDescription = T("lobby.edit", p.name); v.setOnClickListener { edit(p) } }
-        else if (!p.connected) v.alpha = 0.45f
+        else {
+            if (!p.connected) v.alpha = 0.45f
+            if (session.isHost) { v.contentDescription = T("lobby.remove", p.name); v.setOnClickListener { out(p) } }
+        }
         return v
     }
     private fun <V : View> V.centred(): V = apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER }
 
     private fun focus() { field.requestFocus(); act.getSystemService(android.view.inputmethod.InputMethodManager::class.java).showSoftInput(field, 0) }
     private fun add() { val n = field.text.toString().trim(); if (n.isEmpty()) return focus(); field.setText(""); if (st.players.size == MAX_PLAYERS - 1) act.hideKeyboard(); session.addPlayer(n) }
+
+    /** The host can send anyone out: a phone that went dead, or somebody who misbehaves. */
+    private fun out(p: Player) = sheet { close ->
+        panel(button(T("lobby.remove", p.name), C.PINK) { close(); session.removePlayer(p.id) }, button(T("app.cancel")) { close() }, gap = 12)
+    }
 
     private fun edit(p: Player) = naming(p.name, T("lobby.rename"), remove = { session.removePlayer(p.id) }.takeIf { st.players.size > 1 && (g.shared || session.localPlayers.size > 1) }) { session.renamePlayer(p.id, it) }
 

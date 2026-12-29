@@ -14,6 +14,8 @@
   "about.stopped": "Update stopped. You still have the old version.",
   "about.failDownload": "The download didn't finish. Try again.",
   "about.failInstall": "Android couldn't install the update. Try again, or get it from the downloads page.",
+  "about.privacy": "Your privacy",
+  "about.privacy.text": "The microphone records only while you play a role or check the microphone. Your voices, names and films stay on this phone. In a room on the same Wi-Fi, they also go to the phones in that room. A film leaves the phone only when you send it yourself. There are no accounts, no ads and no tracking, and nothing is sent to us. Remove the game and everything it saved goes with it.\n\nPlease only use videos you're allowed to use, and be kind to each other. The host of a room can remove any player.",
   "about.madeBy": "Made by",
   "about.maker": "chobakk",
   "about.fonts": "Lettering: Lalezar and Vazirmatn, both under the SIL Open Font License.",

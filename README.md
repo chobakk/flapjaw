@@ -12,6 +12,12 @@ A dubbing party game for Android. Watch a short film with no sound, give the cha
 
 It needs two repository secrets: `SIGNING_KEY` (the `.jks` file as base64) and `SIGNING_PASSWORD`. Keep the key safe: phones refuse updates signed with any other key.
 
+## The Cafe Bazaar version
+
+`EDITION=bazaar ./build.sh apk` builds `build/bazaar/flapjaw.apk` for the Cafe Bazaar store: package `com.chobakk.ververoo`, no updater and no games with chips. What differs is in `app/src/bazaar`; this repository's own version is in `app/src/own`. Every release run also builds it, under **Artifacts**. Upload it to Bazaar yourself, always signed with the same key.
+
+[Privacy](PRIVACY.md) covers both versions.
+
 ## Build it yourself
 
 On Ubuntu 24.04 with Java 21: `tools/fetch-libs.sh ~/flapjaw-libs`, then `export FLAPJAW_LIB=~/flapjaw-libs` and `./build.sh test` or `./build.sh apk`. The code is plain Kotlin without AndroidX, and builds without the Android SDK.
