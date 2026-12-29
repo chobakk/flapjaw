@@ -166,7 +166,7 @@ class Tahdig : Play(*CUES) {
             // Bread, folded like a letter
             set(0f, .05f, 0f); for (k in 0..2) { set(.05f * k, .05f + .055f * k, .02f * k, ry = .15f * k); ball(23, 11, .52f - .03f * k, .04f, .34f, 24, 6, 3.5f) }
         }.fire(), BITS, paints(12).paint(0, 0xFFFFFBF2.toInt(), .14f, bump = .02f).paint(1, 0xFF1C4FA0.toInt(), .2f).paint(2, 0xFFDFE4F0.toInt(), .18f, metal = 1f, bump = .02f).paint(3, 0xFFBFE6EA.toInt(), .06f, bump = 0f).paint(4, 0xFF3F9E3A.toInt(), .7f, felt = .5f, bump = .15f).paint(5, 0xFFFFF6E2.toInt(), .5f, bump = .05f).paint(6, 0xFFFFD42A.toInt(), .3f, bump = .12f).paint(7, 0xFFFFFDF2.toInt(), .4f, bump = .06f).paint(8, 0xFFE0285A.toInt(), .2f, bump = .03f).paint(9, 0xFFE8842A.toInt(), .2f, bump = .04f).paint(10, 0xFFC98A4A.toInt(), .7f, 0xFF8A5226.toInt(), Pattern.KNIT, bump = .2f).paint(11, 0xFFEBB56A.toInt(), .75f, felt = .3f, bump = .35f))
-        rice = Prop(Clay().apply { val r = java.util.Random(3); for (b in 0 until GRAINS) for (k in 0 until 13) { set((r.nextFloat() - .5f) * 2.4f, (r.nextFloat() - .5f) * 2.4f, (r.nextFloat() - .5f) * 2.4f, rx = r.nextFloat() * 6, ry = r.nextFloat() * 6); ball(b, if (k % 6 == 0) 1 else 0, .036f, .036f, .105f, 6, 4) } }.fire(), GRAINS, paints(2).paint(0, 0xFFFFFAEE.toInt(), .4f, bump = .04f, glow = .10f).paint(1, 0xFFFFB81F.toInt(), .3f, glow = .15f))
+        rice = Prop(Clay().apply { val r = java.util.Random(3); for (b in 0 until GRAINS) for (k in 0 until 13) { set((r.nextFloat() - .5f) * 2.4f, (r.nextFloat() - .5f) * 2.4f, (r.nextFloat() - .5f) * 2.4f, rx = r.nextFloat() * 6, ry = r.nextFloat() * 6); ball(b, if (k % 6 == 0) 1 else 0, .036f, .036f, .105f, 6, 4) } }.fire(), GRAINS, paints(2).paint(0, 0xFFFFFAEE.toInt(), .4f, bump = .04f, glow = .10f).paint(1, 0xFFFFB81F.toInt(), .3f, glow = .15f), shades = false)
 
         things = Prop(Clay().apply { val r = java.util.Random(6)
             // What rolls through an empty street in a western, here from the herb basket
@@ -336,13 +336,13 @@ class Tahdig : Play(*CUES) {
             23 -> { f.from(-1.75f, 2.05f, -2.7f, .22f, .12f, 8.0f - .6f * u, .225f); f.blur = .016f }
             24 -> { f.from(3.85f, 2.35f, -1.1f, -.46f, .05f, 7.6f - .5f * u, .240f); f.blur = .016f }
             25 -> { f.from(.0f, 1.88f, -2.2f, -.06f, .02f, 6.6f - .6f * u, .185f); f.shake(t, .016f * jolt(t, CRUNCH, .2f)); f.blur = .018f }
-            else -> { f.look(.5f, 2.5f, 10.6f, .25f, 2.02f, -2f, .275f); f.to(ease(37.45f, 38.2f, t), 0f, 3.0f, 11.6f, 0f, 2.78f, -2f, .268f); f.hand(t, .003f); f.blur = .005f }
+            else -> { f.look(1.0f, 2.35f, 9.2f - .5f * ease(36.15f, 37.4f, t), .85f, 1.95f, -2.2f, .20f); f.to(ease(37.42f, 37.86f, t), 0f, 3.0f, 11.6f, 0f, 2.78f, -2f, .268f); f.hand(t, .003f); f.blur = .005f }
         } }
 
     private fun lights(f: Frame, t: Float, s: Int, dark: Float) { val on = 1 - dark; val l = lamp.bones; val lx = l.x(0, 0f, -3.25f, 0f); val ly = l.y(0, 0f, -3.25f, 0f); val lz = l.z(0, 0f, -3.25f, 0f); val duel = s in 5..9; val x = f.at[0]; val y = f.at[1]; val z = f.at[2]
         val reach = when { s == 0 || s == 14 || s == 15 || s == 26 -> 5.6f; s == 5 || s == 20 -> 5.4f; s in 6..9 -> 2f; else -> 3.6f }
         // In a duel the light comes from the lamp alone, and brows throw shadows
-        if (duel) f.key(lx * 3 - 4f, 9.5f, 5.5f, x, y, z, reach, 0xFFFFB868.toInt(), 1.55f) else if (s == 21) f.key(1.0f, 6.5f, 3.5f, x, y, z, reach, 0xFFFFDDB0.toInt(), 1.7f) else f.key((if (x > 1.5f) 6f else -6f) + lx * 3f, 9.8f, 12f, x, y, z, reach, 0xFFFFDDB0.toInt(), 1.42f * on, 1.25f)
+        if (duel) f.key(lx * 3 - 4f, 9.5f, 5.5f, x, y, z, reach, 0xFFFFB868.toInt(), 1.55f) else if (s in 16..19) f.key(f.eye[0] - 2f, f.eye[1] + 7f, f.eye[2] + 2f, x, y, z, reach, 0xFFFFDDB0.toInt(), 1.5f, 1.25f) else if (s == 21) f.key(1.0f, 6.5f, 3.5f, x, y, z, reach, 0xFFFFDDB0.toInt(), 1.7f) else f.key((if (x > 1.5f) 6f else -6f) + lx * 3f, 9.8f, 12f, x, y, z, reach, 0xFFFFDDB0.toInt(), 1.42f * on, 1.25f)
         f.rim(4, -.88f, .42f, -.55f, if (dark > .5f) 0xFF4A7CFF.toInt() else 0xFF6FA8FF.toInt(), if (dark > .5f) .8f else 2.6f, 1.9f); f.rim(6, .90f, .40f, -.52f, if (duel) 0xFFFF7A2C.toInt() else 0xFFFFA45A.toInt(), if (dark > .5f) .25f else 2.8f, 1.8f)
         f.soft(0xFF8A7CE8.toInt(), mix(.05f, if (duel) .10f else .17f, on), 0xFFD87A48.toInt(), mix(.015f, if (duel) .09f else .15f, on), .4f, .1f, .8f, 0xFFFFB088.toInt(), mix(.015f, if (duel) .06f else .15f, on))
         f.lamp(0, lx, min(ly, 6.6f), lz + .3f, 3.4f, 0xFFFFC070.toInt(), 1.5f * on); if (s == 21) f.lamp(1, DX, 3.2f, WALL - 1.2f, 2.4f, 0xFFFFE0A0.toInt(), 2.6f) else if (!flying(s) && s != 14) { val g = gold.bones; f.lamp(1, g.x(0, 0f, .8f, .3f), g.y(0, 0f, .8f, .3f), g.z(0, 0f, .8f, .3f), .9f, 0xFFFFC040.toInt(), .8f * on) }
@@ -394,9 +394,9 @@ class Tahdig : Play(*CUES) {
         if (s == 21) { h.with(flower, cat.bones, B.HAND + 1); h.move(flower, 0f, .25f, .16f); h.turnZ(flower, .1f) }
         if (s >= 22) { h.with(bib, cat.bones, B.TIE); for (i in 0..1) { val p = if (i == 0) fork else knife; h.with(p, cat.bones, B.HAND + i); h.move(p, 0f, .18f, .16f) } }
 
-        guests.seen = t > POPS[0]; val n = guests.bones; if (guests.seen) for (k in 0..3) { val o = k * 5; val up = spring(POPS[k], POPS[k] + .17f, t); val x = PLACES[k]; val y = mix(.2f, 3.02f + .22f * (k / 2), up); val sq = .16f * jolt(t, POPS[k], .4f) * cos((t - POPS[k]) * 24f); for (j in 0..4) { n.reset(o + j); n.move(o + j, x, y, -3.9f); n.size(o + j, if (t < POPS[k]) 0f else .84f) }
+        guests.seen = t > POPS[0]; val n = guests.bones; if (guests.seen) for (k in 0..3) { val o = k * 5; val up = spring(POPS[k], POPS[k] + .17f, t); val x = PLACES[k]; val y = mix(.2f, 3.34f, up); val sq = .16f * jolt(t, POPS[k], .4f) * cos((t - POPS[k]) * 24f); for (j in 0..4) { n.reset(o + j); n.move(o + j, x, y, -3.9f); n.size(o + j, if (t < POPS[k]) 0f else .84f) }
             n.size(o, 1 - sq * .5f, 1 + sq, 1 - sq * .5f); n.move(o + 1, 0f, .1f + .3f * sq, 0f); n.turnZ(o + 1, .12f * sin(t * 6f + k * 2) * ease(0f, .2f, t - POPS[k])); n.size(o + 1, 1 - sq * .4f, 1 + sq, 1 - sq * .4f)
-            for (i in 0..1) { n.move(o + 2 + i, (i * 2 - 1) * .82f, -.12f + .10f * abs(sin((t - 38.5f) * 12f + i * 1.57f)) * ease(38.6f, 38.7f, t), .62f); n.turnZ(o + 2 + i, (i * 2 - 1) * -.12f) }; n.size(o + 4, 0f) }
+            for (i in 0..1) { n.move(o + 2 + i, (i * 2 - 1) * 1.06f, -.12f + .10f * abs(sin((t - 38.5f) * 12f + i * 1.57f)) * ease(38.6f, 38.7f, t), .62f); n.turnZ(o + 2 + i, (i * 2 - 1) * -.12f) }; n.size(o + 4, 0f) }
     }
 
     private fun air(f: Frame, t: Float, s: Int) { val q = f.puffs; val g = gold.bones
