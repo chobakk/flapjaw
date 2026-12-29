@@ -45,6 +45,18 @@
 "scenes.penalty.referee.1":"Tell the world about your whistle","scenes.penalty.referee.2":"Hey! Where are you going?","scenes.penalty.referee.3":"Wait! My whistle!","scenes.penalty.referee.4":"I never blew! Do it again!",
 "scenes.penalty.ball":"The Ball","scenes.penalty.ball.blurb":"Has just found out what feet are for.",
 "scenes.penalty.ball.1":"Beg: anything but the foot!","scenes.penalty.ball.2":"He's gone! I'm free!","scenes.penalty.ball.3":"Scream... then enjoy the view","scenes.penalty.ball.4":"Again! Again!",
+
+"scenes.heist.title":"The Perfect Heist",
+"scenes.heist.premise":"Four burglars, one priceless treasure, one rule: be quiet.",
+"scenes.heist.boss":"The Boss","scenes.heist.boss.blurb":"Has thought of everything. Except his other sock.",
+"scenes.heist.boss.1":"Whisper your genius plan","scenes.heist.boss.2":"Shh!","scenes.heist.boss.3":"Help, you are being squashed!","scenes.heist.boss.4":"Weep for joy: your lost sock!",
+"scenes.heist.nerd":"The Brains","scenes.heist.nerd.blurb":"Has a gadget for everything. They all beep.",
+"scenes.heist.nerd.1":"Show off your gadget, very quietly","scenes.heist.nerd.2":"Shush him back","scenes.heist.nerd.3":"NOT the dinosaur!","scenes.heist.nerd.4":"All this for a SOCK?!",
+"scenes.heist.strong":"The Muscle","scenes.heist.strong.blurb":"Can lift a piano. Can't put anything down.",
+"scenes.heist.strong.1":"Whisper that the teddy isn't yours","scenes.heist.strong.2":"Shush them all, louder","scenes.heist.strong.3":"It was like that when I got here!","scenes.heist.strong.4":"Through your teeth: it's so heavy!",
+"scenes.heist.hungry":"The Hungry One","scenes.heist.hungry.blurb":"Came for the treasure. Brought a sandwich.",
+"scenes.heist.hungry.1":"Say sorry for your tummy","scenes.heist.hungry.2":"QUIEEEEET!","scenes.heist.hungry.3":"No! Not my sandwich!","scenes.heist.hungry.4":"Through your teeth: when is lunch?",
+
 "scenes.rent.title":"The Rent Is Due",
 "scenes.rent.premise":"The moon owns the lighthouse. The keeper has not paid.",
 "scenes.rent.moon":"The Moon","scenes.rent.moon.blurb":"A landlord with no patience and a very long bill.",
