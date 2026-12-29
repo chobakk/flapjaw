@@ -143,11 +143,11 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
         // Large text on a small phone: what is being done matters more than the picture
         val room = act.resources.configuration.run { screenHeightDp / fontScale > 420 }
         val wait = text(T("own.wait"), 16, bold = true); note = wait; val cancel = button(T("app.cancel"), sp = 20) { if (making || scenes.isNotEmpty()) act.onBackPressed() else act.back() }
-        val foot = if (making) cancel else {
+        val ways = if (making) null else {
             val now = button(T("own.enough"), C.MUSTARD, 18) {}; now.setOnClickListener { Scout.hurry = true; now.isEnabled = false; now.text = T("own.enough_wait") }
-            hand = button(T("own.part"), sp = 18) { byHand() }.apply { visibility = View.GONE }; enough = now.apply { visibility = View.GONE }; choices(); column(now, hand!!, cancel, pad = 0, gap = 8)
+            hand = button(T("own.part"), sp = 18) { byHand() }.apply { visibility = View.GONE }; enough = now.apply { visibility = View.GONE }; choices(); column(now, hand!!, pad = 0, gap = 8)
         }
-        return page(bar(T(if (making) "own.making" else "own.looking")), column(*listOfNotNull(if (room) screen else null, todo.view, wait).toTypedArray(), pad = 0, gap = 14), foot)
+        return page(bar(T(if (making) "own.making" else "own.looking")), column(*listOfNotNull(if (room) screen else null, todo.view, wait, if (room) null else ways).toTypedArray(), pad = 0, gap = 14), if (ways == null || !room) cancel else column(ways, cancel, pad = 0, gap = 8))
     }
     /** The next of the early pictures every second and a half. */
     private fun turnPage() { val w = window ?: return; if (step != Step.LOOK || early.isEmpty()) return
