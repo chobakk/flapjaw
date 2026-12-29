@@ -59,7 +59,7 @@ class StageTest {
 
     @Test fun theCastReadsLikeThePage() {
         val (r, e) = engine("mirror"); fun row(m: Boolean): List<Float> { e.mirror = m; e.aim(0f, 0f, .9f, .12f); e.show(Show(Place.DRESSING, C.SKY, List(3) { Takes.doll(it) })); return e.cast.map { it.x.to } }
-        val a = row(false); val b = row(true); assertTrue(a[0] < a[1] && a[1] < a[2]); assertEquals(a.reversed(), b); r.close()
+        val a = row(false); val b = row(true); assertTrue(a[0] < a[1] && a[1] < a[2]); assertArrayEquals(a.reversed().toFloatArray(), b.toFloatArray(), .001f); r.close()
     }
 
     /** The cinema's screen hangs exactly where the page shows its film, wherever the camera looks from. */

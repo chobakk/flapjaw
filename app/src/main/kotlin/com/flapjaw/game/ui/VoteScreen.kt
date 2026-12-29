@@ -167,7 +167,8 @@ class FinalScreen(g: Game) : GameScreen(g) {
         if (steps || act.world.view != null) crowd.size(h = if (tall) 290 else 220)
         val head = when { winners.size == 1 -> T("final.one", winners[0].name); winners.size > 1 -> T("final.many", winners.joinToString(" + ") { it.name }); else -> T("final.none") }
         veiled.clear(); val name = Poster(act, head, 78, C.WHITE, 3, true); val points = panel(scores(st.players, 2300) { if (crowned) it.score else 0 })
-        if (!crowned) for (v in listOf(name, points)) { v.alpha = 0f; veiled += v }
+        // Without 3D there is no curtain in front of the podium
+        if (!crowned) for (v in listOfNotNull(name, points, crowd.takeIf { act.world.view == null })) { v.alpha = 0f; veiled += v }
         val page = page(head(""), column(name, crowd, points,
             *(if (g.reels.isEmpty()) emptyArray() else arrayOf<View>(button(T("final.watch"), C.SKY, 20) { reels(g.reels) })), button(T("final.leave"), C.VELVET, 20) { leave() }, pad = 0, gap = 12),
             slot({ session.isHost to hostName }) { hostButton(T("final.again"), "final.wait") { session.advance() } })

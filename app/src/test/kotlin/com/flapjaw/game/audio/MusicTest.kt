@@ -31,6 +31,8 @@ class MusicTest {
     @Before fun fresh() {
         waitFor { ReflectionHelpers.getField<Boolean>(Music, "making") == false && (ReflectionHelpers.getField<Any?>(Sfx, "pool") == null || Sfx.Kind.APPLAUSE.ids.get(0) != 0) }
         ReflectionHelpers.setField(Music, "made", false); for (d in ReflectionHelpers.getField<List<Any>>(Music, "discs")) { ReflectionHelpers.setField(d, "bars", 0); ReflectionHelpers.setField(d, "at", 0) }
+        // A recording whose looper went away with its test never lets go
+        ReflectionHelpers.setField(Focus, "leaving", false); ReflectionHelpers.getField<MutableMap<*, *>>(Focus, "holders").clear()
         ReflectionHelpers.setField(Sfx, "pool", null); Sfx.Kind.APPLAUSE.ids.set(0, 0); Sfx.Kind.TICK.last = -9999
     }
 
