@@ -134,9 +134,9 @@ class Phone:
             self.shot('first-open'); self.press(T('home.settings', code='fa')); self.press('فارسی'); self.press('English'); self.see(T('lang.save')); self.home()
 
     def loud(self, want, what):
-        """The emulator has no sound card, so this asks Android whether a player of the game is running."""
+        """The emulator has no sound card, so this asks Android whether a player of the game is running. Short effects (SoundPool) stay "started" after they end."""
         for _ in range(8 if want else 3):  # a sound may take a moment to start or fade
-            pid = self.sh('pidof ' + APP); on = [l for l in self.sh('dumpsys audio').splitlines() if re.search(r'u/pid:\d+/%s\b' % (pid or 'none'), l) and 'state:started' in l]
+            pid = self.sh('pidof ' + APP); on = [l for l in self.sh('dumpsys audio').splitlines() if re.search(r'u/pid:\d+/%s\b' % (pid or 'none'), l) and 'state:started' in l and 'SoundPool' not in l]
             if bool(on) == want: return self.say('%s: %d players running' % (what, len(on)))
             time.sleep(1)
         raise Broken('%s is %s' % (what, 'silent' if want else 'not silent'))
