@@ -62,7 +62,11 @@ object Music {
     /** [on]: the page in front of the player goes with music, best with [tune]. */
     fun want(ctx: Context, on: Boolean, tune: Tune = Tune.MAIN) { wanted = if (on) ctx.applicationContext else null; if (on) which = tune; update() }
     /** The app comes to the front. */
-    fun arrive(ctx: Context) { shy = (ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager).isMusicActive && Loop.ringing == null }
+    fun arrive(ctx: Context) {
+        val on = (ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager).isMusicActive
+        // After a short moment away Android may still hear our own last notes, which says nothing about other apps
+        if (!on || Loop.ringing == null && SystemClock.elapsedRealtime() - Loop.ended > 2000) shy = on
+    }
     /** A call or another app took the sound over; the tune waits until the app is opened again. */
     internal fun yield() { shy = true; player?.let { it.fading = true }; player = null }
     /** Something louder plays for so long. */
@@ -150,11 +154,11 @@ object Music {
                     if (t.write(piece, 2 * FRAME, AudioTrack.WRITE_BLOCKING) <= 0) { Log.w("flapjaw", "music stopped"); break }
                     if (fading && g <= 0f) break
                 }
-            } catch (e: Exception) { Log.w("flapjaw", "music", e); if (e is java.io.IOException) lost() } finally { t?.release(); cur?.file?.close(); old?.file?.close(); if (ringing === this) ringing = null }
+            } catch (e: Exception) { Log.w("flapjaw", "music", e); if (e is java.io.IOException) lost() } finally { t?.release(); cur?.file?.close(); old?.file?.close(); if (ringing === this) { ended = SystemClock.elapsedRealtime(); ringing = null } }
         }
         /** Android may empty the cache at any time; the next page makes the tunes again. */
         private fun lost() { Handler(Looper.getMainLooper()).post { if (!making) { made = false; for (d in discs) d.bars = 0 } } }
-        companion object { @Volatile var ringing: Loop? = null }
+        companion object { @Volatile var ringing: Loop? = null; @Volatile var ended = -2001L }
     }
 
     /** Where [d] comes in when the tune before it is at sample [from]: at the same place of a phrase, so that the harmony fits. Only the last one always starts at its top. */

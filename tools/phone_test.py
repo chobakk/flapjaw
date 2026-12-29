@@ -76,7 +76,12 @@ class Phone:
         for i, l in enumerate(lines):
             if ('FATAL EXCEPTION' in l and any(APP in x for x in lines[i:i + 4])) or ('ANR in ' + APP) in l or ('Fatal signal' in l and 'flapjaw' in l):
                 raise Broken('the app broke:\n' + '\n'.join(lines[i:i + 45]))
-        if not self.sh('pidof ' + APP): raise Broken('the app is not running')
+        for _ in range(3):  # pidof comes back empty now and then on a busy phone
+            if self.pid(): return
+            time.sleep(1)
+        raise Broken('the app is not running')
+
+    def pid(self): return self.sh('pidof ' + APP)
 
     def shot(self, name):
         self.n += 1
@@ -88,9 +93,9 @@ class Phone:
 
     def tap(self, x, y): self.sh('input tap %d %d' % (x, y)); time.sleep(0.35)
     def back(self): self.sh('input keyevent 4'); time.sleep(0.5)
-    def swipe(self, down=True):
-        # Near the edge, where no slider can catch it
-        a, b, x = self.h * 7 // 10, self.h * 3 // 10, self.w // 30
+    def swipe(self, down=True, inner=False):
+        # Near the edge, where no slider can catch it; some lists start further in
+        a, b, x = self.h * 7 // 10, self.h * 3 // 10, self.w * 7 // 100 if inner else self.w // 30
         self.sh('input swipe %d %d %d %d 400' % (x, a if down else b, x, b if down else a)); time.sleep(0.6)
 
     @staticmethod
@@ -100,7 +105,7 @@ class Phone:
         return [n for n in nodes if n.r > n.l and n.b > n.t and test(n)]
 
     def see(self, want, seconds=20, what=None, scroll=False):
-        end = time.time() + (max(seconds, 90) if scroll else seconds); down = True; before = None
+        end = time.time() + (max(seconds, 90) if scroll else seconds); down = True; before = None; stuck = 0
         while True:
             nodes = self.nodes(); hits = self.find(nodes, want)
             if hits: return hits[-1]
@@ -109,8 +114,9 @@ class Phone:
                 raise Broken('not on screen: %s. There is: %s' % (what or want, [n.text or n.desc for n in self.nodes() if n.text or n.desc]))
             if scroll:
                 now = [(n.text, n.y) for n in nodes]
-                if now == before: down = not down
-                before = now; self.swipe(down)
+                stuck = stuck + 1 if now == before else 0
+                if stuck: down = not down
+                before = now; self.swipe(down, stuck > 1)
             else: time.sleep(0.4)
 
     def press(self, want, seconds=20, what=None, scroll=False):
@@ -133,12 +139,15 @@ class Phone:
             self.shot('first-open'); self.press(T('home.settings', code='fa')); self.press('فارسی'); self.press('English'); self.see(T('lang.save')); self.home()
 
     def loud(self, want, what):
-        """The emulator has no sound card, so this asks Android whether a player of the game is running. Short effects (SoundPool) stay "started" after they end."""
-        for _ in range(8 if want else 3):  # a sound may take a moment to start or fade
-            pid = self.sh('pidof ' + APP); on = [l for l in self.sh('dumpsys audio').splitlines() if re.search(r'u/pid:\d+/%s\b' % (pid or 'none'), l) and 'state:started' in l and 'SoundPool' not in l]
+        """The emulator has no sound card, so this looks for the game's threads that feed the tune or a film. (Android's own list also has button sounds, long after they ended.)"""
+        end = time.time() + (8 if want else 3)  # a sound may take a moment to start or fade
+        while True:
+            all_ = self.sh('cat /proc/%s/task/*/comm' % (self.pid() or 'none')).splitlines(); on = [l for l in all_ if l in ('music', 'player')]
             if bool(on) == want: return self.say('%s: %d players running' % (what, len(on)))
+            if 'tune' in all_: end = max(end, time.time() + 8)  # the tune is still being written, once after installing
+            if time.time() > end: break
             time.sleep(1)
-        raise Broken('%s is %s' % (what, 'silent' if want else 'not silent'))
+        raise Broken('%s is %s. Threads: %s' % (what, 'silent' if want else 'not silent', ' '.join(sorted(all_))))
 
     def allow(self):
         """The system's own permission question."""
@@ -215,6 +224,7 @@ def video(p, path):
     p.press(T('editor.add_line')); time.sleep(1); p.shot('editor-line-added')
     if p.has(lambda n: n.text == T('editor.edit_line') and n.on): p.press(T('editor.edit_line')); p.see(T('editor.done'), scroll=True); p.shot('editor-line'); p.press(T('editor.done'), scroll=True)
     p.press(T('editor.voices')); p.see(T('editor.add_voice'), scroll=True); p.shot('editor-voices')
+    p.press(T('editor.find_go'), scroll=True); time.sleep(1); p.shot('finding-voices'); p.see(T('editor.find_go'), 120, scroll=True)
     p.press(T('editor.sound')); p.see(T('editor.hear')); p.shot('editor-sound')
     p.press(T('editor.preview')); p.see(T('editor.stop'), 60); time.sleep(1); p.shot('editor-preview')
     p.press(T('editor.story')); f = p.press(lambda n: n.kind.endswith('EditText'), what='a text field'); p.shot('editor-story')

@@ -132,19 +132,20 @@ class Leader(ctx: Context) : View(ctx) {
 }
 fun View.shake() { if (context.moves()) android.animation.ObjectAnimator.ofFloat(this, "translationX", 0f, -9f, 8f, -6f, 4f, -2f, 0f).apply { duration = 280 }.start() }
 
-/** The red lamp over the studio door, lit while the microphone listens. */
-class Lamp(ctx: Context) : Drawn() {
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val u = ctx.dp(1).toFloat(); private val moves = ctx.moves(); private var glass: Shader? = null; private var brass: Shader? = null
+/** The red lamp over the studio door, [on] while the microphone listens and dark glass while it doesn't. */
+class Lamp(ctx: Context, private val on: Boolean) : Drawn() {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val u = ctx.dp(1).toFloat(); private val moves = on && ctx.moves(); private var glass: Shader? = null; private var brass: Shader? = null
     override fun onBoundsChange(b: Rect) {
-        glass = LinearGradient(0f, b.top.toFloat(), 0f, b.bottom.toFloat(), intArrayOf(0xFFFF7A5C.toInt(), 0xFFE0241B.toInt(), 0xFF9A0F16.toInt()), null, Shader.TileMode.CLAMP); brass = LinearGradient(0f, b.top.toFloat(), 0f, b.bottom.toFloat(), BRASS, null, Shader.TileMode.CLAMP)
+        glass = LinearGradient(0f, b.top.toFloat(), 0f, b.bottom.toFloat(), if (on) intArrayOf(0xFFFF7A5C.toInt(), 0xFFE0241B.toInt(), 0xFF9A0F16.toInt()) else intArrayOf(0xFF4A3A58.toInt(), 0xFF2A2038.toInt(), 0xFF181226.toInt()), null, Shader.TileMode.CLAMP); brass = LinearGradient(0f, b.top.toFloat(), 0f, b.bottom.toFloat(), BRASS, null, Shader.TileMode.CLAMP)
     }
     override fun draw(c: Canvas) {
         val l = bounds.left.toFloat(); val t = bounds.top.toFloat(); val r = bounds.right.toFloat(); val b = bounds.bottom.toFloat()
         val a = if (moves) 0.6f + 0.4f * sin(SystemClock.uptimeMillis() / 260f) else 1f
-        Soft.draw(c, l, t, r, b, 16 * u, 0xFFFF3B28.toInt().alpha(0.35f + 0.6f * a))
+        if (on) Soft.draw(c, l, t, r, b, 16 * u, 0xFFFF3B28.toInt().alpha(0.35f + 0.6f * a))
         p.color = C.WHITE; p.shader = brass; c.drawRoundRect(l, t, r, b, 9 * u, 9 * u, p); p.shader = glass; c.drawRoundRect(l + 2 * u, t + 2 * u, r - 2 * u, b - 2 * u, 7 * u, 7 * u, p); p.shader = null
         p.color = C.WHITE.alpha(0.22f); c.drawRoundRect(l + 5 * u, t + 4 * u, r - 5 * u, t + (b - t) * 0.42f, 5 * u, 5 * u, p)
-        p.color = C.WHITE; c.drawCircle(if (T.rtl) r - 15 * u else l + 15 * u, (t + b) / 2, 4 * u * (0.7f + 0.3f * a), p)
+        val x = if (T.rtl) r - 15 * u else l + 15 * u; val y = (t + b) / 2; p.color = C.WHITE
+        if (on) c.drawCircle(x, y, 4 * u * (0.7f + 0.3f * a), p) else { p.style = Paint.Style.STROKE; p.strokeWidth = 1.5f * u; c.drawCircle(x, y, 3.5f * u, p); p.style = Paint.Style.FILL }
         if (moves) (callback as? View)?.postInvalidateDelayed(40)
     }
 }
