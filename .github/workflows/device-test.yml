@@ -21,7 +21,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/../libs
-          key: libs-${{ hashFiles('tools/**') }}
+          key: libs-${{ hashFiles('tools/fetch-libs.sh', 'tools/pom-*.xml') }}
           restore-keys: libs-
       - run: tools/fetch-libs.sh "$FLAPJAW_LIB"
       - run: sudo apt-get install -y -qq ffmpeg > /dev/null
@@ -59,7 +59,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
           # A pretend sound card whose output is also its microphone, so the phone hears itself
-          sudo apt-get install -y -qq pulseaudio pulseaudio-utils > /dev/null
+          sudo apt-get update -qq; sudo apt-get install -y -qq pulseaudio pulseaudio-utils > /dev/null
           pulseaudio --start --exit-idle-time=-1; pactl load-module module-null-sink sink_name=room; pactl set-default-sink room; pactl set-default-source room.monitor
           S=$ANDROID_HOME/cmdline-tools/latest/bin; I="system-images;android-${{ matrix.api }};google_apis;x86_64"
           (yes || true) | $S/sdkmanager --install platform-tools emulator "$I" > /dev/null

@@ -65,7 +65,7 @@ fun Screen.credits(clip: Clip, film: Film, cast: Map<Int, Player>): View = colum
 fun mixFilm(act: com.flapjaw.game.MainActivity, clip: Clip, film: Film, voices: Map<Int, Performance>): Pair<ShortArray, List<FloatArray>> {
     val size = msToSamples(clip.lengthMs); val mouths = MutableList(clip.roles.size) { FloatArray(0) }
     val sound = film.parts.filter { it.role in clip.roles.indices }.map { p ->
-        val v = voices[p.id]?.let { FxRack.apply(it.pcm.copyOf(size), it.fx) } ?: Mumble.voice(clip.roles[p.role], clip.lengthMs, p.id)
+        val v = voices[p.id]?.let { FxRack.apply(if (it.pcm.size == size) it.pcm else it.pcm.copyOf(size), it.fx) } ?: Mumble.voice(clip.roles[p.role], clip.lengthMs, p.id)
         mouths[p.role] = Mixer.mouth(v); v
     }
     return Mixer.mix(Bed.of(act, clip), sound) to mouths
