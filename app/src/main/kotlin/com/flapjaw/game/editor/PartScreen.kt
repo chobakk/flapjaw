@@ -135,7 +135,8 @@ object Importer {
             var roles = if (known != null) Voices.roles(known.heard, known.who, known.count, len, known.cuts) else if (info.hasSound) people(act, tmp, len) { step(T("editor.step_who"), 0.35f + it * 0.4f) } else emptyList()
             // A very long line is parted where the picture changes
             val long = if (known != null) emptyList() else roles.flatMap { it.cues }.filter { it.endMs - it.startMs > 8000 }.map { it.startMs + offset..it.endMs + offset }
-            if (long.isNotEmpty()) Eye(act, Uri.fromFile(File(tmp, "video.mp4")), MediaKit.probe(File(tmp, "video.mp4"))!!).cuts(long, 10_000) { step(T("editor.step_who"), 0.75f) }.let { c -> if (c.isNotEmpty()) roles = people(act, tmp, len, c.map { it - offset }) {} }
+            val clip = File(tmp, "video.mp4"); val seen = if (long.isEmpty()) null else MediaKit.probe(clip)
+            if (seen != null) Eye(act, Uri.fromFile(clip), seen).cuts(long, 10_000) { step(T("editor.step_who"), 0.75f) }.let { c -> if (c.isNotEmpty()) roles = people(act, tmp, len, c.map { it - offset }) {} }
             val cues = split(tmp, mix, len, roles.flatMap { it.cues }.map { it.startMs..it.endMs }) { step(T("editor.step_voices"), 0.75f + it * 0.25f) }
             if (roles.isEmpty()) roles = listOf(Role(T("editor.voice_n", 1), "", C.PLAYERS[0], cues))
             val draft = Draft(roles = roles, lengthMs = len, offsetMs = offset, author = clean(act.prefs.name, NAME_LEN))
