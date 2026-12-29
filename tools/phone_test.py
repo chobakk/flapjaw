@@ -140,10 +140,14 @@ class Phone:
 
     def loud(self, want, what):
         """The emulator has no sound card, so this looks for the game's threads that feed the tune or a film. (Android's own list also has button sounds, long after they ended.)"""
-        for _ in range(8 if want else 3):  # a sound may take a moment to start or fade
-            on = [l for l in self.sh('cat /proc/%s/task/*/comm' % (self.pid() or 'none')).split() if l in ('music', 'player')]
+        end = time.time() + (8 if want else 3)  # a sound may take a moment to start or fade
+        while True:
+            all_ = self.sh('cat /proc/%s/task/*/comm' % (self.pid() or 'none')).splitlines(); on = [l for l in all_ if l in ('music', 'player')]
             if bool(on) == want: return self.say('%s: %d players running' % (what, len(on)))
+            if 'tune' in all_: end = max(end, time.time() + 8)  # the tune is still being written, once after installing
+            if time.time() > end: break
             time.sleep(1)
+        print('\n'.join([' '.join(sorted(all_))] + [l for l in self.sh('dumpsys audio').splitlines() if 'usage=USAGE' in l or 'mode' in l.lower()][-40:] + self.sh('logcat -d -v time -s flapjaw AudioTrack').splitlines()[-40:]))
         raise Broken('%s is %s' % (what, 'silent' if want else 'not silent'))
 
     def allow(self):
