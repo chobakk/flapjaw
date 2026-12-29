@@ -131,7 +131,7 @@ class Heist : Play(*CUES) {
             t < 13.47f -> { bear(); a.peek(-1f); a.face(.05f, -.05f, .85f, 0f) }
             t < 14.77f -> { val loud = during(t, 13.6f, 14.6f, .1f); a.peek(-.35f); a.face(-.02f, -.42f, 1f, 0f); bear(1 - loud); a.arm(0, .95f, 1.25f, .85f, .7f, 0f, loud); a.arm(1, 1.0f, 1.55f, .6f, .6f, 0f, loud); a.bow.to = .16f * loud }
             t < 17.3f -> { val loud = during(t, 15f, 16.55f, .1f); a.peek(-1f); a.face(.13f, .4f, 1.1f, 0f); a.arm(0, .80f, 1.75f, .3f, -.6f, 0f, loud); a.arm(1, .80f, 1.75f, .3f, -.6f, 0f, loud); a.shut(loud); if (t > 16.68f) { bear(); a.yaw.to = 0f; a.gazeX.to = if (t < 17.05f) -.9f else 0f } }
-            t < BONK -> { a.face(.14f, .4f, 1.1f, 0f); val fly = ease(FLING, FLING + .15f, t); a.arm(0, 1.1f, 1.7f, .4f, .6f); a.arm(1, 1.1f, 1.7f, .4f, .6f); a.peek(1f, .5f); a.jaw.to = max(a.jaw.to, .8f * fly); a.lean.to += .25f * fly }
+            t < BONK -> { a.face(.14f, .4f, 1.1f, 0f); val fly = ease(FLING, FLING + .15f, t); a.arm(0, 1.1f, 1.7f, .4f, .6f); a.arm(1, 1.1f, 1.7f, .4f, .6f); a.peek(1f, .5f); a.puff.to = .5f * fly; a.lean.to += .25f * fly }
             t < CRASH -> { val say = during(t, 20.4f, 21.7f, .15f); a.turned = -.10f; a.squash.to = -.24f * jolt(t, BONK, .4f); a.peek(if (t < 20.45f) .9f else .15f); a.face(.13f, .42f, 1f, 0f); a.face(.12f, .35f, .85f, 1f, say); if (sin(t * 5f) > .55f && say > 0) a.gazeX.to = .95f
                 a.arm(1, 1.22f, 1.25f, .72f, .30f); a.arm(0, .95f, 1.05f, .75f, 1.3f); a.roll.to = .10f * sin(t * 5f) * say; if (t > 21.68f) { a.peek(1f); a.face(.15f, .5f, 1.1f, 0f) } }
             else -> { a.see(STRONG, 2f, 6f, -3f, .6f); a.face(.15f, .5f, 1.1f, 0f); bear(); a.shiver(t, 1.2f) }
@@ -148,7 +148,7 @@ class Heist : Play(*CUES) {
             t < 14.77f -> { snack(); a.peek(1f); a.face(.12f, .45f, 1f, .2f); a.squash.to -= .05f; a.shut(during(t, 13.7f, 14.6f, .1f)) }
             t < 16.68f -> { val loud = ease(14.85f, 15.1f, t); a.peek(.10f); a.face(-.03f, -.55f, .85f, 0f); a.shut(ease(15.3f, 15.6f, t)); for (k in 0..1) a.low[k].to = .95f; a.arm(0, 1.15f, 1.2f, .5f, 1.6f, 0f, loud); a.arm(1, 1.15f, 1.35f, .9f, .9f, 0f, loud); a.bow.to = -.12f * loud; a.puff.to = .5f; a.shiver(t, .7f * loud); a.nod.to = -.10f }
             t < 17.3f -> { snack(); a.yaw.to = 0f; a.gazeX.to = if (t < 16.9f) .9f else if (t < 17.1f) -.9f else .9f; a.face(.16f, .3f, 1.12f, 0f); a.lean.to = 0f }
-            t < 20.2f -> { a.face(.13f, .4f, 1.1f, 0f); a.arm(0, 1.2f, 1.7f, .4f, .5f); snackHand(a); a.peek(.8f, .6f); if (t > CLICK && t < FLING) a.jaw.to = .5f }
+            t < 20.2f -> { a.face(.13f, .4f, 1.1f, 0f); a.arm(0, 1.2f, 1.7f, .4f, .5f); snackHand(a); a.peek(.8f, .6f) }
             t < 22.95f -> { a.see(HUNGRY, 9f, 5f, 0f); a.face(.14f, .45f, 1.1f, 0f); snack(.5f); a.shiver(t, 1f) }
             else -> { val gone = ease(23.0f, 23.1f, t); a.see(HUNGRY, -2.0f + 1.2f * (t - 23f), 6.3f, 5f, gone * .8f); a.face(.14f, .62f, 1.05f, 0f); a.arm(0, 1.0f, 1.55f + .1f * sin(t * 9f), .95f, .3f, 0f, gone); a.arm(1, 1.22f, 1.85f + .1f * sin(t * 8f + 1), .95f, .7f, 0f, gone); a.lean.to -= .10f * gone; a.gait = 1f; a.pace = t * 13f }
         } }
@@ -207,7 +207,7 @@ class Heist : Play(*CUES) {
         10 -> { val u = ease(14.8f, 16.4f, t); val x = HX[HUNGRY] + (HeistSet.TOP - 5.4f) * sin(ang(HUNGRY, t)) * .97f; f.look(x + .3f, 5.0f, 7.6f, x, 5.55f, 0f, .27f); f.to(u, x + .1f, 5.35f, 5.2f, x, 5.55f, 0f, .27f); f.tilt = -.05f; f.shake(t, .008f + .016f * u); f.blur = .016f; f.blast = .035f * during(t, 15.1f, 16.6f, .1f) }
         11 -> { f.look(-1.4f, 5.4f, 17.5f, -1.4f, 5.5f, 0f, .30f); f.hand(t, .003f); f.shake(t, .02f * jolt(t, CLACK, .25f)); f.blur = .006f }
         12 -> { val u = ease(17.72f, 18.9f, t); f.look(-1.0f, 5.5f, 9.4f, -1.0f, 5.7f, 0f, .27f); f.to(u, -1.2f, 5.6f, 8.0f, -1.2f, 5.8f, 0f, .235f); f.shake(t, .02f * jolt(t, CLICK, .25f)); f.hand(t, .006f); f.blur = .012f }
-        13 -> { val u = ease(FLING, 19.9f, t); f.look(-.1f, 5.4f, 11.0f, 1.2f, 5.7f, 0f, .30f); f.to(u, -.6f, 5.5f, 13.0f, 4.1f, 6.0f, -.6f, .33f); f.shake(t, .02f * jolt(t, FLING, .25f) + .035f * jolt(t, BONK, .3f)); f.hand(t, .006f); f.blur = .006f }
+        13 -> { val u = ease(FLING, 19.9f, t); f.look(-.5f, 5.4f, 9.4f, .9f, 5.75f, 0f, .29f); f.to(u, -.9f, 5.5f, 9.8f, 3.1f, 5.95f, 0f, .36f); f.shake(t, .02f * jolt(t, FLING, .25f) + .035f * jolt(t, BONK, .3f)); f.hand(t, .006f); f.blur = .006f }
         14 -> { val u = ease(20.2f, 21.7f, t); f.look(7.6f, 5.6f, 11.5f, 8.7f, 6.2f, 0f, .30f); f.to(u, 7.8f, 5.7f, 10.6f, 8.6f, 6.25f, 0f, .29f); f.shake(t, .004f * ease(21.0f, 21.8f, t)); f.hand(t, .006f); f.blur = .008f }
         15 -> { val u = ease(CRASH, 23f, t); f.look(4.5f, 5.2f, 21f, 5.2f, 5.0f, -2f, .34f); f.to(u, 1.0f, 5.2f, 21f, -.8f, 4.8f, -2f, .36f); f.shake(t, .006f + .03f * jolt(t, 21.95f, .3f) + .02f * (jolt(t, 22.6f, .2f) + jolt(t, 22.8f, .2f))) }
         16 -> { val u = ease(22.95f, 24.35f, t); f.look(-2.6f, 4.6f, 9.6f, -2.9f, 5.7f, 0f, .30f); f.to(u, -2.7f, 4.6f, 8.6f, -2.9f, 5.75f, 0f, .30f); f.shake(t, .010f); f.hand(t, .01f); f.blur = .012f }
