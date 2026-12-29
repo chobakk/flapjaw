@@ -150,6 +150,10 @@ fun Actor.show(i: Int, px: Float, py: Float, pz: Float, k: Float = 1f) {
     val s = i * 2 - 1f; val dx = (px - x.x) / scale; val dz = (pz - z.x) / scale; val c = cos(turned); val n = sin(turned); val lx = dx * c - dz * n; val lz = dx * n + dz * c; val ly = (py - floor.x) / scale - 1.02f
     val d = sqrt(lx * lx + ly * ly + lz * lz).coerceAtLeast(.1f); arm(i, .47f + lx / d * 1.15f * s, 1.02f + ly / d * 1.15f, .06f + lz / d * 1.15f, atan2(lx * s, ly) , atan2(lz, sqrt(lx * lx + ly * ly)) * .9f, k)
 }
+/** Hand [i] is at a spot in the space it stands in: on a stick, a bag, somebody's shoulder. */
+fun Actor.hold(i: Int, px: Float, py: Float, pz: Float, point: Float = 1.0f, tip: Float = 0f, k: Float = 1f) {
+    val s = i * 2 - 1f; val dx = (px - x.x) / scale; val dz = (pz - z.x) / scale; val c = cos(turned); val n = sin(turned); arm(i, (dx * c - dz * n) * s, (py - floor.x) / scale, dx * n + dz * c, point, tip, k)
+}
 /** The face: brows up, brows angry (-) or worried (+), upper lids open 0..1.1, smile 0..1. */
 fun Actor.face(up: Float, angle: Float, lids: Float, smile: Float, k: Float = 1f) { for (i in 0..1) { browY[i].to = mix(browY[i].to, up, k); lid[i].to = if (lid[i].to < 0) lid[i].to else mix(lid[i].to, lids, k); low[i].to = mix(low[i].to, smile * .5f, k) }; browA.to = mix(browA.to, angle, k) }
 /** Eyes shut. */
