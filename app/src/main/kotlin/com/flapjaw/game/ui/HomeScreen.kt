@@ -29,12 +29,13 @@ class HomeScreen(act: MainActivity) : Screen(act) {
         // Longer languages wrap inside a ticket; keep the three the same height
         for (i in 0 until small.childCount) small.getChildAt(i).apply { setPadding(act.dp(6), act.dp(6), act.dp(9), act.dp(9)); layoutParams.height = LinearLayout.LayoutParams.MATCH_PARENT }
         val news = Updater.found?.let { button(T("about.newVersion", it.version), C.PINK, 20) { act.go(AboutScreen(act)) } }
-        return column(
+        // Only moves when large text needs more than the screen
+        return scroll(column(
             sign, *listOfNotNull(news).toTypedArray(),
             PuppetView(act, C.TOMATO, 1, chatter = true).fill(),
             button(T("home.play"), C.INK, 32) { Game(act, Sessions.local(act), shared = true).open() }.apply { minHeight = act.dp(76) },
             row(button(T("home.open"), C.SKY, 22) { act.go(OpenRoomScreen(act)) }, button(T("home.join"), C.LIME, 22) { act.go(JoinRoomScreen(act)) }, gap = 8, even = true),
-            small, gap = 9, pad = 18).apply { background = Rays(C.MUSTARD, 0xFFFFC24D.toInt(), 0.42f) }
+            small, gap = 9, pad = 18)).apply { background = Rays(C.MUSTARD, 0xFFFFC24D.toInt(), 0.42f) }
     }
 }
 

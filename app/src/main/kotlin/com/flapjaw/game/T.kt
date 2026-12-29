@@ -22,6 +22,7 @@ object T {
         if (lang != "en") read(ctx, lang, cur)
         val own = userFile(ctx, lang)
         if (own.exists()) runCatching { merge(own.readText(), cur) }
+        if (cur.isEmpty()) code = "en" // English must not be laid out right to left on, say, a Persian phone
     }
 
     fun userFile(ctx: Context, lang: String) = File(File(ctx.filesDir, "lang").apply { mkdirs() }, "$lang.json")

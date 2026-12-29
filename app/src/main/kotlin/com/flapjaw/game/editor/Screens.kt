@@ -36,10 +36,11 @@ class ClipsScreen(act: MainActivity) : Layered(act) {
     }
 
     private fun pickVideo() = act.launch(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("video/*")) { i ->
-        val uri = i?.data ?: return@launch
-        task(T("editor.opening"), { MediaKit.probe(act, uri) ?: throw IOException("not a video") }) { info, _ ->
-            if (info == null) toast(T("editor.not_video")) else if (info.durationMs < MIN_PART_MS) toast(T("editor.too_short")) else act.go(PartScreen(act, uri, info))
-        }
+        i?.data?.let { cut(it) }
+    }
+    /** Goes on with a video the player picked. Call while this screen is showing. */
+    fun cut(picked: Uri) = task(T("editor.opening"), { step -> val uri = MediaKit.local(act, picked) { step(T("editor.opening"), 0f) }; uri to (MediaKit.probe(act, uri) ?: throw IOException("not a video")) }) { got, _ ->
+        if (got == null) toast(T("editor.not_video")) else if (got.second.durationMs < MIN_PART_MS) toast(T("editor.too_short")) else act.go(PartScreen(act, got.first, got.second))
     }
     private fun pickPack() = act.launch(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")) { i -> i?.data?.let { open(it) } }
 
