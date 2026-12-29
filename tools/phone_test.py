@@ -9,7 +9,7 @@ Pictures and the phone's log go to build/phone. Extra options:
     --bazaar        the APK is the one for the Cafe Bazaar store
     --only game     run just some parts: home,settings,films,video,room,game,versus,shop
 """
-import argparse, array, json, os, re, shutil, subprocess, sys, time
+import argparse, json, os, re, subprocess, sys, time
 import xml.etree.ElementTree as ET
 
 BAZAAR = '--bazaar' in sys.argv
@@ -132,15 +132,13 @@ class Phone:
         if self.see(lambda n: n.text in (T('home.play'), fa), 40, 'the first screen').text == fa:
             self.shot('first-open'); self.press(T('home.settings', code='fa')); self.press('فارسی'); self.press('English'); self.see(T('lang.save')); self.home()
 
-    def loud(self, want, what, seconds=3):
-        """Listens to the emulator's sound card (see device-test.yml); does nothing on a real phone."""
-        if not shutil.which('parec') or subprocess.run(['pactl', '-s', 'tcp:127.0.0.1', 'info'], capture_output=True).returncode: return self.say('nobody listens to ' + what)
-        for _ in range(5 if want else 2):  # a sound may take a moment to start or fade
-            r = subprocess.Popen(['parec', '-s', 'tcp:127.0.0.1', '-d', 'room.monitor', '--format=s16le', '--rate=16000', '--channels=1'], stdout=subprocess.PIPE)
-            a = array.array('h', r.stdout.read(32000 * seconds)); r.terminate(); level = (sum(x * x for x in a) / len(a)) ** .5
-            self.say('%s: level %d' % (what, level))
-            if (level > 300) == want: return
-        raise Broken('%s is %s, level %d' % (what, 'silent' if want else 'not silent', level))
+    def loud(self, want, what):
+        """The emulator has no sound card, so this asks Android whether a player of the game is running. Short effects (SoundPool) stay "started" after they end."""
+        for _ in range(8 if want else 3):  # a sound may take a moment to start or fade
+            pid = self.sh('pidof ' + APP); on = [l for l in self.sh('dumpsys audio').splitlines() if re.search(r'u/pid:\d+/%s\b' % (pid or 'none'), l) and 'state:started' in l and 'SoundPool' not in l]
+            if bool(on) == want: return self.say('%s: %d players running' % (what, len(on)))
+            time.sleep(1)
+        raise Broken('%s is %s' % (what, 'silent' if want else 'not silent'))
 
     def allow(self):
         """The system's own permission question."""
@@ -167,7 +165,7 @@ def home(p):
 def sound(p):
     time.sleep(5); p.loud(True, 'the menu tune'); p.press(T('home.settings')); tick = lambda n: n.text.startswith(T('set.sound') + '\n')
     p.press(tick, scroll=True); time.sleep(1.5); p.loud(False, 'the menu with music switched off'); p.press(tick, scroll=True); time.sleep(1.5); p.loud(True, 'the tune switched on again')
-    p.sh('input keyevent 3'); time.sleep(2); p.loud(False, 'the phone after leaving the game'); p.start(); p.home()
+    p.sh('input keyevent 3'); time.sleep(2); p.loud(False, 'the phone after leaving the game'); p.sh('am start -W -n %s/com.flapjaw.game.MainActivity' % APP); p.home()
 
 
 def settings(p):
@@ -181,7 +179,7 @@ def settings(p):
     p.see(lambda n: n.text in (T('mic.again'), T('rec.fail')), 25, 'the end of the clapping'); p.shot('mic-done')
     if p.has(T('rec.fail')): raise Broken('the microphone does not work')
     p.press(T('mic.play'), scroll=True); time.sleep(2); p.shot('mic-playback'); p.see(T('mic.again'), 20, scroll=True); p.back()
-    p.press(T('about.title')); p.see(T('about.privacy')); p.shot('about')
+    p.press(T('about.title'), scroll=True); p.see(T('about.privacy')); p.shot('about')
     if BAZAAR:
         if p.has(T('about.check')): raise Broken('the store version offers updates')
     else: p.press(T('about.check')); p.see(lambda n: n.text in (T('about.latest'), T('about.offline')) or n.text == T('about.install'), 30, 'the answer about updates'); p.shot('about-checked')
