@@ -62,7 +62,7 @@ class VoteScreen(g: Game) : GameScreen(g) {
     private fun card(p: Part, v: Player): View {
         val f = st.films.first { p in it.parts }; val role = session.clip(f.clipId)?.roles?.getOrNull(p.role); val own = p.playerId == v.id
         val who = st.player(p.playerId); val on = chosen == p.id; val fresh = on && stamped != p.id; if (on) stamped = p.id
-        val card = panel(row(*listOfNotNull(who?.let { face(it, chatter = hearing == p.id).size(68, 68) },
+        val card = panel(row(*listOfNotNull(who?.let { (if (wordy) 44 else 68).let { s -> face(it, chatter = hearing == p.id).size(s, s) } },
             column(title(who?.name ?: "", if (who?.name.orEmpty().split(' ').any { it.length > 9 }) 19 else 25), text(T("vote.as", role?.name ?: ""), 15), pad = 0, gap = 0).stretch(),
             if (own) text(T("vote.you"), 15, bold = true).size(-2) else if (session.performance(p.id) == null || role == null) null
             else button(T(if (hearing == p.id) "vote.stop" else "vote.hear"), C.SKY, 17) { if (hearing == p.id) { hush(); changed() } else hear(p, role) }).toTypedArray(), gap = 8),
@@ -136,7 +136,7 @@ class ResultsScreen(g: Game) : GameScreen(g) {
         val f = st.films.first { p in it.parts }; val who = st.player(p.playerId); val n = st.tally[p.id] ?: 0
         val role = session.clip(f.clipId)?.roles?.getOrNull(p.role)?.name ?: ""
         val votes = Poster(act, T.count(n), if (best) 74 else 42, if (best) C.WHITE else C.PINK).apply { contentDescription = T("results.votes", n) }.size(-2)
-        return panel(row(*listOfNotNull(who?.let { face(it, chatter = best, spot = best).size(if (best) 104 else 60, if (best) 104 else 60) }, column(
+        return panel(row(*listOfNotNull(who?.let { (if (wordy) 44 else if (best) 104 else 60).let { s -> face(it, chatter = best, spot = best).size(s, s) } }, column(
             *(if (best) arrayOf(text(T("results.best"), 15, bold = true)) else emptyArray()), title(who?.name ?: T("nobody"), if (best) 36 else 24), text(T("vote.as", role), 15), pad = 0, gap = 0).stretch(), votes).toTypedArray(), gap = 8),
             *(if (p.note.isEmpty()) emptyArray() else arrayOf<View>(text(T("results.note", T(p.note)), 15, bold = true))), gap = 6).apply {
             if (best) { background = Ticket(C.MUSTARD, act.dp(1).toFloat(), 5f, 12f, true, act.moves()); setPadding(act.dp(18), act.dp(16), act.dp(18), act.dp(22)) }

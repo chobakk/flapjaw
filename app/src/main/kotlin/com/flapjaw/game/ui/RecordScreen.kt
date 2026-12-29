@@ -195,10 +195,10 @@ class RecordScreen(g: Game) : GameScreen(g) {
         }
         if (step == Step.TAPE) picture.addView(text(T("tape.on"), 16, C.WHITE, bold = true).apply { background = Lamp(act); setPaddingRelative(act.dp(26), act.dp(5), act.dp(14), act.dp(7)) }, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { val m = act.dp(12); setMargins(m, m, m, m) })
         val low = if (tall) column(doll.size(170, 170).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER }, label, line, pad = 0, gap = 2) else row(doll.size(96, 96), column(label, line, pad = 0, gap = 0).stretch(), gap = 8)
-        val foot = if (recording) button(T("tape.over"), C.VELVET, 20) { to(Step.COUNT) } else button(T("tape.skip"), C.INK, 26) { seen = true; roll() }
+        val foot = if (recording) button(T("tape.over"), C.VELVET, 20) { to(Step.COUNT) } else button(T("tape.skip"), C.INK, if (tall) 26 else 20) { seen = true; roll() }
         return LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
-            addView(picture); addView(strip, LinearLayout.LayoutParams(-1, act.dp(104)))
+            addView(picture); addView(strip, LinearLayout.LayoutParams(-1, act.dp(if (tall) 104 else 84)))
             if (step == Step.TAPE) addView(vu, LinearLayout.LayoutParams(-1, act.dp(24)).apply { val m = act.dp(18); setMargins(m, act.dp(8), m, 0) })
             addView(scroll(FrameLayout(act).apply { val p = act.dp(18); setPadding(p, act.dp(8), p, 0); addView(low) }).fill())
             addView(FrameLayout(act).apply { val p = act.dp(18); setPadding(p, act.dp(6), p, act.dp(14)); addView(foot) })
@@ -308,7 +308,7 @@ class RecordScreen(g: Game) : GameScreen(g) {
 }
 
 /** On a shared phone nothing secret shows until the right person says they hold it. */
-fun GameScreen.handOver(p: Player, more: String, onTap: () -> Unit): View = page(head(""), column(Poster(act, T("gate.title", p.name), 64, C.WHITE, 3, true), onStage { face(p, chatter = true) }.fill(),
+fun GameScreen.handOver(p: Player, more: String, onTap: () -> Unit): View = page(head(""), column(Poster(act, T("gate.title", p.name), 64, C.WHITE, 3, true), onStage { face(p, chatter = true) }.apply { minimumHeight = act.dp(120) }.fill(),
     text(more, 18, bold = true).centered(), pad = 0), button(T("gate.go", p.name), C.INK, 28, onTap = onTap))
 
 fun T.count(i: Int): String = "%d".format(locale, i)

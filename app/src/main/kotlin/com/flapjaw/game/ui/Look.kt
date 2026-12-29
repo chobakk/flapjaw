@@ -196,6 +196,8 @@ class PuppetView(ctx: Context, private val color: Int, private val kind: Int, ch
 val Player.kind get() = maxOf(0, C.PLAYERS.indexOf(color))
 fun Screen.face(p: Player, chatter: Boolean = false, spot: Boolean? = null) = PuppetView(act, p.color, p.kind, chatter, spot)
 val Screen.tall get() = act.resources.configuration.screenHeightDp > 720
+/** The text is so large that pictures have to make room for it. */
+val Screen.wordy get() = act.resources.configuration.fontScale > 1.25f
 
 /** A face with its name on a ticket below. */
 fun Screen.who(p: Player, dp: Int, chatter: Boolean = false, face: PuppetView = face(p, chatter)): LinearLayout {

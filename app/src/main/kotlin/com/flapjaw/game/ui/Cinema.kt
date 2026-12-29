@@ -63,8 +63,12 @@ class Cinema(private val s: Screen, private val clip: Clip, private val film: Fi
 
 fun Screen.credits(clip: Clip, film: Film, cast: Map<Int, Player>): View = column(Poster(act, clip.title, 50, C.WHITE, 2, true), panel(*film.parts.map { p ->
     val who = cast[p.playerId]
-    row(title(clip.roles.getOrNull(p.role)?.name ?: "", 22).stretch(), *(if (who == null) arrayOf<View>(text(T("credits.nobody"), 15)) else arrayOf(tag(who.name, who.color), face(who).size(48, 48))), gap = 6)
+    val role = title(clip.roles.getOrNull(p.role)?.name ?: "", 22); val by = if (who == null) arrayOf<View>(text(T("credits.nobody"), 15)) else arrayOf(tag(who.name, who.color).apply { if (wordy) stretch() }, face(who).size(48, 48))
+    if (wordy) column(role, row(*by, gap = 6), pad = 0, gap = 2) else row(role.stretch(), *by, gap = 6)
 }.toTypedArray(), fill = C.VELVET, gap = 4), pad = 0, gap = 14)
+
+/** The cast takes a bow in what room is left. */
+private fun Screen.bow(cast: Collection<Player>): View = onStage { row(*cast.map { face(it, chatter = true, spot = false).apply { layoutParams = LinearLayout.LayoutParams(0, -1, 1f) } }.toTypedArray(), gap = 0) }.apply { minimumHeight = act.dp(130) }.fill()
 
 /** The mixed film: the bed, every voice with its effects, and a mumble where nobody recorded. Off the main thread. */
 fun mixFilm(clip: Clip, film: Film, voices: Map<Int, Performance>, bed: () -> ShortArray): Pair<ShortArray, List<FloatArray>> {
@@ -175,7 +179,7 @@ class PremiereScreen(g: Game) : GameScreen(g) {
                 Poster(act, c?.title ?: "…", 80, C.WHITE, 3, true), text(c?.premise ?: "", 18).centered(), pad = 30, gap = 18).apply { background = Ticket(C.VELVET, act.dp(1).toFloat(), 6f, 18f, true, act.moves()); drop() }, gap(),
                 text(T("premiere.busy"), 15).centered(), pad = 20))
             Step.FILM -> if (c == null || f == null) View(act) else Cinema(this, c, f, cast(f)) { finished() }.also { cinema = it }.view
-            Step.CREDITS -> page(head(""), column(*(if (note.isEmpty()) emptyArray() else arrayOf<View>(tag(note, C.PINK))), if (c != null && f != null) credits(c, f, cast(f)) else View(act), pad = 0),
+            Step.CREDITS -> page(head(""), column(*(if (note.isEmpty()) emptyArray() else arrayOf<View>(tag(note, C.PINK))), if (c != null && f != null) credits(c, f, cast(f)) else View(act), bow(f?.let { cast(it).values }.orEmpty()), pad = 0),
                 slot({ listOf(session.isHost, hostName, st.films.size, called) }) { control(listOfNotNull(
                     if (index + 1 < st.films.size) button(T("premiere.next"), C.INK, 28) { show(index + 1) } else button(T(if (st.players.any { st.votesFor(it.id).isNotEmpty() }) "premiere.vote" else "premiere.on"), C.INK, 28) { session.openVoting() },
                     if (st.films.size > 1) row(*st.films.filter { it.index <= index }.map { x -> button(T("premiere.again.n", x.index + 1), C.VELVET, 18) { show(x.index) } }.toTypedArray(), gap = 8, even = true)
@@ -199,12 +203,12 @@ class ReplayScreen(act: com.flapjaw.game.MainActivity, private val reel: Reel) :
     private var cinema: Cinema? = null
     private var pcm: ShortArray? = null
     private var ended = false; private var failed = false
-    override val show get() = Show(Place.CINEMA, color, cinema?.dolls.orEmpty(), calm = reel.clip.kind == ClipKind.VIDEO)
+    override val show get() = Show(Place.CINEMA, color, if (ended) reel.cast.values.map { Doll(it.color, it.kind, Mood.CHEER) } else cinema?.dolls.orEmpty(), calm = reel.clip.kind == ClipKind.VIDEO)
 
     override fun content(): View {
         val sound = pcm
         return if (failed) page(bar(""), text(T("busy.fail"), 18)) else if (sound == null) column(gap(), busy(T("busy.film")), gap())
-        else if (ended) page(bar(""), credits(reel.clip, reel.film, reel.cast), button(T("premiere.again"), C.INK, 24) { play() })
+        else if (ended) page(bar(""), column(credits(reel.clip, reel.film, reel.cast), bow(reel.cast.values), pad = 0), button(T("premiere.again"), C.INK, 24) { play() })
         else Cinema(this, reel.clip, reel.film, reel.cast) { end() }.also { cinema = it }.view
     }
     private fun play() { cinema?.stop(); ended = false; refresh(); pcm?.let { p -> val c = cinema; c?.play(p, reel.mouths) { if (cinema === c) end() } } }
