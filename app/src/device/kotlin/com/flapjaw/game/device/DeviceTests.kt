@@ -50,7 +50,6 @@ class DeviceTests : Instrumentation() {
     override fun onStart() {
         say("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), ${Build.MANUFACTURER} ${Build.MODEL}, ${Runtime.getRuntime().availableProcessors()} cores, heap ${Runtime.getRuntime().maxMemory() shr 20} MB")
         act = startActivitySync(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
-        check("probe", ::probe)
         check("codec", ::codec); check("player", ::player); check("recorder", ::recorder); check("bed", ::bed); check("mediaSound", ::mediaSound)
         check("importTurned") { import("turned.mp4", 2500, 9000) }
         check("importHevc") { import("hevc.mp4", 1000, 6000) }
@@ -260,28 +259,6 @@ class DeviceTests : Instrumentation() {
             }
             say("  Android's own player shows nothing"); return true
         } finally { main { v.stopPlayback(); act.root.removeView(v) } }
-    }
-
-    private fun decoded(f: File): String {
-        val ex = android.media.MediaExtractor(); ex.setDataSource(f.path); val t = (0 until ex.trackCount).first { ex.getTrackFormat(it).getString("mime")!!.startsWith("video") }; ex.selectTrack(t); val fmt = ex.getTrackFormat(t)
-        fmt.setInteger("color-format", 0x7F420888); val d = android.media.MediaCodec.createDecoderByType(fmt.getString("mime")!!); d.configure(fmt, null, null, 0); d.start(); val b = android.media.MediaCodec.BufferInfo(); val r = ArrayList<String>(); var fed = false; var next = 0L; var n = 0
-        while (true) {
-            if (!fed) { val i = d.dequeueInputBuffer(1000); if (i >= 0) { val k = ex.readSampleData(d.getInputBuffer(i)!!, 0); if (k < 0) { d.queueInputBuffer(i, 0, 0, 0, 4); fed = true } else { d.queueInputBuffer(i, 0, k, ex.sampleTime, 0); ex.advance() } } }
-            val o = d.dequeueOutputBuffer(b, 5000); if (o < 0) continue
-            if (b.size > 0) { n++; if (b.presentationTimeUs >= next) { next += 500_000; d.getOutputImage(o)!!.let { im -> val p = im.planes[0]; var v = 0; val w = im.cropRect.width(); val h = im.cropRect.height()
-                for (q in 0 until 8) if ((p.buffer.get((im.cropRect.top + h / 2) * p.rowStride + (im.cropRect.left + w * (2 * q + 1) / 16) * p.pixelStride).toInt() and 255) > 130) v = v or (1 shl q)
-                r += "${b.presentationTimeUs / 1000}:$v" } } }
-            val end = b.flags and 4 != 0; d.releaseOutputBuffer(o, false); if (end) break
-        }
-        val name = d.name; d.release(); ex.release(); return "$name, $n frames, ms:tenths $r"
-    }
-    private fun probe() {
-        say("  A original hevc: ${decoded(asset("hevc.mp4"))}")
-        val m = MediaKit.javaClass.declaredMethods.first { it.name == "shrink" }.apply { isAccessible = true }
-        for ((name, from) in listOf("small.mp4" to 0L, "small.mp4" to 1000L, "hevc.mp4" to 0L, "hevc.mp4" to 1000L)) {
-            val uri = Uri.fromFile(asset(name)); val out = File(app.cacheDir, "probe.mp4").apply { delete() }
-            m.invoke(MediaKit, app, uri, MediaKit.probe(app, uri)!!, from * 1000, (from + 4000) * 1000, out, { _: Float -> }); say("  B $name from $from: ${out.length() / 1024} KB, ${decoded(out)}")
-        }
     }
 
     private fun video() {
