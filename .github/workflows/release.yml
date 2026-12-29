@@ -1,5 +1,5 @@
 name: Release Ververoo
-run-name: Ververoo ${{ inputs.version }}${{ inputs.publish && '' || ' (trial)' }}
+run-name: Ververoo ${{ inputs.version }}${{ !inputs.publish && ' (trial)' || '' }}
 on:
   workflow_dispatch:
     inputs:
