@@ -134,7 +134,7 @@ class RulesScreen(private val g: Game) : Screen(g.act) {
                 Poster(act, "${rules.rounds}", 46, C.MUSTARD, center = true).size(54), square("+", T("rules.more"), enabled = rules.rounds < 8) { set(rules.copy(rounds = rules.rounds + 1)) })
         }
         val films = Slot(act, { rules.clipIds }) {
-            val all = ClipStore.all(act)
+            val all = ClipStore.all(act).sortedByDescending { it.kind } // own videos first
             column(title(T("rules.films"), 25), button(T("own.title"), C.PINK, 20) { pickVideo() }, button(T("rules.films.all"), if (rules.clipIds.isEmpty()) C.INK else C.WHITE, 18) { set(rules.copy(clipIds = emptyList())) },
                 Flow(act, act.dp(10)).set(all.map(::film)), pad = 0, gap = 8)
         }
