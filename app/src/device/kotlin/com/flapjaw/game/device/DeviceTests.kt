@@ -57,7 +57,7 @@ class DeviceTests : Instrumentation() {
         check("video", ::video); check("pack", ::pack); check("sessions", ::sessions)
         check("frames.plain") { frames(null) }
         for (id in SceneBook.scenes.map { it.clip.id }) check("frames.$id") { frames(id) }
-        check("importLong", ::importLong); check("memory", ::memory)
+        check("importLong", ::importLong); check("memory", ::memory); check("voices", ::voices)
         say("RESULT passed $passed, failed ${failed.size} $failed")
         finish(if (failed.isEmpty()) Activity.RESULT_OK else 1, Bundle())
     }
@@ -124,22 +124,24 @@ class DeviceTests : Instrumentation() {
         for (round in 1..3) {
             val pcm = speech(3000); ends.set(0); var endAt = 0L
             val t0 = SystemClock.elapsedRealtime(); main { p.play(pcm) { ends.incrementAndGet(); endAt = SystemClock.elapsedRealtime() } }
-            var last = 0; var startAt = 0L; var worst = 0; var stuck = 0; var moved = t0; var jump = 0
+            var last = 0; var startAt = 0L; var calm = 0L; var worst = 0; var stuck = 0; var moved = t0; var jump = 0
             while (ends.get() == 0) {
                 val pos = p.positionMs; val now = SystemClock.elapsedRealtime()
                 must(pos >= last) { "position went back from $last to $pos" }
                 if (startAt == 0L && pos > 0) startAt = now - pos
-                if (startAt != 0L && pos < 2990) worst = max(worst, abs((now - startAt).toInt() - pos))
+                // Until the device tells what is audible, the clock counts what it has taken, which is ahead; it should be steady after a second
+                if (calm == 0L && pos >= 1000) calm = now - pos
+                if (calm != 0L && pos < 2990) worst = max(worst, abs((now - calm).toInt() - pos))
                 if (pos > last) { if (last > 0) jump = max(jump, pos - last); moved = now } else if (startAt != 0L && pos < 2990) stuck = max(stuck, (now - moved).toInt())
                 last = pos; must(now - t0 < 8000) { "never ended, at $pos" }; Thread.sleep(8)
             }
             Thread.sleep(400)
-            say("  player round $round: first sound after ${startAt - t0} ms, off the wall clock by at most $worst ms, longest standstill $stuck ms, largest step $jump ms, onEnd after ${endAt - t0} ms")
+            say("  player round $round: first sound after ${startAt - t0} ms, ahead by ${calm - startAt} ms at first, after 1 s off the wall clock by at most $worst ms, longest standstill $stuck ms, largest step $jump ms, onEnd after ${endAt - t0} ms")
             near("onEnd calls", ends.get(), 1, 0); near("last position", p.positionMs, 3000, 0)
             near("total time", endAt - t0, 3000, 1500); off += worst
         }
         // A busy emulator can stumble once
-        must(off.minOrNull()!! < 150) { "clock is off by $off ms" }
+        must(off.minOrNull()!! < 80) { "clock is off by $off ms" }
         ends.set(0); main { p.play(speech(1500)) { ends.addAndGet(10) } }; Thread.sleep(700); main { p.play(speech(700)) { ends.incrementAndGet() } }; Thread.sleep(2500)
         near("onEnd calls after a restart", ends.get(), 1, 0)
         main { p.play(speech(1000)) { ends.addAndGet(10) } }; Thread.sleep(500); main { p.stop() }; val at = p.positionMs; Thread.sleep(1500)
@@ -232,6 +234,7 @@ class DeviceTests : Instrumentation() {
     /** What the picture shows: tenths of a second, or -1 when it can't be read. */
     private fun tenths(b: Bitmap): Int {
         fun lum(x: Int, y: Int): Int { val p = b.getPixel(x, y); return ((p shr 16 and 255) + (p shr 8 and 255) + (p and 255)) / 3 }
+        val up = b.getPixel(b.width / 2, b.height / 9); if ((up shr 16 and 255) < 150 || (up and 255) > 100) return -1 // nothing there yet
         var n = 0
         for (i in 0 until 8) { val l = lum(b.width * (2 * i + 1) / 16, b.height / 2); if (l > 160) n = n or (1 shl i) else if (l > 95) return -1 }
         return n
@@ -270,7 +273,13 @@ class DeviceTests : Instrumentation() {
             for (t in listOf(0, 1234, 3050, 400)) {
                 main { s.still(t) }; val want = (from + t) / 100; var got = -1; val t0 = SystemClock.elapsedRealtime()
                 while (SystemClock.elapsedRealtime() - t0 < 6000) { got = time(); if (abs(got - want) <= 0) break; Thread.sleep(30) }
-                say("  video $name still at $t: shows ${got * 100 - from} after ${SystemClock.elapsedRealtime() - t0} ms"); near("$name: still at $t shows", got, want, 1)
+                say("  video $name still at $t: shows ${got * 100 - from} after ${SystemClock.elapsedRealtime() - t0} ms")
+                if (abs(got - want) > 1) {
+                    val b = look(); val m = android.media.MediaMetadataRetriever().apply { setDataSource(File(clip.dir, "video.mp4").path) }
+                    fun colours(p: Bitmap?) = if (p == null) "none" else listOf(1, 5, 9).joinToString("/") { Integer.toHexString(p.getPixel(p.width / 3, p.height * it / 10)) }
+                    say("    on screen ${colours(b)}, in the file ${colours(m.getFrameAtTime(1_000_000L, 3))}")
+                }
+                near("$name: still at $t shows", got, want, 1)
             }
             val b = look()!!; val up = b.getPixel(b.width / 2, b.height / 9); val low = b.getPixel(b.width / 2, b.height * 8 / 9); val r = texture(s)!!
             if (name == "turned.mp4") say("  video $name: turned by the surface like this: " + FloatArray(16).also { m -> main { r.surfaceTexture!!.getTransformMatrix(m) } }.joinToString { "%.0f".format(it) })
@@ -278,10 +287,12 @@ class DeviceTests : Instrumentation() {
             near("$name: shape", r.width.toDouble() / r.height, 9 / 16.0, 0.02)
             // Running on an outside clock, as in a game
             val t0 = SystemClock.elapsedRealtime(); val clock = { (SystemClock.elapsedRealtime() - t0).toInt() }; main { s.run { clock() } }
-            val off = ArrayList<Int>(); var seen = -1L
-            while (clock() < 4500) { val c = clock(); val k = time(); if (k >= 0) { val v = k * 100 + 50 - from; if (seen < 0 && abs(v - c) < 150) seen = c.toLong(); off += v - c }; Thread.sleep(40) }
+            val off = ArrayList<Int>(); var seen = -1L; var slow = 0
+            // Reading the picture takes a while on an emulator, so it is only known to be from between c and d; a picture stands for 100 ms
+            while (clock() < 4500) { val c = clock(); val k = time(); val d = clock(); slow = max(slow, d - c)
+                if (k >= 0) { val v = k * 100 - from; val o = if (v + 100 < c) v + 100 - c else if (v > d) v - d else 0; if (seen < 0 && abs(o) < 100) seen = c.toLong(); off += o }; Thread.sleep(40) }
             main { s.halt() }; val late = off.drop(off.size / 3).sorted()
-            say("  video $name running: in step after $seen ms, then off by ${late.first()}..${late.last()} ms, median ${late[late.size / 2]} (read from ${off.size} pictures)")
+            say("  video $name running: in step after $seen ms, then off by ${late.first()}..${late.last()} ms, median ${late[late.size / 2]} (read from ${off.size} pictures, each in at most $slow ms)")
             // An emulator decodes large video on the processor and can't keep up
             must(late.isNotEmpty() && (name != "small.mp4" || abs(late[late.size / 2]) < 120)) { "$name: out of step by ${late.getOrNull(late.size / 2)} ms" }
         }
@@ -370,6 +381,19 @@ class DeviceTests : Instrumentation() {
         val (clip, h2) = peak { val d = ClipStore.draft(app, id)!!.copy(title = "Long", roles = roles); val part = File(dir, "bed.part")
             MediaKit.writeSound(Pcm.bed(Pcm.read(File(dir, "mix.pcm")), Pcm.read(File(dir, "voice.pcm")), d), part, app.cacheDir); ClipStore.save(app, id, d, part) }
         say("  saving it: ${SystemClock.elapsedRealtime() - t2} ms, peak heap $h2 MB"); made["long.mp4"] = clip
+    }
+
+    /** Telling people apart in the longest film: two made-up voices, one low and one high, taking turns. */
+    private fun voices() {
+        val dir = File(app.cacheDir, "voices").apply { deleteRecursively(); mkdirs() }; val turn = RATE * 5 / 2
+        val one = Array(2) { k -> val f0 = if (k == 0) 115.0 else 210.0; val fm = if (k == 0) listOf(600.0, 1100.0, 2500.0) else listOf(450.0, 2100.0, 2900.0)
+            ShortArray(turn) { i -> val t = i / RATE.toDouble(); val ph = 2 * PI * (f0 * t - 0.12 * f0 * cos(2 * PI * 0.9 * t) / (2 * PI * 0.9)); val mv = 1 + 0.25 * sin(2 * PI * 1.3 * t); var s = 0.0
+                for (h in 1..25) s += sin(h * ph) * fm.indices.sumOf { n -> exp(-((h * f0 - fm[n] * mv) / (90 + 40 * n)).pow(2)) / (n + 1) }
+                (s * sqrt(max(0.0, sin(2 * PI * 2.1 * t))) * 6000).toInt().coerceIn(-32000, 32000).toShort() } }
+        Pcm.write(File(dir, "mix.pcm"), ShortArray(msToSamples(MAX_CLIP_MS)).also { x -> for (k in 0 until x.size / (turn + RATE / 2)) one[k % 2].copyInto(x, k * (turn + RATE / 2)) })
+        val t = SystemClock.elapsedRealtime(); val (h, heap) = peak { Voices.heard(app, dir) {} }; val took = SystemClock.elapsedRealtime() - t
+        val roles = Voices.roles(h, 0, MAX_CLIP_MS)
+        say("  voices in 3:30: $took ms, peak heap $heap of ${Runtime.getRuntime().maxMemory() shr 20} MB, ${roles.map { "${it.name}: ${it.cues.size} lines" }}"); must(roles.size >= 2) { "found ${roles.size} people" }
     }
 
     private fun memory() {
