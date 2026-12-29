@@ -76,7 +76,12 @@ class Phone:
         for i, l in enumerate(lines):
             if ('FATAL EXCEPTION' in l and any(APP in x for x in lines[i:i + 4])) or ('ANR in ' + APP) in l or ('Fatal signal' in l and 'flapjaw' in l):
                 raise Broken('the app broke:\n' + '\n'.join(lines[i:i + 45]))
-        if not self.sh('pidof ' + APP): raise Broken('the app is not running')
+        for _ in range(3):  # pidof comes back empty now and then on a busy phone
+            if self.pid(): return
+            time.sleep(1)
+        raise Broken('the app is not running')
+
+    def pid(self): return self.sh('pidof ' + APP)
 
     def shot(self, name):
         self.n += 1
@@ -134,9 +139,9 @@ class Phone:
             self.shot('first-open'); self.press(T('home.settings', code='fa')); self.press('فارسی'); self.press('English'); self.see(T('lang.save')); self.home()
 
     def loud(self, want, what):
-        """The emulator has no sound card, so this asks Android whether a player of the game is running. Short effects (SoundPool) stay "started" after they end."""
+        """The emulator has no sound card, so this looks for the game's threads that feed the tune or a film. (Android's own list also has button sounds, long after they ended.)"""
         for _ in range(8 if want else 3):  # a sound may take a moment to start or fade
-            pid = self.sh('pidof ' + APP); on = [l for l in self.sh('dumpsys audio').splitlines() if re.search(r'u/pid:\d+/%s\b' % (pid or 'none'), l) and 'state:started' in l and 'SoundPool' not in l]
+            on = [l for l in self.sh('cat /proc/%s/task/*/comm' % (self.pid() or 'none')).split() if l in ('music', 'player')]
             if bool(on) == want: return self.say('%s: %d players running' % (what, len(on)))
             time.sleep(1)
         raise Broken('%s is %s' % (what, 'silent' if want else 'not silent'))
