@@ -147,8 +147,8 @@ object Music {
                     }
                     if (b != null && b.gain <= 0f) { b.file.close(); old = null }
                     if (a.disc.tune != Tune.WIN) a.disc.at = max(0, a.pos) / PHRASE * 8
-                    if (fading && g <= 0f) break
                     if (t.write(piece, 2 * FRAME, AudioTrack.WRITE_BLOCKING) <= 0) { Log.w("flapjaw", "music stopped"); break }
+                    if (fading && g <= 0f) break
                 }
             } catch (e: Exception) { Log.w("flapjaw", "music", e); if (e is java.io.IOException) lost() } finally { t?.release(); cur?.file?.close(); old?.file?.close(); if (ringing === this) ringing = null }
         }

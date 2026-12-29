@@ -104,7 +104,7 @@ internal object Theme {
             5 -> { santur(SONG[n], 0.55f, roll = true); tar(RIFF[n % 4], 0.36f); if (n % 2 == 0) near.hit(0f, o.bass(38f), 0.6f); for (m in intArrayOf(50, 57)) reeds(0f, m.toFloat(), 0.97f, 0.03f)
                 drums(if (n == 7) "D-b-D-bbrbbb" else "D-r-b---r-b-", 0.55f); drums("B-----j---j-", 0.5f) }
             6 -> { clarinet(AWAY[n], 0.17f); squeezebox(AWAY[n], 0.075f, -12); santur(AWAY[n], 0.24f, 0); strings(AWAYS[n], 0.17f, intArrayOf(0, 2, 1, 3, 2, 1)); bass(AWAYS[n], 0.64f); groove(n, 0.65f); rings(n, 0.5f) }
-            7 -> { tar(RUN[n], 0.46f); santur(RUN[n], if (n < 4) 0.24f else 0.4f); bass(STAIRS[n], 0.68f); chops(STAIRS[n], 0.05f); groove(n, 0.7f); drums(if (n == 7) "c-c-c-cccccc" else "c-----c-----", 0.55f); if (n > 3) rings(n, 0.6f) }
+            7 -> { tar(RUN[n], 0.56f); santur(RUN[n], if (n < 4) 0.28f else 0.44f); bass(STAIRS[n], 0.62f); chops(STAIRS[n], 0.035f); groove(n, 0.6f); drums(if (n == 7) "c-c-c-cccccc" else "c-----c-----", 0.55f); if (n > 3) rings(n, 0.6f) }
             8 -> { if (n == 0) crash(0.22f); santur(HOME[n], 0.46f, roll = n == 3); clarinet(HOME[n], 0.15f, -12); squeezebox(HOME[n], 0.055f); bass(HOMES[n], 0.68f); chops(HOMES[n], 0.05f); groove(n, 0.75f); rings(n, 0.65f); drums("------c-----", 0.6f) }
             else -> { santur(DONE[n], 0.46f); tar(DONE[n], 0.34f, -12); clarinet(DONE[n], 0.16f); squeezebox(DONE[n], 0.05f, -12); bass(DONES[n], 0.68f); chops(DONES[n], 0.05f)
                 if (n < 7) { groove(n, 0.75f); rings(n, 0.65f); drums("------c-----", 0.6f) } else { drums("D-----Dbrbbb", 0.85f); drums("B-----B-----", 0.8f); drums("c-----c-----", 0.6f) } }

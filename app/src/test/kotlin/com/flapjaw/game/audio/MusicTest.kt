@@ -5,6 +5,7 @@ package com.flapjaw.game.audio
 
 import com.flapjaw.game.scenes.Tune
 import org.junit.Assert.*
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -26,6 +27,13 @@ class MusicTest {
     private fun shorts(b: ByteArray, o: ByteOrder) = ShortArray(b.size / 2).also { ByteBuffer.wrap(b).order(o).asShortBuffer().get(it) }
     private fun file(n: String) = File(ctx.cacheDir.listFiles()!!.first { it.name.startsWith("sound-") }, n)
 
+    /** Other tests in the same process may have made the sounds already, in a folder that is gone now. */
+    @Before fun fresh() {
+        waitFor { ReflectionHelpers.getField<Boolean>(Music, "making") == false && (ReflectionHelpers.getField<Any?>(Sfx, "pool") == null || Sfx.Kind.APPLAUSE.ids.get(0) != 0) }
+        ReflectionHelpers.setField(Music, "made", false); for (d in ReflectionHelpers.getField<List<Any>>(Music, "discs")) { ReflectionHelpers.setField(d, "bars", 0); ReflectionHelpers.setField(d, "at", 0) }
+        ReflectionHelpers.setField(Sfx, "pool", null); Sfx.Kind.APPLAUSE.ids.set(0, 0); Sfx.Kind.TICK.last = -9999
+    }
+
     @Test fun oneTuneTakesOverFromAnotherOnTheBeat() {
         val heard = ByteArrayOutputStream(); val listener = ShadowAudioTrack.OnAudioDataWrittenListener { _, b, _ -> synchronized(heard) { heard.write(b) }; Thread.sleep(1) }
         File(ctx.cacheDir, "tune-123").writeBytes(ByteArray(9)); File(ctx.cacheDir, "sound-1").mkdirs()
@@ -36,7 +44,7 @@ class MusicTest {
             assertEquals("old sounds are gone", 1, ctx.cacheDir.listFiles()!!.count { it.name.startsWith("tune-") || it.name.startsWith("sound-") })
             // The main tune is made first and bridges the time until the wanted one is there
             waitFor { ReflectionHelpers.getField<Boolean>(Music, "making") == false }; val now = size(); waitFor { size() > now + 3 * RATE }
-            Music.want(ctx, false); waitFor { ReflectionHelpers.getField<Any?>(Music, "wanted") == null && size().let { Thread.sleep(100); it == size() } }
+            Music.want(ctx, false); waitFor { ReflectionHelpers.getStaticField<Any?>(Class.forName("com.flapjaw.game.audio.Music\$Loop"), "ringing") == null }
             val x = synchronized(heard) { shorts(heard.toByteArray(), ByteOrder.nativeOrder()) }
             val main = shorts(file("MAIN.pcm").readBytes(), ByteOrder.LITTLE_ENDIAN); val tense = shorts(file("TENSE.pcm").readBytes(), ByteOrder.LITTLE_ENDIAN)
             for (k in 0 until RATE) assertEquals(main[k].toFloat(), x[FRAME + k].toFloat(), 1f)
