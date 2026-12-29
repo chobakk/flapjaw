@@ -78,13 +78,29 @@ class FilmTest {
         }
     }
 
-    @Test fun drawTime() {
-        val b = Bitmap.createBitmap(800, 600, Bitmap.Config.ARGB_8888); val c = Canvas(b)
-        for (s in SceneBook.scenes) { val m = FloatArray(s.clip.roles.size) { 0.7f }
-            val t0 = System.nanoTime(); for (i in 0 until 100) s.draw(c, s.clip.lengthMs * i / 100, m, 0)
-            val ms = (System.nanoTime() - t0) / 100_000_000f
-            println("${s.clip.id}: $ms ms a frame on the CPU")
-            assertTrue("${s.clip.id} takes $ms ms a frame", ms < 60f) // loose: a shared machine, and no GPU
-        }
+    /** The sets of a film are painted once, and all of them fit on the shelf together: otherwise the film would stutter all the way. */
+    @Test fun setsAreKept() {
+        val c = Canvas(Bitmap.createBitmap(8, 6, Bitmap.Config.ARGB_8888)).apply { scale(0.01f, 0.01f) }
+        for (s in SceneBook.scenes) { val m = FloatArray(s.clip.roles.size); fun run() { for (i in 0..60) s.draw(c, s.clip.lengthMs * i / 60, m, -1) }
+            run(); val n = Flat.painted; run(); assertEquals("${s.clip.id} paints a set again", n, Flat.painted); assertTrue(Flat.held() <= Flat.MOST) }
     }
+
+    /**
+     * What a frame costs without a graphics chip, in units of a picture whose cost does not change, so that the machine does not matter.
+     * [WAS] is what the flat films cost before they got light; the lit ones may take twice that.
+     */
+    @Test fun drawTime() {
+        val b = Bitmap.createBitmap(800, 600, Bitmap.Config.ARGB_8888); val c = Canvas(b); val cpu = java.lang.management.ManagementFactory.getThreadMXBean()
+        val p = android.graphics.Paint(3); val dots = android.graphics.RectF()
+        fun yard() { p.shader = null; for (i in 0 until 400) { p.color = -0x1000000 or i * 9973; dots.set(i * 1.5f, i % 7 * 60f, i * 1.5f + 90, i % 7 * 60f + 120); c.drawOval(dots, p) } }
+        fun time(f: () -> Unit): Double { val t = cpu.currentThreadCpuTime; f(); return (cpu.currentThreadCpuTime - t) / 1e6 }
+        var unit = 1e9; repeat(100) { unit = minOf(unit, time(::yard)) }
+        var sum = 0.0; val bad = ArrayList<String>()
+        for (s in SceneBook.scenes) { val m = FloatArray(s.clip.roles.size) { 0.7f }; val best = DoubleArray(40) { 1e9 }
+            for (r in 0..4) for (i in best.indices) best[i] = minOf(best[i], time { s.draw(c, s.clip.lengthMs * i / 40, m, 0) })
+            repeat(10) { unit = minOf(unit, time(::yard)) }; val k = best.average() / unit / WAS.getValue(s.clip.id); sum += k
+            println("${s.clip.id}: %.1f ms a frame, %.2f units, %.2f of what it was".format(best.average(), best.average() / unit, k)); if (k > 2.4) bad += "${s.clip.id} $k" }
+        println("all: %.2f".format(sum / 10)); assertTrue("$bad", bad.isEmpty()); assertTrue("$sum", sum / 10 < 2)
+    }
+    private val WAS = mapOf("rent" to 2.5, "driving" to 2.8, "hug" to 3.2, "highnote" to 2.7, "berg" to 2.55, "lift" to 4.6, "sofa" to 3.25, "viewing" to 3.45, "cookies" to 3.95, "portrait" to 4.35)
 }

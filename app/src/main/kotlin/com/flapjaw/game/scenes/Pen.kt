@@ -194,7 +194,7 @@ internal class Pen {
     fun beam(x0: Float, y0: Float, x1: Float, y1: Float, w: Float, color: Int, a: Float) {
         if (a <= 0.01f) return
         c.save(); c.translate(x0, y0); c.rotate(kotlin.math.atan2(y1 - y0, x1 - x0) * 180 / PI.toFloat())
-        rect.set(0f, -w / 2, hypot(x1 - x0, y1 - y0), w / 2); p.xfermode = add; airy(cones.get(color) ?: Paper.cone(color).also { cones.put(color, it) }, a); p.xfermode = null; c.restore()
+        rect.set(0f, -w / 2, hypot(x1 - x0, y1 - y0), w / 2); p.xfermode = add; airy(cones.get(color) ?: Paper.cone(color).also { if (cones.size() > 8) cones.clear(); cones.put(color, it) }, a); p.xfermode = null; c.restore()
     }
     /** Specks floating in the light. */
     fun dust(l: Float, t0: Float, r: Float, b: Float, count: Int, color: Int, a: Float, d: Float = 3.5f, seed: Int = 0, vx: Float = 7f, vy: Float = -5f) {

@@ -298,6 +298,8 @@ internal object Driving : Film("driving", 22500,
         hiss(CLIFF, 2f, 900f, 700f, 0.12f, 0.6f, true); sweep(CLIFF, 0.5f, 700f, 1100f, 0.12f, Inst.WAIL); for (i in 0..2) ding(12.9f + i * 0.45f, 91f, 0.14f); block(13.95f, 90f, 0.3f)
         sweep(DROP, LAND - DROP, 1500f, 180f, 0.3f, Inst.WAIL); hiss(DROP, LAND - DROP, 500f, 2600f, 0.35f, 0.2f, true)
         crash(LAND, 1.1f); boing(LAND + 0.15f, 0.35f, 110f, 0.8f); pop(18.1f, 0.5f); block(18.5f, 76f, 0.5f)
+        // fire under the bumper, then the neighbours' alarms
+        hiss(15.3f, 1.35f, 350f, 1400f, 0.4f, 0f, true); for (i in 0..9) if (LAND + 0.6f + i * 0.34f < 20.6f) squeak(LAND + 0.6f + i * 0.34f, 0.13f, if (i % 2 == 0) 880f else 700f, if (i % 2 == 0) 880f else 700f, 0.05f)
         ding(18.75f, 83f, 0.3f); ding(18.9f, 88f, 0.35f); tune(19.2f, 0.15f, 0.25f, Inst.BRASS, 71, 71, 71, 76, -1, -1, 71, 76, 80, -1, -1, -1); chord(20.6f, 0.6f, 0.15f, Inst.BRASS, 64, 68, 71)
         crash(21.35f, 0.9f); for (i in 0..7) block(21.6f + i * i * 0.012f + i * 0.05f, 80f - i, 0.35f)
     }

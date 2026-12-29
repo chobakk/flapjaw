@@ -28,7 +28,7 @@ internal abstract class Film(private val id: String, private val lengthMs: Int, 
         c.restore()
     }
 
-    override fun sound(): ShortArray = Band(lengthMs).apply { score() }.print()
+    override fun sound(): ShortArray = Band(lengthMs).apply { score(); hall(0.05f) }.print()
 
     companion object {
         /** Per thread, because thumbnails and exports may draw off the main thread. */

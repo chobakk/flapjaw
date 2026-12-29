@@ -122,6 +122,15 @@ internal class Band(ms: Int) {
         }
     }
 
+    /** Puts everything into one small hall: four echoes that feed themselves and lose their highs, then two that blur them. */
+    fun hall(wet: Float) {
+        val wash = FloatArray(n)
+        for (d in intArrayOf(1548, 1623, 1760, 1695)) { val line = FloatArray(d); var i = 0; var dull = 0f
+            for (k in 480 until n) { val y = line[i]; dull += (y - dull) * 0.62f; line[i] = out[k - 480] + dull * 0.8f; if (++i == d) i = 0; wash[k] += y } }
+        for (d in intArrayOf(605, 245)) { val line = FloatArray(d); var i = 0; for (k in 0 until n) { val y = line[i]; val x = wash[k] + y * 0.5f; line[i] = x; if (++i == d) i = 0; wash[k] = y - x * 0.5f } }
+        for (k in 0 until n) out[k] += wash[k] * wet
+    }
+
     /** Peaks near -10 dBFS so that voices sit on top. */
     fun print(): ShortArray {
         for (k in out.indices) out[k] = tanh(out[k] * 0.9f)

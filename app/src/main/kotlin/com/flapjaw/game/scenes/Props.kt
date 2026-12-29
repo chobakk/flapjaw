@@ -30,10 +30,10 @@ internal fun Pen.sparks(x: Float, y: Float, u: Float, reach: Float, color: Int, 
     for (i in 0 until count) { val a = (i + 0.7f * rnd(i + seed)) / count * 2 * PI.toFloat(); val d = reach * (1 - (1 - u) * (1 - u)) * (0.55f + 0.6f * rnd(i + seed + 40)); val k = reach * 0.16f * (1 - u)
         line(x + cos(a) * d, y + sin(a) * d + 90 * u * u, x + cos(a) * (d + k), y + sin(a) * (d + k) + 90 * u * u, w * (1 - u) + 1f, color) }
 }
-/** Rows of paper waves. The crests of a row all lean with [drift], in wave lengths. */
-internal fun Pen.sea(y: Float, drift: Float, color: Int, l: Float = -300f, w: Float = 7f) {
+/** Rows of paper waves. The crests of a row all lean with [drift], in wave lengths; [deep] is how far down it shows before a nearer row hides it. */
+internal fun Pen.sea(y: Float, drift: Float, color: Int, l: Float = -300f, w: Float = 7f, deep: Float = 600f) {
     val o = ((drift % 1f) + 1f) % 1f * 100 + l
-    shape(color, w) { moveTo(o, 1000f); lineTo(o, y); for (i in 0..13) quadTo(o + i * 100 + 50, y + 34, o + i * 100 + 100, y); lineTo(o + 1400, 1000f); close() }
+    shape(color, w) { moveTo(o, y + deep); lineTo(o, y); for (i in 0..13) quadTo(o + i * 100 + 50, y + 34, o + i * 100 + 100, y); lineTo(o + 1400, y + deep); close() }
     path.rewind(); path.moveTo(o, y + 20); for (i in 0..13) path.quadTo(o + i * 100 + 50, y + 54, o + i * 100 + 100, y + 20)
     stroke(0x2EFFFFFF, 5f); c.drawPath(path, p)
     if (w < 8f) return

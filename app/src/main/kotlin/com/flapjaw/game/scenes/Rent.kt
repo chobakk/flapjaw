@@ -64,13 +64,13 @@ internal object Rent : Film("rent", 20500,
             // a shooting star nobody has time for
             if (t in 4.6f..5.3f) { val u = (t - 4.6f) / 0.7f; for (k in 0..5) line(60f + 330 * u - k * 22, 60f + 110 * u - k * 7.3f, 82f + 330 * u - k * 22, 67f + 110 * u - k * 7.3f, 5f - 0.7f * k, CREAM.fade((1 - u) * (1 - k / 6f))) } }
         val up = 1 - ease(my, 330f, 640f); val glowing = up * (0.62f + 0.1f * wave(t, 0.4f)) * (if (dark) shine else 1f)
-        plane(0.7f) { glow(590f, my, 310f, if (storm > 0.5f) 0xFFB8421E.toInt() else 0xFF8E7434.toInt(), glowing) }
-        plane(0.85f) { sea(496f - tide * 0.75f, t * 0.16f, PINE); glitter(590f, 520f - tide * 0.75f, t, 0xFFFFE9A8.toInt(), glowing * 0.9f, 5) }
+        plane(0.7f) { glow(590f, my, 270f, if (storm > 0.5f) 0xFFB8421E.toInt() else 0xFF8E7434.toInt(), glowing) }
+        plane(0.85f) { sea(496f - tide * 0.75f, t * 0.16f, PINE, deep = 130f); glitter(590f, 520f - tide * 0.75f, t, 0xFFFFE9A8.toInt(), glowing * 0.9f, 5) }
         tower(t, dark, storm)
         if (dark) { c.drawColor(0x700A0826); if (t > 17.35f) candle(380f - 3 * mouth(KEEPER), 218f, t) }
         lit(lunar); moon(t, my, shine); lit(if (dark) gloom else light); lampY = my.coerceAtMost(560f)
         bill(t)
-        sea(crest, -t * 0.22f - storm * 0.5f * wave(t, 0.2f), if (dark) 0xFF17605F.toInt() else C.TEAL, w = 9f)
+        sea(crest, -t * 0.22f - storm * 0.5f * wave(t, 0.2f), if (dark) 0xFF17605F.toInt() else C.TEAL, w = 9f, deep = if (tide > 5f) 250f else 600f)
         glitter(590f - 40 * shine, crest + 34, t, 0xFFFFE9A8.toInt(), glowing * 0.75f, 7)
         // spray where the tide meets the tower
         if (storm > 0.05f) for (i in 0..2) puffs(170f + 60 * (i - 1), crest + 30, ((t * 0.9f + i * 0.37f) % 1f), 26f * storm, 0xFFE4FFFA.toInt(), 5, 1.3f, i * 7)
@@ -79,7 +79,7 @@ internal object Rent : Film("rent", 20500,
         if (storm > 0.05f) for (i in 0..13) { val u = (t * 2.4f + rnd(i)) % 1f; val x = 900f - 1100 * u; val y = 60f + 480 * rnd(i + 20) + 60 * u; line(x, y, x + 70, y - 9, 3f, C.WHITE.fade(0.34f * storm * (1 - abs(2 * u - 1)))) }
         flat(post, 1.6f)
         pop()
-        if (!dark) dust(0f, 0f, 800f, 420f, 12, 0xFFFFE08A.toInt(), 0.35f) else fog(0f, 420f, 0xFFFFC04A.toInt(), 0.12f * shine)
+        if (!dark) dust(0f, 0f, 800f, 420f, 12, 0xFFFFE08A.toInt(), 0.35f)
     }
 
     private fun Pen.moonY(t: Float) = mix(790f, 225f, spring(t, 1.6f, 3f)) + 6 * wave(t, 0.3f)
@@ -89,7 +89,7 @@ internal object Rent : Film("rent", 20500,
         val near = ease(t, 14.4f, 15.2f) - ease(t, 16.8f, 17.4f)
         val x = 590f - 65 * near + 9 * angry * wave(t, 9f); val y = my + 20 * near; val hot = (angry * 6).toInt() / 6f
         // rays once it owns the lamp
-        if (shine > 0f) for (i in 0..11) { val a = i * 0.5236f + t * 0.22f; val r = (430f + 90 * wave(t, 0.5f, i * 0.37f)) * shine; beam(x + cos(a) * 90, y + sin(a) * 90, x + cos(a) * r, y + sin(a) * r, 150f, 0xFFFFD27A.toInt(), 0.5f) }
+        if (shine > 0f) for (i in 0..8) { val a = i * 0.6981f + t * 0.22f; val r = (430f + 90 * wave(t, 0.5f, i * 0.37f)) * shine; beam(x + cos(a) * 90, y + sin(a) * 90, x + cos(a) * r, y + sin(a) * r, 150f, 0xFFFFD27A.toInt(), 0.5f) }
         at(x, y, -4 * m + 3 * wave(t, 0.25f), flip = true) {
             flap(-116f, 34f, 131f, m, 30f, 5) {
                 ball(0f, 0f, 135f, 135f, blend(C.MUSTARD, 0xFFFF7420.toInt(), hot), 9f)

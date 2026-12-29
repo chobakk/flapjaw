@@ -263,6 +263,16 @@ class UiTest {
         repeat(10) { ShadowLooper.idleMainLooper(45, TimeUnit.MILLISECONDS) }; st.halt(); assertTrue("$asked", asked in 5..15)
     }
 
+    /** On a real screen a still must not hold up the page: it comes from the background, and then it is the same picture. */
+    @Test fun stillsComeFromTheBackground() {
+        start("w-"); val st = StageView(act); act.root.addView(st, 400, 300); st.load(com.flapjaw.game.scenes.SceneBook.scenes[0].clip); st.still(5000); ShadowLooper.idleMainLooper()
+        st.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY)); st.layout(0, 0, 400, 300)
+        fun shot(chip: Boolean): IntArray { val b = android.graphics.Bitmap.createBitmap(st.width, st.height, android.graphics.Bitmap.Config.ARGB_8888); st.draw(object : android.graphics.Canvas(b) { override fun isHardwareAccelerated() = chip }); return IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) } }
+        val want = shot(false); assertEquals("a plain card at first", 1, shot(true).toSet().size)
+        var got = shot(true); for (i in 0..200) { if (got.contentEquals(want)) break; Thread.sleep(25); ShadowLooper.idleMainLooper(); got = shot(true) }
+        assertArrayEquals(want, got)
+    }
+
     @Test fun everyTextExists() {
         start("z-"); val used = File("app/src/main/kotlin/com/flapjaw/game/ui").listFiles()!!.flatMap { f -> Regex("\"((?:home|how|set|lang|mic|door|open|join|leave|lobby|chat|rules|cast|film|gate|card|tape|rec|busy|review|booth|wait|premiere|cinema|credits|reels|vote|results|final|app)\\.[a-z0-9.]+)\"").findAll(f.readText()).map { it.groupValues[1] } }.toSet()
         assertTrue(used.size > 150); assertEquals(emptyList<String>(), used.filter { it !in T.english() && it != "lang.code" })

@@ -14,19 +14,25 @@ import kotlin.math.min
  */
 internal class Flat(val l: Float, val t: Float, val r: Float, val b: Float, private val res: Float = 1f, private val blur: Float = 0f, val off: Float = 0f, private val solid: Boolean = false, private val art: Pen.() -> Unit) {
     class Picture(val light: Light, val face: Bitmap, val shadow: Bitmap?)
-    private var made: Picture? = null
+    @Volatile private var made: Picture? = null
+    private var used = 0
 
-    /** Shared by the thumbnails, the stage and an export, which may run on different threads. */
-    fun paint(light: Light): Picture = synchronized(shelf) {
-        made?.takeIf { it.light === light }?.let { if (shelf.last() !== this) { shelf.remove(this); shelf.add(this) }; return it }
-        val face = print(light, if (blur > 0f) min(res, 3f / blur) else res, blur)
-        // The shadow needs no detail, so a smaller picture of it is enough
-        val shadow = if (off > 0f) print(light, 0.4f, off * 0.7f).also { b -> val w = b.width; val q = IntArray(w * b.height); b.getPixels(q, 0, w, 0, 0, w, b.height); for (i in q.indices) q[i] = light.drop.fade((q[i] ushr 24) / 255f * 0.5f); b.setPixels(q, 0, w, 0, 0, w, b.height) } else null
-        shelf.remove(this); shelf.add(this)
-        // Let go of the films nobody has looked at for a while
-        var sum = 0; for (i in shelf.indices.reversed()) { sum += shelf[i].made?.face?.byteCount ?: 0; if (sum > 24_000_000) shelf.removeAt(i).made = null }
-        Picture(light, face, shadow).also { made = it }
+    /** Shared by the thumbnails, the stage and an export, which may run on different threads; one that is ready never waits for another that is being painted. */
+    fun paint(light: Light): Picture {
+        used = ++clock
+        made?.let { if (it.light === light) return it }
+        synchronized(shelf) {
+            made?.let { if (it.light === light) return it }
+            val face = print(light, if (blur > 0f) min(res, 3f / blur) else res, blur)
+            // The shadow needs no detail, so a smaller picture of it is enough
+            val shadow = if (off > 0f) print(light, 0.4f, off * 0.7f).also { b -> val w = b.width; val q = IntArray(w * b.height); b.getPixels(q, 0, w, 0, 0, w, b.height); for (i in q.indices) q[i] = light.drop.fade((q[i] ushr 24) / 255f * 0.5f); b.setPixels(q, 0, w, 0, 0, w, b.height) } else null
+            made = Picture(light, face, shadow); painted++; if (this !in shelf) shelf.add(this)
+            // Let go of the films nobody has looked at for a while
+            while (held() > MOST && shelf.size > 1) { val old = shelf.minBy { it.used }; shelf.remove(old); old.made = null }
+            return made ?: Picture(light, face, shadow)
+        }
     }
+    private fun bytes() = made?.let { it.face.byteCount + (it.shadow?.byteCount ?: 0) } ?: 0
 
     private fun print(light: Light, k: Float, blur: Float): Bitmap {
         val w = max(1, ((r - l) * k).toInt()); val h = max(1, ((b - t) * k).toInt())
@@ -39,6 +45,11 @@ internal class Flat(val l: Float, val t: Float, val r: Float, val b: Float, priv
     }
 
     companion object {
+        const val MOST = 24_000_000
+        @Volatile private var clock = 0
+        /** How many flats were ever painted; a film that runs a second time must not add to it. */
+        @Volatile var painted = 0; private set
+        fun held() = synchronized(shelf) { shelf.sumOf { it.bytes() } }
         private val shelf = ArrayList<Flat>(); private val painter = Pen(); private val NONE = FloatArray(0)
 
         /** Two passes of a box blur each way, with colours weighed by their alpha so that edges don't go dark. */
@@ -79,8 +90,8 @@ internal object Paper {
         Bitmap.createBitmap(q, n, n, Bitmap.Config.ARGB_8888)
     }
     /** A round pool of light or smoke. */
-    fun halo(color: Int): Bitmap = Bitmap.createBitmap(N, N, Bitmap.Config.ARGB_8888).also { m ->
-        val p = Paint(); p.shader = android.graphics.RadialGradient(N / 2f, N / 2f, N / 2f, intArrayOf(color.fade(1f), color.fade(0.62f), color.fade(0.2f), color.fade(0f)), floatArrayOf(0f, 0.3f, 0.65f, 1f), android.graphics.Shader.TileMode.CLAMP); Canvas(m).drawPaint(p)
+    fun halo(color: Int, n: Int = 192): Bitmap = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888).also { m ->
+        val p = Paint(); p.shader = android.graphics.RadialGradient(n / 2f, n / 2f, n / 2f, intArrayOf(color.fade(1f), color.fade(0.62f), color.fade(0.2f), color.fade(0f)), floatArrayOf(0f, 0.3f, 0.65f, 1f), android.graphics.Shader.TileMode.CLAMP); Canvas(m).drawPaint(p)
     }
     /** A beam of light: opens from an eighth of its height to all of it, left to right, and thins out on the way. */
     fun cone(color: Int): Bitmap {
@@ -91,5 +102,5 @@ internal object Paper {
         }, w, h, Bitmap.Config.ARGB_8888)
     }
     /** The dark corners of the picture. */
-    fun lens(l: Light): Bitmap = Bitmap.createBitmap(IntArray(400 * 300) { val x = (it % 400 - 199.5f) / 270; val y = (it / 400 - 142f) / 270; l.drop.fade(ease(kotlin.math.hypot(x, y), 0.5f, 1.02f) * l.edge) }, 400, 300, Bitmap.Config.ARGB_8888)
+    fun lens(l: Light): Bitmap = Bitmap.createBitmap(IntArray(200 * 150) { val x = (it % 200 - 99.5f) / 135; val y = (it / 200 - 71f) / 135; l.drop.fade(ease(kotlin.math.hypot(x, y), 0.5f, 1.02f) * l.edge) }, 200, 150, Bitmap.Config.ARGB_8888)
 }

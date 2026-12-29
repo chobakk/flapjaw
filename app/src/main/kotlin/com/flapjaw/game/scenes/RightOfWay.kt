@@ -53,7 +53,7 @@ internal object RightOfWay : Film("berg", 19600,
         flat(sky, 0.2f)
         plane(0.3f) { for (i in 0..3) cloud(((i * 290f - 60 - t * 6 + 1200) % 1200) - 130, 84f + 46 * rnd(i), 0.9f + 0.3f * rnd(i + 3), 0xFFFFD0A4.toInt()); for (i in 0..2) { val x = 640f - 14 * t + 46 * i; val y = 150f + 18 * i + 7 * wave(t, 0.3f, i * 0.3f); val f = 8 * wave(t, 1.3f, i * 0.27f); arc(x - 15, y - f, x - 5, y - 6, x, y, 4f, 0xFF8A3A5A.toInt()); arc(x, y, x + 5, y - 6, x + 15, y - f, 4f, 0xFF8A3A5A.toInt()) } }
         plane(0.3f) { glow(420f, 200f, 260f, 0xFFB85A1C.toInt(), 0.5f + 0.05f * wave(t, 0.3f)) }
-        if (dive > 0f) { put(deep); depths(t, dive) } else { sea(395f, t * 0.1f, PINE); glitter(430f, 408f, t, 0xFFFFE0A0.toInt(), 0.9f, 4) }
+        if (dive > 0f) { put(deep); depths(t, dive) } else { sea(395f, t * 0.1f, PINE, deep = 130f); glitter(430f, 408f, t, 0xFFFFE0A0.toInt(), 0.9f, 4) }
         ship(t)
         berg(t)
         if (hit in 0f..1.6f) { // the ram: a wall of spray and a few of the berg's corners
