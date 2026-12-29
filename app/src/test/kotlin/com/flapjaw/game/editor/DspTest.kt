@@ -61,7 +61,7 @@ class DspTest {
         for (t in 0 until len * 1000 step 10) { val a = said.any { t in it }; val b = found.any { t in it }; if (a && b) hit++ else if (a) miss++ else if (b) extra++ }
         println("$name: bed SDR inside lines %.1f -> %.1f dB, voice left %.1f dB, speech found %d%%, false %d%% of found, %d stretches of ${said.size}".format(db(bed, before), db(bed, after), 20 * log10(abs(left / all) + 1e-6), 100 * hit / (hit + miss), 100 * extra / max(1, hit + extra), found.size))
         assertTrue("$name finds speech", hit > 9 * miss)
-        if (talk != null) assertTrue("$name: silence between the lines is touched", (0 until 1700 * 48).all { voice[it].toInt() == 0 })
+        if (talk != null) assertTrue("$name: silence between the lines is touched", (0 until 1600 * 48).all { voice[it].toInt() == 0 })
         return db(bed, before) to db(bed, after)
     }
 

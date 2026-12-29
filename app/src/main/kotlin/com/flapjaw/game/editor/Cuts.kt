@@ -52,8 +52,8 @@ object Cuts {
             if (d[i] < 3f * min(near(i - 6 until i), near(i + 1..i + 6)) + 0.12f || (max(1, i - 2)..min(f.size - 1, i + 2)).any { d[it] > d[i] }) continue
             // A caption or something small popping up changes one place, a cut nearly all of them
             if (f[i].spreadOfChange(f[i - 1]) < 0.25f) continue
-            // A flash or a flicker: right after it the old picture is back
-            if ((i + 1..min(f.size - 1, i + 5)).any { f[it].unlike(f[i - 1]) < 0.4f * d[i] }) continue
+            // A flash or a flicker: the picture from before it is back soon, or just came back
+            if ((i + 1..min(f.size - 1, i + 5)).any { f[it].unlike(f[i - 1]) < 0.4f * d[i] } || (max(0, i - 6)..i - 2).any { f[it].unlike(f[i]) < 0.4f * d[i] }) continue
             out += i
         }
         // Through black: the middle of a short dark moment, both ends of a long one
