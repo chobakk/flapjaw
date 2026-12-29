@@ -22,8 +22,8 @@ class FilmTest {
     private fun differ(a: IntArray, b: IntArray) = a.indices.count { a[it] != b[it] }
 
     @Test fun lineUp() {
-        assertEquals(listOf(2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 4), SceneBook.scenes.map { it.clip.roles.size }.sorted())
-        assertEquals(11, SceneBook.scenes.map { it.clip.id }.toSet().size)
+        assertEquals(listOf(2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4), SceneBook.scenes.map { it.clip.roles.size }.sorted())
+        assertEquals(12, SceneBook.scenes.map { it.clip.id }.toSet().size)
     }
 
     @Test fun cuesFitTheClip() {
