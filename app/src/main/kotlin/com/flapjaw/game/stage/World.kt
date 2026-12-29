@@ -43,6 +43,16 @@ fun boxOf(a: View?, v: View, seen: IntArray): FloatArray? {
     return floatArrayOf((x - q[0] + a.width / 2f) / w * 2 - 1, 1 - (y - q[1] + a.height / 2f) / h * 2, a.width / w, a.height / h)
 }
 
+/** Where [v] lies in the picture of [g], [w] x [h] pixels: left, top, width, height, and the edges of what can be seen of it. See Showing.place. */
+fun layOut(v: View, g: View, w: Int, h: Int, to: IntArray) {
+    val kx = w / g.width.toFloat(); val ky = h / g.height.toFloat(); val q = IntArray(2); g.getLocationInWindow(q); val x = q[0]; val y = q[1]; v.getLocationInWindow(q); val r = android.graphics.Rect(); if (!v.getGlobalVisibleRect(r)) r.setEmpty()
+    // Edge by edge, so that the picture fills exactly what the page keeps empty also when the screen is drawn smaller
+    fun a(n: Int) = Math.round(n * kx)
+    fun b(n: Int) = Math.round(n * ky)
+    to[0] = a(q[0] - x); to[1] = b(q[1] - y); to[2] = a(q[0] - x + v.width) - to[0]; to[3] = b(q[1] - y + v.height) - to[1]
+    to[4] = a(r.left - x); to[5] = b(r.top - y); to[6] = a(r.right - x); to[7] = b(r.bottom - y)
+}
+
 /** The 3D theatre behind every page. Main thread only; the drawing itself is Engine, on the GL thread. */
 class World(private val act: MainActivity) {
     /** Lies under the pages. null where the phone can't draw it: pages then use their flat pictures. */
@@ -90,7 +100,7 @@ class World(private val act: MainActivity) {
     // ---- a film acted in 3D, in a page's empty view: ui/StagePicture.kt ----
     /** The one film on now. Whoever asks last gets the stage. */
     var film: Showing? = null; private set
-    private var filming = true; private val part = android.graphics.Rect()
+    private var filming = true
     /** Whether films can be acted in 3D here; otherwise pages show their photos. */
     val films get() = filming && view != null
     /** Gets the shaders for films ready, which takes a moment. */
@@ -98,10 +108,7 @@ class World(private val act: MainActivity) {
     fun film(s: Showing) { film = s; gl?.reel { put(s) } }
     fun end(s: Showing) { if (film === s) { film = null; gl?.reel { put(null) } } }
     /** Draws the film's next picture where [v] is. */
-    fun roll(s: Showing, v: View) { val g = gl ?: return; if (film !== s || g.width == 0) return
-        val kx = g.wide / g.width.toFloat(); val ky = g.high / g.height.toFloat(); g.getLocationInWindow(place); val x = place[0]; val y = place[1]; v.getLocationInWindow(place); val p = s.place
-        p[0] = ((place[0] - x) * kx).toInt(); p[1] = ((place[1] - y) * ky).toInt(); p[2] = (v.width * kx).toInt(); p[3] = (v.height * ky).toInt()
-        if (!v.getGlobalVisibleRect(part)) part.setEmpty(); p[4] = ((part.left - x) * kx).toInt(); p[5] = ((part.top - y) * ky).toInt(); p[6] = ((part.right - x) * kx).toInt(); p[7] = ((part.bottom - y) * ky).toInt(); g.requestRender() }
+    fun roll(s: Showing, v: View) { val g = gl ?: return; if (film !== s || g.width == 0) return; layOut(v, g, g.wide, g.high, s.place); g.requestRender() }
     /** A film this phone can't draw: photos from now on, but the theatre stays. */
     private fun noFilms(why: Throwable) { Log.w("Flapjaw", "no 3D films on this phone", why); Handler(Looper.getMainLooper()).post { filming = false; film = null } }
 

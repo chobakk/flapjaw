@@ -11,9 +11,11 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import com.flapjaw.game.MainActivity
 import com.flapjaw.game.T
+import com.flapjaw.game.audio.Mixer
 import com.flapjaw.game.audio.PcmPlayer
 import com.flapjaw.game.audio.msToSamples
 import com.flapjaw.game.model.Role
+import com.flapjaw.game.stage.*
 import com.flapjaw.game.ui.*
 import java.io.File
 import kotlin.concurrent.thread
@@ -21,6 +23,14 @@ import kotlin.concurrent.thread
 /** The people found in a new film. Everything here is optional: the film can be played as it is. [other] chooses another part of the video. */
 class PeopleScreen(act: MainActivity, id: String, private val other: (() -> Unit)? = null) : Layered(act), Kept {
     override val color = C.SKY
+    /** Whose voice is being heard, and how it moves the mouth. */
+    private var who = -1; private var mouth = FloatArray(0)
+    /** The faces are still being read from the film. */
+    private var looking = false
+    private val front get() = act.world.view != null && tall && !wordy
+    /** The film's people stand in front of the page as puppets, and speak when they are listened to. */
+    override val show get() = if (!front || edit.now.lengthMs == 0) Show(Place.DRESSING, color, calm = true)
+        else Show(Place.DRESSING, color, edit.now.roles.mapIndexed { i, r -> Doll(r.color, maxOf(0, C.PLAYERS.indexOf(r.color))) { if (who == i) mouth.at(player.positionMs) else 0f } }, calm = atWork || looking)
     /** Changes with every save, see [ClipStore]. */
     var id = id; private set
     private val dir get() = File(ClipStore.root(act), id)
@@ -53,7 +63,7 @@ class PeopleScreen(act: MainActivity, id: String, private val other: (() -> Unit
                 game.setRules(game.state.rules.copy(clipIds = listOf(film))); while (act.top !is LobbyScreen && act.top !is HomeScreen) act.back() } }
             else column(button(T("own.play"), C.INK, 30) { keepThen { OwnVideo.play(act, it) } }, button(T("own.room"), sp = 18) { keepThen { act.go(OpenRoomScreen(act, it)) } }, pad = 0, gap = 8)
         val head = bar(T("own.cast")).also { b -> if (undo != null) (b as android.widget.LinearLayout).addView(undo) }
-        return page(head, column(text(T(if (silent) "own.silent" else "own.cast_note"), 17, bold = true), *people.toTypedArray(), number, old, name, row(*more.toTypedArray(), gap = 8, even = true).snug().sameHeight(), pad = 0, gap = 14), foot).also { pictures(pics) }
+        return page(if (front) column(head, onStage { View(act) }.size(h = 170), pad = 0, gap = 0) else head, column(text(T(if (silent) "own.silent" else "own.cast_note"), 17, bold = true), *people.toTypedArray(), number, old, name, row(*more.toTypedArray(), gap = 8, even = true).snug().sameHeight(), pad = 0, gap = 14), foot).also { pictures(pics) }
     }
     private fun View.usable(yes: Boolean) = apply { isEnabled = yes; alpha = if (yes) 1f else 0.45f }
 
@@ -61,7 +71,7 @@ class PeopleScreen(act: MainActivity, id: String, private val other: (() -> Unit
         val long = r.cues.maxByOrNull { it.endMs - it.startMs }; val at = long?.let { (it.startMs + it.endMs) / 2 } ?: 0
         val pic = still(faces[at], portrait = true); if (at !in faces) pics += at to pic
         val hear = icon(Glyph.PLAY, T("own.listen", r.name)) {}; fun mark(kind: Int, s: String) { hear.foreground = Glyph(kind, C.INK, act.dp(1).toFloat()); hear.contentDescription = s }
-        hear.setOnClickListener { listen(hear, { mark(Glyph.PAUSE, T("editor.stop")) }, { mark(Glyph.PLAY, T("own.listen", edit.now.roles.getOrNull(i)?.name ?: "")) }) { Voices.sample(it, edit.now.roles[i].cues) } }
+        hear.setOnClickListener { listen(hear, { mark(Glyph.PAUSE, T("editor.stop")) }, { mark(Glyph.PLAY, T("own.listen", edit.now.roles.getOrNull(i)?.name ?: "")) }, i) { Voices.sample(it, edit.now.roles[i].cues) } }
         val face = FrameLayout(act).apply { addView(pic, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER)); addView(hear, FrameLayout.LayoutParams(act.dp(48), act.dp(48), Gravity.BOTTOM or Gravity.END)) }.size(132)
         val same = if (edit.now.roles.size < 2) null else button(T("own.same"), sp = 17) { same(i) }.apply { contentDescription = T("editor.merge_with", r.name) }.snug()
         val name = input(T("editor.name"), r.name, NAME_LEN) { v -> edit.set(edit.now.withRole(i) { it.copy(name = v) }, "name$i") }
@@ -71,20 +81,20 @@ class PeopleScreen(act: MainActivity, id: String, private val other: (() -> Unit
     /** The moment of each person's longest line: whoever is in the picture then is mostly the one who talks. */
     private fun pictures(want: List<Pair<Int, ImageView>>) {
         if (want.isEmpty()) return
-        val film = File(dir, "video.mp4"); val offset = edit.now.offsetMs
+        val film = File(dir, "video.mp4"); val offset = edit.now.offsetMs; looking = true
         thread(name = "faces") { try { MediaKit.frames(act, Uri.fromFile(film), want.map { it.first + offset }, 320, true) { k, b -> act.runOnUiThread { faces[want[k].first] = b; want[k].second.setImageBitmap(b) } }
-        } catch (e: Throwable) { android.util.Log.w("flapjaw", "faces", e) } }
+        } catch (e: Throwable) { android.util.Log.w("flapjaw", "faces", e) }; act.runOnUiThread { looking = false; cue() } }
     }
 
     // ---- listening ----
-    private fun hush() { val was = on; on = null; player.stop(); if (was != null) off() }
-    /** Plays what [part] makes of the film's own sound, or stops it. */
-    private fun listen(b: View, start: () -> Unit, stop: () -> Unit, part: (ShortArray) -> ShortArray) {
+    private fun hush() { val was = on; on = null; who = -1; player.stop(); if (was != null) off() }
+    /** Plays what [part] makes of the film's own sound, or stops it. [i]: the one who is heard. */
+    private fun listen(b: View, start: () -> Unit, stop: () -> Unit, i: Int = -1, part: (ShortArray) -> ShortArray) {
         val again = on === b; hush(); if (again) return
         on = b; off = stop; start(); val had = mix; val file = File(dir, "mix.pcm")
-        Work.run({ val all = had ?: Pcm.read(file); all to part(all) }, { on === b }) { r ->
+        Work.run({ val all = had ?: Pcm.read(file); val it = part(all); Triple(all, it, Mixer.mouth(it)) }, { on === b }) { r ->
             if (on !== b) return@run
-            if (r == null) { hush(); toast(T("editor.no_play")) } else { mix = r.first; player.play(r.second) { if (on === b) hush() } }
+            if (r == null) { hush(); toast(T("editor.no_play")) } else { mix = r.first; who = i; mouth = r.third; player.play(r.second) { if (on === b) hush() } }
         }
     }
     /** The first ten seconds with lines as they will sound under the players' voices. */

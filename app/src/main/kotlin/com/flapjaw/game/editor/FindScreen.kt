@@ -20,7 +20,9 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.flapjaw.game.MainActivity
 import com.flapjaw.game.T
+import com.flapjaw.game.audio.Sfx
 import com.flapjaw.game.model.Cue
+import com.flapjaw.game.stage.*
 import com.flapjaw.game.ui.*
 import java.io.File
 import java.io.FileNotFoundException
@@ -33,6 +35,8 @@ interface Kept { fun keep(b: Bundle) }
 /** The player's own video: finds its best scenes, shows them, and turns the chosen one into a film. */
 class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kept {
     override val color get() = if (step == Step.TROUBLE) C.PINK else if (step == Step.SCENES) C.TEAL else C.LILAC
+    /** The mascot is sorry when it didn't work, and there is nothing else to do for the phone. */
+    override val show get() = if (step == Step.TROUBLE) Show(Place.CINEMA, color, listOf(Doll(C.TOMATO, 1, Mood.SULK))) else super.show
     private enum class Step { LOOK, SCENES, MAKE, TROUBLE }
     private var step = Step.LOOK
     /** What can be read again and again: [picked] itself or a copy of it. */
@@ -98,7 +102,7 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
     }, { e -> val i = info; if (i == null) trouble(e) else offer(Look(picked, uri!!, i, OwnVideo.plain(i.durationMs), true)) }) { offer(it) } }
 
     private fun offer(l: Look) {
-        scenes = l.scenes; half = l.half; val pics = arrayOfNulls<Bitmap>(scenes.size); stills = pics; step = Step.SCENES; refresh()
+        scenes = l.scenes; half = l.half; val pics = arrayOfNulls<Bitmap>(scenes.size); stills = pics; step = Step.SCENES; refresh(); Sfx.play(Sfx.Kind.POP)
         thread(name = "stills") { OwnVideo.remember(act, l); try { photos(l.uri, l.scenes.map { it.stillMs }, true) { k, b -> if (stills !== pics) throw Cancelled(); act.runOnUiThread { pics[k] = b; frames.getOrNull(k)?.setImageBitmap(b) } } } catch (e: Cancelled) {} }
     }
     /** To the scenes, or to looking for them when that was left for choosing by hand. */
@@ -114,7 +118,7 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
         made[part]?.takeIf { ClipStore.get(act, it.id) != null }?.let { step = if (scenes.isEmpty()) Step.LOOK else Step.SCENES; return act.go(it) }
         shown = still ?: early.firstOrNull()
         start(Step.MAKE, { step -> OwnVideo.make(act, u, i, part, OwnVideo.fileName(act, picked)) { f -> val k = (0..3).last { f >= PARTS[it] }; step(k, (f - PARTS[k]) / (PARTS[k + 1] - PARTS[k])) } }, ::trouble) { c ->
-            step = if (scenes.isEmpty()) Step.LOOK else Step.SCENES; val p = PeopleScreen(act, c.id) { act.back(); byHand() }; made[part] = p; act.go(p)
+            step = if (scenes.isEmpty()) Step.LOOK else Step.SCENES; val p = PeopleScreen(act, c.id) { act.back(); byHand() }; made[part] = p; act.go(p); Sfx.play(Sfx.Kind.FANFARE)
         }
     }
     private fun byHand() { val u = uri ?: return; val i = info ?: return; closeSheet(); if (step == Step.LOOK) stop(); act.go(PartScreen(act, u, i) { a, b -> step = Step.MAKE; act.back(); make(a..b, null) }) }
@@ -192,7 +196,7 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
         val s = when (e) { is NoRoom -> "editor.no_room"; is TooBig -> "editor.too_big"; is OutOfMemoryError -> "editor.no_memory"; is TooShort -> "editor.too_short"; is SecurityException, is FileNotFoundException -> "own.gone"; is NotFetched -> "own.not_fetched"; is NoDecoder -> "own.no_decoder"
             else -> if (making) "editor.import_failed" else "editor.not_video" }
         val other = { pickVideo { act.replace(FindScreen(act, it)) } }
-        return page(bar(T("own.trouble")), column(PuppetView(act, C.TOMATO, 1).size(170, 170).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER }, panel(text(T(s), 20, bold = true)), pad = 0, gap = 16),
+        return page(bar(T("own.trouble")), column(onStage { PuppetView(act, C.TOMATO, 1) }.size(if (act.world.view == null) 170 else MATCH_PARENT, if (tall) 280 else 170).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER }, panel(text(T(s), 20, bold = true)), pad = 0, gap = 16),
             column(*(if (making) arrayOf(button(T("own.back"), C.INK, 24) { toScenes() }, button(T("own.another"), sp = 20) { other() })
                 else arrayOf(button(T("own.another"), C.INK, 24) { other() }, button(T("own.again"), sp = 20) { look() })), pad = 0, gap = 8))
     }
@@ -225,9 +229,9 @@ fun Screen.people(n: Int) = if (n == 0) T("own.quiet") else if (n == 1) T("own.p
 /** "0:42" alone could be a time of day. */
 fun Screen.length(ms: Int) = if (ms < 60_000) T("own.seconds", (ms + 500) / 1000) else T("own.minutes", clockText(ms))
 
-/** A picture from a film on ink: all of it in 16:9, or its middle filling 4:3 as a [portrait]. */
+/** A picture from a film in a brass frame, on ink: all of it in 16:9, or its middle filling 4:3 as a [portrait]. */
 fun Screen.still(b: Bitmap?, portrait: Boolean = false): ImageView = object : ImageView(act) { override fun onMeasure(w: Int, h: Int) = MeasureSpec.getSize(w).let { setMeasuredDimension(it, if (portrait) it * 3 / 4 else it * 9 / 16) } }.apply {
-    setBackgroundColor(C.INK); scaleType = if (portrait) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER; setImageBitmap(b); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    setBackgroundColor(C.INK); scaleType = if (portrait) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER; setImageBitmap(b); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO; framed()
 }
 
 /** Steps of a job: done, going on, still to come. */
@@ -251,10 +255,10 @@ class Mark(ctx: Context) : View(ctx) {
     fun set(far: Float, on: Boolean) { if (this.far != far || this.on != on) { this.far = far; this.on = on; invalidate() } }
     override fun onDraw(c: Canvas) {
         val x = width / 2f; val y = height / 2f; val r = minOf(x, y) - 3 * u; val done = far >= 1f && !on
-        p.style = Paint.Style.FILL; p.color = if (done) C.LIME else C.WHITE; c.drawCircle(x + 1.5f * u, y + 1.5f * u, r, p)
+        p.style = Paint.Style.FILL; p.color = if (done) C.LIME else C.PAPER; c.drawCircle(x + 1.5f * u, y + 1.5f * u, r, p)
         if (on) { p.color = C.TOMATO; c.drawArc(RectF(x - r, y - r, x + r, y + r), -90f, 360 * far.coerceIn(0.04f, 1f), true, p) }
-        p.style = Paint.Style.STROKE; p.color = C.INK; p.strokeWidth = 2.5f * u; c.drawCircle(x, y, r, p)
-        if (done) { p.strokeWidth = 4 * u; c.drawPath(Path().apply { moveTo(x - 7 * u, y); lineTo(x - 2 * u, y + 6 * u); lineTo(x + 8 * u, y - 6 * u) }, p) }
+        p.style = Paint.Style.STROKE; p.color = BRASS[2]; p.strokeWidth = 2.5f * u; c.drawCircle(x, y, r, p)
+        if (done) { p.color = C.INK; p.strokeWidth = 4 * u; c.drawPath(Path().apply { moveTo(x - 7 * u, y); lineTo(x - 2 * u, y + 6 * u); lineTo(x + 8 * u, y - 6 * u) }, p) }
     }
 }
 
@@ -265,9 +269,9 @@ class TalkStrip(ctx: Context, private val talk: List<List<Cue>>, private val len
     override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), ((if (talk.size == 1) 22 else 8 + 13 * talk.size) * u).toInt())
     override fun onDraw(c: Canvas) {
         val l = 2 * u; val r = width - 2 * u; val b = height - 2 * u; val h = (b - l - 4 * u) / talk.size; fun x(ms: Int) = l + (r - l) * ms.coerceIn(0, length) / length
-        fill.color = C.WHITE; c.drawRect(l, l, r, b, fill)
+        fill.color = C.VELVET; c.drawRect(l, l, r, b, fill)
         talk.forEachIndexed { i, cues -> val y = l + 2 * u + i * h; fill.color = colors[i % colors.size]; for (q in cues) c.drawRect(x(q.startMs), y + u, maxOf(x(q.endMs), x(q.startMs) + 2 * u), y + h - u, fill) }
         c.drawRect(l, l, r, b, ink)
-        if (head >= 0) { fill.color = C.INK; c.drawRect(x(head) - 1.5f * u, l, x(head) + 1.5f * u, b, fill) }
+        if (head >= 0) { fill.color = C.PAPER; c.drawRect(x(head) - 1.5f * u, l, x(head) + 1.5f * u, b, fill) }
     }
 }

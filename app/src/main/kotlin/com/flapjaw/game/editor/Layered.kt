@@ -14,6 +14,8 @@ import com.flapjaw.game.T
 import com.flapjaw.game.audio.*
 import com.flapjaw.game.model.Clip
 import com.flapjaw.game.model.Role
+import com.flapjaw.game.stage.Place
+import com.flapjaw.game.stage.Show
 import com.flapjaw.game.ui.*
 import java.io.File
 import kotlin.concurrent.thread
@@ -21,6 +23,10 @@ import kotlin.concurrent.thread
 /** A screen that can lay a sheet or a progress card over its page. */
 abstract class Layered(act: MainActivity) : Screen(act) {
     override val music get() = false
+    /** Out of focus: videos and voices need the phone's power here. */
+    override val show: Show get() = Show(Place.CINEMA, color, calm = true)
+    /** A [task] is running. */
+    protected var atWork = false; private set(on) { field = on; cue() }
     private var layer: FrameLayout? = null
     private var shade: View? = null
     private var stopJob: (() -> Unit)? = null
@@ -31,9 +37,9 @@ abstract class Layered(act: MainActivity) : Screen(act) {
     fun sheet(box: View) {
         closeSheet(); val l = layer ?: return
         l.getChildAt(0).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        val s = FrameLayout(act).apply { setBackgroundColor(0xCC1C1633.toInt()); isClickable = true; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+        val s = FrameLayout(act).apply { setBackgroundColor(C.NIGHT.alpha(0.82f)); isClickable = true; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
         s.addView(scroll(FrameLayout(act).apply { addView(box, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER).apply { val m = act.dp(16); setMargins(m, m, m, m) }) }))
-        shade = s; l.addView(s)
+        shade = s; l.addView(s); box.drop(); if (act.moves()) { s.alpha = 0f; s.animate().alpha(1f).setDuration(140) }
     }
     fun closeSheet() {
         shade?.let { act.hideKeyboard(); layer?.removeView(it); layer?.getChildAt(0)?.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO }; shade = null
@@ -48,9 +54,9 @@ abstract class Layered(act: MainActivity) : Screen(act) {
      */
     fun <R : Any> task(label: String, work: (step: (String, Float) -> Unit) -> R, stoppable: Boolean = true, then: (R?, Throwable?) -> Unit) {
         val say = text(label, 19, bold = true); val bar = Bar(act)
-        var off = false; canStop = stoppable
+        var off = false; canStop = stoppable; atWork = true
         sheet(panel(*listOfNotNull(say, bar.size(h = 28), if (stoppable) button(T("app.cancel")) { stopJob?.invoke() } else null).toTypedArray(), gap = 16))
-        stopJob = { off = true; stopJob = null; closeSheet() }
+        stopJob = { off = true; stopJob = null; atWork = false; closeSheet() }
         var last = 0L
         thread(name = "clip work", priority = Thread.NORM_PRIORITY - 1) {
             var r: R? = null; var bad: Throwable? = null
@@ -60,7 +66,7 @@ abstract class Layered(act: MainActivity) : Screen(act) {
                 val now = System.nanoTime()
                 if (now - last > 50_000_000) { last = now; act.runOnUiThread { say.text = s; bar.part = f } }
             } } catch (e: Throwable) { bad = e; if (e !is Cancelled) android.util.Log.w("flapjaw", "clip work", e) }
-            act.runOnUiThread { if (!off) { stopJob = null; closeSheet(); then(r, bad) } }
+            act.runOnUiThread { if (!off) { stopJob = null; atWork = false; closeSheet(); then(r, bad) } }
         }
     }
 
@@ -111,20 +117,19 @@ class Glyph(private val kind: Int, private val color: Int, private val u: Float)
     @Deprecated("platform") override fun getOpacity() = PixelFormat.TRANSLUCENT
 }
 
-/** Progress as a filling strip. */
+/** Progress as a tube that fills with light. */
 class Bar(ctx: Context) : View(ctx) {
     var part = 0f; set(v) { field = v.coerceIn(0f, 1f); invalidate() }
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val u = ctx.dp(1).toFloat()
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }; private val u = ctx.dp(1).toFloat()
     override fun onDraw(c: Canvas) {
-        val w = width - 4 * u; val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
-        p.style = Paint.Style.FILL; p.color = C.TOMATO
-        if (rtl) c.drawRect(2 * u + w * (1 - part), 4 * u, width - 2 * u, height - u, p) else c.drawRect(2 * u, 4 * u, 2 * u + w * part, height - u, p)
-        p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f * u; p.color = C.INK; c.drawRect(2 * u, 2 * u, width - 2 * u, height - 3 * u, p)
+        val y = height / 2f; val a = 9 * u; val b = width - 9 * u; val from = if (layoutDirection == LAYOUT_DIRECTION_RTL) b else a
+        p.color = BRASS[2]; p.strokeWidth = 18 * u; c.drawLine(a, y, b, y, p); p.color = C.INK; p.strokeWidth = 14 * u; c.drawLine(a, y, b, y, p)
+        p.color = C.MUSTARD; p.strokeWidth = 8 * u; c.drawLine(from, y, from + (a + b - 2 * from) * part, y, p)
     }
 }
 
 class Slider(ctx: Context, value: Float, label: String, onChange: (Float) -> Unit) : SeekBar(ctx) {
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val u = ctx.dp(1).toFloat()
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }; private val u = ctx.dp(1).toFloat()
     private val knob = Ticket(C.TOMATO, u, 2f, 5f)
     init {
         max = 100; progress = (value * 100).toInt(); contentDescription = label; background = null
@@ -139,8 +144,7 @@ class Slider(ctx: Context, value: Float, label: String, onChange: (Float) -> Uni
     override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), context.dp(52))
     override fun onDraw(c: Canvas) {
         val y = height / 2f; val l = paddingLeft.toFloat(); val r = width - l; val x = l + (r - l) * progress / max
-        p.style = Paint.Style.FILL; p.color = C.WHITE; c.drawRect(l, y - 7 * u, r, y + 7 * u, p); p.color = C.MUSTARD; c.drawRect(l, y - 7 * u, x, y + 7 * u, p)
-        p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f * u; p.color = C.INK; c.drawRect(l, y - 7 * u, r, y + 7 * u, p)
+        p.color = BRASS[2]; p.strokeWidth = 13 * u; c.drawLine(l, y, r, y, p); p.color = C.INK; p.strokeWidth = 10 * u; c.drawLine(l, y, r, y, p); p.color = C.MUSTARD; p.strokeWidth = 5 * u; c.drawLine(l, y, x, y, p)
         knob.setBounds((x - 15 * u).toInt(), (y - 22 * u).toInt(), (x + 17 * u).toInt(), (y + 24 * u).toInt()); knob.draw(c)
     }
 }
@@ -176,7 +180,7 @@ fun makeStill(ctx: Context, dir: File, roles: List<Role>, offsetMs: Int) = Media
 /** One picture from a clip, for lists. Video stills are made once and kept next to the clip. */
 fun poster(ctx: Context, clip: Clip): View {
     val at = firstLine(clip.roles)
-    val dir = clip.dir ?: return StageView(ctx).apply { load(clip); still(at) }
+    val dir = clip.dir ?: return StageView(ctx).apply { load(clip); still(at); framed() }
     return object : ImageView(ctx) { override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), MeasureSpec.getSize(w) * 3 / 4) }.apply {
         setBackgroundColor(C.INK); scaleType = ImageView.ScaleType.FIT_CENTER
         val had = posters.get(clip.id); if (had != null) setImageBitmap(had) else posterWork.execute {
@@ -184,5 +188,6 @@ fun poster(ctx: Context, clip: Clip): View {
             val b = try { val f = File(dir, "still.jpg"); if (!f.exists()) makeStill(ctx, dir, clip.roles, ClipStore.offsetMs(ctx, dir)); f.readBytes().let { BitmapFactory.decodeByteArray(it, 0, it.size) } } catch (e: Throwable) { null }
             if (b != null) { posters.put(clip.id, b); post { setImageBitmap(b) } }
         }
+        framed()
     }
 }

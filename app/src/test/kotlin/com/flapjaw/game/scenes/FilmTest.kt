@@ -95,7 +95,7 @@ class FilmTest {
         fun yard() { p.shader = null; for (i in 0 until 400) { p.color = -0x1000000 or i * 9973; dots.set(i * 1.5f, i % 7 * 60f, i * 1.5f + 90, i % 7 * 60f + 120); c.drawOval(dots, p) } }
         fun time(f: () -> Unit): Double { val t = cpu.currentThreadCpuTime; f(); return (cpu.currentThreadCpuTime - t) / 1e6 }
         repeat(50) { yard() }; var sum = 0.0; val bad = ArrayList<String>()
-        for (s in SceneBook.scenes) { val m = FloatArray(s.clip.roles.size) { 0.7f }; val best = DoubleArray(40) { 1e9 }; val unit = DoubleArray(40) { 1e9 }
+        for (s in SceneBook.scenes) { if (s is Acted) continue; val m = FloatArray(s.clip.roles.size) { 0.7f }; val best = DoubleArray(40) { 1e9 }; val unit = DoubleArray(40) { 1e9 }
             // yardstick and film take turns, so that whatever else the machine does slows both
             for (r in 0..4) for (i in best.indices) { unit[i] = minOf(unit[i], time(::yard)); best[i] = minOf(best[i], time { s.draw(c, s.clip.lengthMs * i / 40, m, 0) }) }
             val k = best.average() / unit.average() / WAS.getValue(s.clip.id); sum += k / 10

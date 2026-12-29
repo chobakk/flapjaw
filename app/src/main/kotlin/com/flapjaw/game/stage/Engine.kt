@@ -338,7 +338,8 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
         if (!shut) scene(l)
         if (!cutout && (rail.x < .995f || hem.x < .995f)) curtain()
         val blur = blur; val hazy = blur != null && !shut && focus[3] > 0
-        gl.invalidateFramebuffer(G.GL_FRAMEBUFFER, if (hazy) none else onlyDepth)
+        // Never with an empty list: that kills the Android emulator
+        if (!hazy) gl.invalidateFramebuffer(G.GL_FRAMEBUFFER, onlyDepth)
         gl.disable(G.GL_DEPTH_TEST); gl.disable(G.GL_CULL_FACE); val soft = glow; val rise = rise
         if (hazy && blur != null) { gl.useProgram(far.id); texture(far, "uDeep", 1, big.depth); gl.uniform4fv(far.at.getValue("uFocus"), 1, focus); var from = big
             for (i in 0..1) { into(blur[i]); texture(far, "uPic", 0, from.color); px(far, 1f / big.w, 1f / big.h, big.h / 1000f * if (i == 0) 5f else 9f, i.toFloat()); cover(); from = blur[i] } }
