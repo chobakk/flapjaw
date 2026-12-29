@@ -83,6 +83,12 @@ jobs:
         run: |
           adb uninstall com.flapjaw.game.devicetest || true
           python3 tools/phone_test.py --apk build/flapjaw.apk --fresh --video build/videos/turned.mp4
+      - name: Pictures as text, for readers who only get this log
+        if: always()
+        run: |
+          sudo apt-get install -y -qq imagemagick > /dev/null; cd build/phone
+          montage -label '%t' ./*.png -resize 300x -tile 7x3 -geometry +4+4 -background white sheet-%02d.jpg
+          for f in sheet-*.jpg; do mogrify -quality 60 "$f"; echo "BEGIN $f"; base64 -w 4000 "$f"; echo "END $f"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "phone-${{ matrix.api }}", path: "build/phone/\nemulator.log" }
