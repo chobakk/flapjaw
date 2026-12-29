@@ -260,7 +260,7 @@ class UiTest {
         val only = voice(clip.lengthMs); for (w in open) only.fill(0, msToSamples(w.first), msToSamples(w.last + 1)); r.took(only); settle(); sees("review.missed")
         tap("review.redo"); val hush = Shot.hush(); var n = 0; while (r.step == RecordScreen.Step.COUNT && n++ < 200) ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS); assertEquals(RecordScreen.Step.TAPE, r.step)
         fun up() = listOf("tape.on", "tape.off").filter { find(T(it)) != null } // find() skips what is hidden
-        r.follow(open[0].first + 5); val on = up(); r.follow(open.last().last + 5); val off = up(); shot("11-record-off", still = true); hush.countDown()
+        r.follow(open[0].first + 5); val on = up(); r.follow(open.last().last + 5); val off = up(); act.root.run { measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)); layout(0, 0, width, height) }; shot("11-record-off", still = true); hush.countDown()
         assertEquals(listOf("tape.on"), on); assertEquals(listOf("tape.off"), off)
     }
 
