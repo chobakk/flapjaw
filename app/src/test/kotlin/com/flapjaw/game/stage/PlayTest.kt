@@ -1,0 +1,49 @@
+package com.flapjaw.game.stage
+
+import com.flapjaw.game.Shot
+import com.flapjaw.game.scenes.Acted
+import com.flapjaw.game.scenes.SceneBook
+import com.flapjaw.game.scenes.Stills
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.io.File
+
+/** Every film acted in 3D, without a graphics chip: the acting is the same however one gets to a moment, and the projector says only things that make sense. */
+@RunWith(RobolectricTestRunner::class)
+class PlayTest {
+    private val films get() = SceneBook.scenes.filterIsInstance<Acted>()
+    private fun voices(p: Play, t: Float) = FloatArray(8) { if (it < p.roles) p.said(it, t) else 0f }
+    /** Everything that says how the picture looks. */
+    private fun picture(p: Play, f: Frame, t: Float): FloatArray { p.reach(t, voices(p, t)); f.clear(); p.picture(f, t)
+        return p.cast.flatMap { it.bones.m.asList() + it.bones.bend.asList() }.toFloatArray() + p.set.flatMap { it.bones.m.asList() }.toFloatArray() + f.eye + f.at + f.lamps.v + f.puffs.v.copyOf(f.puffs.n * 12) }
+
+    @Test fun sameActingAfterJumpingAround() { Shot.app(); for (s in films) { val c = s.clip; val p = s.play().apply { build() }; val f = Frame()
+        assertEquals(c.id, c.roles.map { r -> r.cues.flatMap { listOf(it.startMs, it.endMs) } }, p.cues.map { it.toList() })
+        // A second one plays straight through; the first jumps back and forth
+        val q = s.play().apply { build() }; val end = c.lengthMs / 1000f; val moments = listOf(.13f, .37f, .52f, .81f, .97f).map { it * end }
+        fun quiet(x: Play, t: Float) = run { x.reach(t, FloatArray(8)); f.clear(); x.picture(f, t); x.cast.flatMap { it.bones.m.asList() } }
+        val straight = moments.map { quiet(q, it) }
+        for (i in listOf(3, 0, 4, 1, 2)) assertEquals("${c.id} at ${moments[i]}", straight[i], quiet(p, moments[i]))
+        val r = s.play().apply { build() }
+        for (ms in 0..c.lengthMs step 50) { val v = picture(r, f, ms / 1000f); assertTrue("${c.id} at $ms", v.all { it.isFinite() }); assertTrue("${c.id} at $ms: ${f.puffs.n} puffs", f.puffs.n < Puffs.MAX) }
+        for (t in p.set) { assertTrue("parts", t.bones.n <= BONES); assertTrue("corners", t.mesh.solid.corners.capacity() / 24 < 65536) }
+    } }
+
+    @Test fun projectorOnEveryLevelAndAfterLosingTheChip() { Shot.app(); val s = films.first(); val p = s.play().apply { build() }; val out = File.createTempFile("calls", ".txt")
+        val r = Recorder(out); r.canvas(540, 1170); val e = Projector(r) { Takes.shape(it) }; var house = 0; var first = 0
+        val on = Showing(p, p.roles).also { it.onFirst = { first++ } }; intArrayOf(0, 200, 540, 405, 0, 250, 540, 605).copyInto(on.place); e.put(on)
+        for (l in Engine.LEVELS.indices) for (i in 0..1) { on.ms = 4000 + l * 40 + i * 16; e.show(540, 1170, l, false, .016f) { house++ } }
+        assertEquals("the still theatre is drawn once", 1, house); assertEquals(1, first)
+        assertFalse("somebody has a pointer", on.marks[0].isNaN())
+        e.lost(); on.ms = 5000; e.show(540, 1170, 1, true, .016f) { house++ }; assertEquals(2, house)
+        e.put(null); e.show(540, 1170, 1, true, .016f) { house++ }; assertEquals(2, house)
+        r.close(); out.delete()
+    }
+
+    /** Pages and phones without 3D show photos; each needs its pointer wherever somebody speaks. */
+    @Test fun photosShip() { val act = Shot.app(); Stills.load(act); for (s in films) { val c = s.clip; val r = Stills.reel(c.id); assertNotNull("tools/glview/stills.sh ${c.id}", r); r!!
+        for (i in r.at.indices) assertNotNull("${c.id} $i", Stills.photo(c.id, i)); assertTrue(r.at.toList().zipWithNext().all { (a, b) -> b - a in 1..1700 })
+        c.roles.forEachIndexed { k, role -> for (q in role.cues) { val i = r.near((q.startMs + q.endMs) / 2); assertTrue("${c.id} ${role.name} at ${r.at[i]}", r.at[i] in q.startMs - 100..q.endMs + 100 && !r.marks[i][k * 2].isNaN()) } } } }
+}

@@ -63,6 +63,25 @@ class World(private val act: MainActivity) {
     fun burst(b: Burst) {}
     /** Draws the curtain over the 3D picture or opens it; [then] runs when it has arrived (at once without [view]). */
     fun curtain(shut: Boolean, then: () -> Unit = {}) = then()
+
+    // ---- a film acted in 3D, in a page's empty view: ui/StagePicture.kt ----
+    /** The one film on now. Whoever asks last gets the stage. */
+    var film: Showing? = null; private set
+    private var filming = true; private val part = android.graphics.Rect()
+    /** Whether films can be acted in 3D here; otherwise pages show their photos. */
+    val films get() = filming && view != null
+    /** Gets the shaders for films ready, which takes a moment. */
+    fun warm() { gl?.reel { warm() } }
+    fun film(s: Showing) { film = s; gl?.reel { put(s) } }
+    fun end(s: Showing) { if (film === s) { film = null; gl?.reel { put(null) } } }
+    /** Draws the film's next picture where [v] is. */
+    fun roll(s: Showing, v: View) { val g = gl ?: return; if (film !== s || g.width == 0) return
+        val kx = g.wide / g.width.toFloat(); val ky = g.high / g.height.toFloat(); g.getLocationInWindow(place); val x = place[0]; val y = place[1]; v.getLocationInWindow(place); val p = s.place
+        p[0] = ((place[0] - x) * kx).toInt(); p[1] = ((place[1] - y) * ky).toInt(); p[2] = (v.width * kx).toInt(); p[3] = (v.height * ky).toInt()
+        if (!v.getGlobalVisibleRect(part)) part.setEmpty(); p[4] = ((part.left - x) * kx).toInt(); p[5] = ((part.top - y) * ky).toInt(); p[6] = ((part.right - x) * kx).toInt(); p[7] = ((part.bottom - y) * ky).toInt(); g.requestRender() }
+    /** A film this phone can't draw: photos from now on, but the theatre stays. */
+    private fun noFilms(why: Throwable) { Log.w("Flapjaw", "no 3D films on this phone", why); Handler(Looper.getMainLooper()).post { filming = false; film = null } }
+
     fun resume() { gl?.onResume(); talk(true) }
     fun pause() { gl?.onPause(); talk(false) }
     private fun talk(on: Boolean) { lips.off(); if (on && gl != null && now?.run { !calm && cast.any { it.jaw != null } } == true) lips.on() }
@@ -93,6 +112,9 @@ class World(private val act: MainActivity) {
         // Shapes take a moment to model; a puppet comes on as soon as its own is ready
         @Volatile private var ready = arrayOfNulls<Solid>(8)
         val engine = Engine(PhoneGl()) { ready[it] }
+        private val projector = Projector(PhoneGl()) { ready[it] }
+        /** The size of what is drawn, which may be less than the view's. */
+        @Volatile var wide = 0; @Volatile var high = 0
         private val hz = act.windowManager.defaultDisplay.refreshRate.coerceIn(30f, 240f)
         /** 60 pictures a second are plenty: fast screens get every second or third of theirs. */
         private val beat = maxOf(1, (hz / 55).toInt()) / hz
@@ -124,7 +146,9 @@ class World(private val act: MainActivity) {
                 val room = Rooms.stage(); later { set += room } } catch (e: Throwable) { fail(e) } }, "clay").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 }.start()
         }
         /** On the GL thread, and then draws at least once. A change of page may cost a few slow frames; those don't count. */
-        fun later(job: Engine.() -> Unit) { queueEvent { if (!dead) { engine.job(); pace.rest() } }; requestRender() }
+        fun later(job: Engine.() -> Unit) { queueEvent { if (!dead) { engine.job(); pace.rest(); projector.stale = true } }; requestRender() }
+        /** The same for the projector. */
+        fun reel(job: Projector.() -> Unit) { queueEvent { if (!dead) try { projector.job(); pace.rest() } catch (e: Throwable) { noFilms(e) } }; requestRender() }
 
         override fun onAttachedToWindow() { super.onAttachedToWindow(); viewTreeObserver.addOnPreDrawListener(this) }
         override fun onDetachedFromWindow() { viewTreeObserver.removeOnPreDrawListener(this); super.onDetachedFromWindow() }
@@ -134,12 +158,16 @@ class World(private val act: MainActivity) {
             val s = minOf(w, h); if (s > 1080) post { holder.setFixedSize((w * 1080L / s).toInt(), (h * 1080L / s).toInt()) } else if (s > 0) post { holder.setSizeFromLayout() } }
 
         private inline fun safe(job: () -> Unit) { if (!dead) try { job() } catch (e: Throwable) { dead = true; fail(e) } }
-        override fun onSurfaceCreated(g: GL10?, c: EGLConfig?) = safe { frames = 0; engine.start() }
-        override fun onSurfaceChanged(g: GL10?, w: Int, h: Int) = safe { engine.level = pace.level; engine.resize(w, h); pace.rest() }
+        override fun onSurfaceCreated(g: GL10?, c: EGLConfig?) = safe { frames = 0; engine.start(); projector.lost() }
+        override fun onSurfaceChanged(g: GL10?, w: Int, h: Int) = safe { engine.level = pace.level; engine.resize(w, h); pace.rest(); wide = w; high = h; projector.stale = true }
         override fun onDrawFrame(g: GL10?) = safe {
             val calm = now?.calm ?: true
-            if (!calm) { val wait = last + (beat * .97e9f).toLong() - System.nanoTime(); if (hz > 75 && wait > 1_000_000) Thread.sleep(wait / 1_000_000) }
+            val film = projector.showing
+            if (!calm || film != null) { val wait = last + (beat * .97e9f).toLong() - System.nanoTime(); if (hz > 75 && wait > 1_000_000) Thread.sleep(wait / 1_000_000) }
             val t = System.nanoTime(); val dt = ((t - last) / 1e9f).coerceIn(0f, .1f); last = t
+            if (film != null) {
+                try { projector.show(wide, high, pace.level, !calm, dt) { engine.step(minOf(.1f, if (calm) dt else dt * 2), jaws); engine.draw() } } catch (e: Throwable) { noFilms(e); projector.put(null); requestRender() }
+                if (pace.frame(dt)) engine.level = pace.level; return@safe }
             engine.step(dt, jaws); engine.draw(); frames++
             if (frames == 2) { val e = GLES30.glGetError(); check(e == 0) { "GL error $e" } }
             if (frames == 12 && engine.blank()) error("the picture stays black")

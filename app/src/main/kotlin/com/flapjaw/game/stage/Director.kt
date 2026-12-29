@@ -59,9 +59,9 @@ abstract class Play(vararg val cues: IntArray) {
     fun mark(marks: FloatArray, roles: Int, see: FloatArray) { for (i in 0 until min(roles, marks.size / 2)) { val a = cast[i]; val b = a.bones; val y = crown(i)
         val px = b.x(B.HEAD, 0f, y, 0f); val py = b.y(B.HEAD, 0f, y, 0f); val pz = b.z(B.HEAD, 0f, y, 0f)
         for (k in 0..3) head[k] = see[k] * px + see[4 + k] * py + see[8 + k] * pz + see[12 + k]
-        val x = head[0] / head[3]; val v = head[1] / head[3]; val out = head[3] <= 0 || a.here.x < .1f || abs(x) > 1.25f || abs(v) > 1.35f
+        val x = head[0] / head[3]; val v = head[1] / head[3]; val out = head[3] <= 0 || a.here.x < .1f || abs(x) > 1.25f || v < -1.1f || v > 3f
         marks[i * 2] = if (out) Float.NaN else x * .5f + .5f; marks[i * 2 + 1] = if (out) Float.NaN else .5f - v * .5f } }
-    /** Height over the mouth at which the pointer hangs, in the puppet's own measure. */
+    /** Height over the mouth at which the pointer hangs, in the puppet's own measure. Above the picture it slides down to the edge. */
     open fun crown(i: Int) = 1.75f
 }
 private val NONE = FloatArray(0)

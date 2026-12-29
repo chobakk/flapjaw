@@ -32,7 +32,7 @@ class MainActivity : Activity() {
         super.onCreate(b)
         prefs = Prefs(this)
         T.load(this, prefs.language)
-        volumeControlStream = android.media.AudioManager.STREAM_MUSIC; Sfx.load(this); com.flapjaw.game.ui.Puppet.load(this)
+        volumeControlStream = android.media.AudioManager.STREAM_MUSIC; Sfx.load(this); com.flapjaw.game.ui.Puppet.load(this); com.flapjaw.game.scenes.Stills.load(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         root = FrameLayout(this)
         world = World(this)

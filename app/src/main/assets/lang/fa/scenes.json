@@ -1,4 +1,13 @@
 {
+"scenes.nobody.title":"اینجا کسی زندگی نمی‌کنه",
+"scenes.nobody.premise":"فرمانده یک سیارهٔ خالی را صاحب می‌شود. سیاره فقط خواب بود.",
+"scenes.nobody.commander":"فرمانده","scenes.nobody.commander.blurb":"شجاع، پرسروصدا، و عکس خودش روی پرچم است.",
+"scenes.nobody.commander.1":"بگو این سیاره مال توست","scenes.nobody.commander.2":"چکش بزن و پز بده","scenes.nobody.commander.3":"خیلی مؤدبانه عذرخواهی کن","scenes.nobody.commander.4":"این تپه هم مال تو!",
+"scenes.nobody.cadet":"وردست","scenes.nobody.cadet.blurb":"همه‌چیز را می‌شنود. کسی به حرفش گوش نمی‌دهد.",
+"scenes.nobody.cadet.1":"بگو زمین نفس می‌کشد","scenes.nobody.cadet.2":"همه‌اش تقصیر او بود!","scenes.nobody.cadet.3":"وسط فضا جیغ بزن",
+"scenes.nobody.planet":"سیاره","scenes.nobody.planet.blurb":"هزار سال خوابیده بود. بدخواب شده.",
+"scenes.nobody.planet.1":"کی روی سرت چکش می‌زند؟","scenes.nobody.planet.2":"آ... آ... آپچه!","scenes.nobody.planet.3":"وای نه، دوباره دارد می‌آید...",
+
  "scenes.rent.title": "موعد اجاره",
  "scenes.rent.premise": "فانوس دریایی مال ماه است. نگهبان اجاره را نداده.",
  "scenes.rent.moon": "ماه",

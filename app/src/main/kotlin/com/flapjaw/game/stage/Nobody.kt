@@ -15,8 +15,10 @@ import kotlin.math.sqrt
  * "Nobody Lives Here": a captain and his rabbit claim an empty planet, which turns out to be somebody's head.
  * The planet is a puppet head [S] times life size; its crown is the ground at height 0, its face looks along +z.
  */
-class Nobody : Play(intArrayOf(2700, 5100, 7900, 9800, 16050, 17500, 23500, 24900), intArrayOf(5500, 7500, 14300, 15900, 21400, 22900), intArrayOf(12150, 14000, 18700, 21200, 25300, 26750)) {
+class Nobody : Play(*CUES) {
     companion object {
+        /** The captain, the rabbit, the planet. */
+        val CUES = arrayOf(intArrayOf(2700, 5100, 7900, 9800, 16050, 17500, 23500, 24900), intArrayOf(5500, 7500, 14300, 15900, 21400, 22900), intArrayOf(12150, 14000, 18700, 21200, 25300, 26750)); const val LENGTH = 27_000
         private const val CAP = 0; private const val CADET = 1; private const val PLANET = 2
         /** How much bigger the planet's head is than the captain's. */
         private const val S = 16f
@@ -38,6 +40,7 @@ class Nobody : Play(intArrayOf(2700, 5100, 7900, 9800, 16050, 17500, 23500, 2490
     private lateinit var head: Mesh; private lateinit var rocket: Prop; private lateinit var flag: Prop; private lateinit var hammer: Prop; private lateinit var giants: Prop; private lateinit var rocks: Prop
     private lateinit var glassA: Prop; private lateinit var glassB: Prop; private lateinit var packA: Prop; private lateinit var packB: Prop
     override fun body(i: Int) = if (i == PLANET) head else null
+    override fun crown(i: Int) = if (i == PLANET) 1.05f else 1.75f
     override fun grain(i: Int) = if (i == PLANET) 3.2f else 1f
 
     /** x, y, z on the head, width, depth. */

@@ -50,7 +50,7 @@ class Cinema(private val s: Screen, private val clip: Clip, private val film: Fi
 
     fun full(on: Boolean) {
         if (full == on) return
-        full = on
+        full = on; stage.wide = on
         s.act.requestedOrientation = if (on) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         s.act.window.decorView.systemUiVisibility = if (on) View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION else 0
         rest.forEach { it.visibility = if (on) View.GONE else View.VISIBLE }; exit.visibility = if (on) View.VISIBLE else View.GONE
@@ -115,6 +115,7 @@ class PremiereScreen(g: Game) : GameScreen(g) {
         if (loaded?.first == i || making == i) return
         asked = since; making = i
         val c = session.clip(f.clipId)
+        c?.let { StagePicture.warm(act, it) }
         val voices = voices(f)
         val missing = c == null || f.parts.any { it.playerId >= 0 && it.id !in voices }
         if (missing && !session.isHost && SystemClock.uptimeMillis() - since < 12_000) {
@@ -199,7 +200,7 @@ class ReplayScreen(act: com.flapjaw.game.MainActivity, private val reel: Reel) :
     }
     private fun play() { cinema?.stop(); ended = false; refresh(); pcm?.let { p -> val c = cinema; c?.play(p, reel.mouths) { if (cinema === c) end() } } }
     private fun end() { cinema?.stop(); cinema = null; ended = true; refresh() }
-    override fun onShow() { if (pcm == null) Work.run({ Codec.decode(reel.file.readBytes()) }) { if (visible) { pcm = it?.takeIf { x -> x.isNotEmpty() }; failed = pcm == null; if (failed) refresh() else play() } } }
+    override fun onShow() { StagePicture.warm(act, reel.clip); if (pcm == null) Work.run({ Codec.decode(reel.file.readBytes()) }) { if (visible) { pcm = it?.takeIf { x -> x.isNotEmpty() }; failed = pcm == null; if (failed) refresh() else play() } } }
     override fun onHide() { cinema?.stop(); cinema = null }
     override fun paused() { if (cinema != null) end() }
     override fun backPressed(): Boolean = (cinema?.full == true).also { if (it) cinema?.full(false) }

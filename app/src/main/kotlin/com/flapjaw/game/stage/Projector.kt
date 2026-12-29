@@ -110,6 +110,8 @@ class Projector(private val gl: Gl, private val shape: (Int) -> Solid?) {
     /** Everything on the chip is gone. */
     fun lost() { ready = false; for (m in sent) m.array = 0; sent.clear(); big = null; dark = null; glow = null; rise = null; soft = null; hazy = null; house = 0; size = 0 }
 
+    /** Compiles the shaders ahead of the first film. */
+    fun warm() { if (!ready) start() }
     /** Another film, or none: lets go of what the last one had on the chip. */
     fun put(s: Showing?) {
         for (m in sent) { gl.deleteVertexArray(m.array); gl.deleteBuffer(m.buffers[0]); gl.deleteBuffer(m.buffers[1]); m.array = 0 }; sent.clear()

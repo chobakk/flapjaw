@@ -1,4 +1,13 @@
 {
+"scenes.nobody.title":"Nobody Lives Here",
+"scenes.nobody.premise":"A commander claims an empty planet. The planet was asleep.",
+"scenes.nobody.commander":"The Commander","scenes.nobody.commander.blurb":"Brave, loud, and on the flag himself.",
+"scenes.nobody.commander.1":"Claim this planet as yours","scenes.nobody.commander.2":"Boast while you hammer","scenes.nobody.commander.3":"Say sorry. Very politely","scenes.nobody.commander.4":"Claim this hill too",
+"scenes.nobody.cadet":"The Cadet","scenes.nobody.cadet.blurb":"Hears everything. Nobody listens to her.",
+"scenes.nobody.cadet.1":"Say the ground is breathing","scenes.nobody.cadet.2":"It was all him!","scenes.nobody.cadet.3":"Scream through space",
+"scenes.nobody.planet":"The Planet","scenes.nobody.planet.blurb":"Slept for a thousand years. Not a morning person.",
+"scenes.nobody.planet.1":"Who is hammering on your head?","scenes.nobody.planet.2":"Ah... ah... ACHOO!","scenes.nobody.planet.3":"Oh no. Not again...",
+
 "scenes.rent.title":"The Rent Is Due",
 "scenes.rent.premise":"The moon owns the lighthouse. The keeper has not paid.",
 "scenes.rent.moon":"The Moon","scenes.rent.moon.blurb":"A landlord with no patience and a very long bill.",

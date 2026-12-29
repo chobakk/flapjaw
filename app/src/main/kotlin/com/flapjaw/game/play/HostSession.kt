@@ -215,6 +215,8 @@ class HostSession(gear: Gear, private val hub: Hub?, rnd: Random = Random.Defaul
         wanted[id] = hashSetOf(p.id)
         main.postDelayed({
             val to = wanted.remove(id).orEmpty(); val c = clip(id)
+            // A film of ours that an older version of the game doesn't have: a byte that is no film makes that phone pass its parts on instead of waiting
+            if (!over && c?.kind == ClipKind.DRAWN) hub?.send(to, Blob(JSONObject().put("kind", "clip").put("id", id), 1) { java.io.ByteArrayInputStream(ByteArray(1)) })
             if (!over && c?.kind == ClipKind.VIDEO) work {
                 val f = packs[id]?.takeIf { it.exists() } ?: runCatching { gear.pack(c) }.getOrNull()?.also { packs[id] = it }
                 if (f != null && f.length() in 1..MAX_FLAP) hub?.send(to, Blob(JSONObject().put("kind", "clip").put("id", id), f.length()) { f.inputStream() })
