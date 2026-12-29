@@ -147,8 +147,7 @@ class Phone:
             if 'tune' in all_: end = max(end, time.time() + 8)  # the tune is still being written, once after installing
             if time.time() > end: break
             time.sleep(1)
-        print('\n'.join([' '.join(sorted(all_))] + [l for l in self.sh('dumpsys audio').splitlines() if 'usage=USAGE' in l or 'mode' in l.lower()][-40:] + self.sh('logcat -d -v time -s flapjaw AudioTrack').splitlines()[-40:]))
-        raise Broken('%s is %s' % (what, 'silent' if want else 'not silent'))
+        raise Broken('%s is %s. Threads: %s' % (what, 'silent' if want else 'not silent', ' '.join(sorted(all_))))
 
     def allow(self):
         """The system's own permission question."""
