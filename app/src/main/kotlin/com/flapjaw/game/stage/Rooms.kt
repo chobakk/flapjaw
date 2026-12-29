@@ -17,6 +17,12 @@ class Frame {
     var back = -1f
     /** Colour of the page, linear. */
     val tint = FloatArray(3)
+    /** Where the page shows its film (middle, half size, -1..1 of the picture), and how far the cinema's screen has come there, 0..1. How loud the voices are. */
+    val film = FloatArray(4); var filmed = 0f; var loud = 0f; val see = FloatArray(16); private val o = FloatArray(2)
+    /** The point at depth z behind the spot ([px], [py]) of the picture. */
+    fun at(px: Float, py: Float, z: Float): FloatArray { val s = see
+        val a = s[0] - px * s[3]; val b = s[4] - px * s[7]; val e = -(s[8] - px * s[11]) * z - s[12] + px * s[15]; val c = s[1] - py * s[3]; val d = s[5] - py * s[7]; val f = -(s[9] - py * s[11]) * z - s[13] + py * s[15]
+        val k = a * d - b * c; o[0] = (e * d - b * f) / k; o[1] = (a * f - e * c) / k; return o }
     fun half(z: Float) = w * (d - z) / d
     fun mid(z: Float) = m * (d - z) / d
     fun top(z: Float) = ey + (up - ey) * (d - z) / d
@@ -212,17 +218,19 @@ object Rooms {
         val drape = drapes(0xFF3A1238.toInt(), 0xFFB0307A.toInt())
         val p = FloatArray(9 * 12).paint(0, DARK, .9f, pattern = Pattern.LEADER, glow = .42f).paint(1, GOLD, .3f, metal = 1f).paint(2, 0xFF5A0E24.toInt(), .4f).paint(3, 0xFF4A1426.toInt(), .4f, pattern = Pattern.PLANK).paint(4, 0xFF5A1026.toInt(), .8f, 0xFFD8405A.toInt(), Pattern.VELVET, felt = 1f, bump = .1f).paint(5, 0xFF3A2A52.toInt(), .95f, 0xFFB08AE8.toInt(), Pattern.VELVET, felt = 1f).paint(6, 0xFF281C3E.toInt(), .95f, 0xFF9A78D8.toInt(), Pattern.VELVET, felt = 1f).paint(7, 0xFF2C2A3A.toInt(), .35f, metal = .5f).paint(8, 0xFFFFE3B0.toInt(), .3f, pattern = Pattern.GLOW, glow = 5f)
         return Room(floor(0xFF4E2030.toInt(), .22f, short), listOf(Thing(c.fire(), Bones(17), p, shades = false), drape), 1) { f ->
-            hang(drape, f, -7.0f); val z = -5.2f; val low = f.tall * 2 + .75f + .3f * (f.size - 1); val high = maxOf(low + 2.2f, f.top(z) - .35f); val hh = (high - low) / 2; val hw = minOf(f.half(z) * .93f, hh * 2.3f); val x = f.mid(z); val y = low + hh
+            hang(drape, f, -7.0f); val z = -5.2f; val low = f.tall * 2 + .75f + .3f * (f.size - 1); val high = maxOf(low + 2.2f, f.top(z) - .35f); var hh = (high - low) / 2; var hw = minOf(f.half(z) * .93f, hh * 2.3f); var x = f.mid(z); var y = low + hh
+            // Around the film of the page, where there is one
+            if (f.filmed > 0) { val q = f.film; val k = f.filmed; val l = f.at(q[0] - q[2], q[1], z)[0]; val r = f.at(q[0] + q[2], q[1], z)[0]; val t = f.at(q[0], q[1] + q[3], z)[1]; val u = f.at(q[0], q[1] - q[3], z)[1]; hw = mix(hw, (r - l) / 2, k); hh = mix(hh, (t - u) / 2, k); x = mix(x, (l + r) / 2, k); y = mix(y, (t + u) / 2, k) }
             b.put(0, x, y, z, hw, hh, 1f); body[0].paints[10] = hw / hh / 20; val g = .15f
-            b.put(1, x, high, z, hw + g, g, 1f); b.put(2, x, low, z, hw + g, g, 1f); b.put(3, x - hw, y, z, g, hh, 1f); b.put(4, x + hw, y, z, g, hh, 1f); b.put(5, 0f, 0f, 2.5f, f.wall / 2, 1f, 1f)
+            b.put(1, x, y + hh, z, hw + g, g, 1f); b.put(2, x, y - hh, z, hw + g, g, 1f); b.put(3, x - hw, y, z, g, hh, 1f); b.put(4, x + hw, y, z, g, hh, 1f); b.put(5, 0f, 0f, 2.5f, f.wall / 2, 1f, 1f)
             // The stalls lie below the stage, but whoever sits there still has to show at the lower edge, and below everyone's feet
             val sz = 4.6f; val feet = f.ey * sz / f.d; val k = (f.half(sz) / 2.6f).coerceIn(.85f, 1.3f); val sy = minOf(f.low(sz) + .30f, feet - 1.05f * k); b.put(6, f.mid(sz), sy, sz, k)
-            for (i in 0..4) { val bob = sin(f.t * (1.1f + i * .23f) + i * 2) ; b.put(7 + i, f.mid(sz) + (i - 2) * 1.16f * k + .10f * sin(i * 5f), sy + .62f * k + .03f * bob, sz - .28f, k * .84f); b.turnZ(7 + i, .07f * sin(f.t * .7f + i * 1.7f)) }
+            for (i in 0..4) { val bob = sin(f.t * (1.1f + i * .23f) + i * 2) ; b.put(7 + i, f.mid(sz) + (i - 2) * 1.16f * k + .10f * sin(i * 5f), sy + .62f * k + .03f * bob + .13f * f.loud * abs(sin(f.t * (8 + i * .7f) + i)), sz - .28f, k * .84f); b.turnZ(7 + i, .07f * sin(f.t * .7f + i * 1.7f)) }
             val pz = 1.6f; val px = f.mid(pz) + maxOf(f.half(pz) - .30f, f.wide + 1.1f); val py = 1.55f; b.put(12, px, py, pz, .62f); b.turnY(12, -.75f); b.turnZ(12, -.30f); for (i in 0..1) { b.copy(12, 13 + i); b.move(13 + i, -.42f + i * .92f, .80f, 0f); b.turnZ(13 + i, f.t * 2.2f) }
             for (i in 0..1) b.put(15 + i, f.mid(-6f) + (i * 2 - 1) * f.half(-6f) * .84f, f.tall * 1.25f, -6f, f.size.coerceAtMost(1.6f))
             // Light from a moving picture is never still
             val q = .85f + .10f * sin(f.t * 7.3f) * sin(f.t * 3.1f) + .06f * sin(f.t * 1.3f); body[0].paints[11] = .42f * q
-            set(0, 0f, .30f, .10f); set(1, .06f, .05f, .12f); set(2, .055f, .03f, .06f); set(3, x, low + hh * .3f, z + 2.2f, 4.2f); set(4, 1.15f * q, .95f * q, .72f * q); set(5, f.mid(-5f) + f.half(-6f) * .84f, f.tall * 1.3f + .5f, -5.2f, 1.7f); set(6, 1.5f, .75f, .3f)
+            set(0, 0f, .30f, .10f); set(1, .06f, .05f, .12f); set(2, .055f, .03f, .06f); set(3, x, y - hh * .7f, z + 2.2f, 4.2f); set(4, 1.15f * q, .95f * q, .72f * q); set(5, f.mid(-5f) + f.half(-6f) * .84f, f.tall * 1.3f + .5f, -5.2f, 1.7f); set(6, 1.5f, .75f, .3f)
             beam(0, px - .5f, py + .25f, pz - .4f, .09f, x, y, z + .3f, hh * .95f, .42f * q, .34f * q, .24f * q, 1.3f)
         }
     }

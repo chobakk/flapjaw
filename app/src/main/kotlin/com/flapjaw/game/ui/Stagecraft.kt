@@ -8,6 +8,7 @@ import android.view.animation.AccelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import com.flapjaw.game.T
+import com.flapjaw.game.audio.Sfx
 import com.flapjaw.game.model.Clip
 import com.flapjaw.game.model.Player
 import kotlin.math.abs
@@ -166,6 +167,10 @@ class Meter(ctx: Context) : View(ctx) {
     }
 }
 
+private var rung = 0L
+/** One point more. Several bars grow at once, but they share a bell. */
+private fun ring() { val t = SystemClock.uptimeMillis(); if (t - rung > 70) { rung = t; Sfx.play(Sfx.Kind.SCORE) } }
+
 /** A player's points as a bar that grows from [before] to the score, the number running along. */
 class ScoreBar(ctx: Context, private val who: Player, private val before: Int, private val top: Int, delay: Long) : View(ctx) {
     private val u = ctx.dp(1).toFloat(); private val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -177,7 +182,7 @@ class ScoreBar(ctx: Context, private val who: Player, private val before: Int, p
     override fun onDraw(c: Canvas) {
         val now = SystemClock.uptimeMillis()
         val t = if (start < 0) 1f else 1 - (1 - ((now - start) / 900f).coerceIn(0f, 1f)).pow(3)
-        val value = before + (who.score - before) * t; val n = (value + 0.5f).toInt(); if (n != said) { said = n; number = "%d".format(T.locale, n) }
+        val value = before + (who.score - before) * t; val n = (value + 0.5f).toInt(); if (n != said) { if (said >= 0) ring(); said = n; number = "%d".format(T.locale, n) }
         val w = width.toFloat(); val h = height.toFloat(); val rtl = layoutDirection == LAYOUT_DIRECTION_RTL; val r = 7 * u; val least = words.measureText(number) + 18 * u
         val len = least + (w - least) * if (top == 0) 0f else (value / top).coerceIn(0f, 1f)
         p.shader = null; p.color = C.NIGHT.alpha(0.16f); c.drawRoundRect(0f, 2 * u, w, h - 2 * u, r, r, p)

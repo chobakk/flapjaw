@@ -6,6 +6,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import com.flapjaw.game.MainActivity
 import com.flapjaw.game.T
+import com.flapjaw.game.audio.Sfx
 import com.flapjaw.game.editor.ClipsScreen
 import com.flapjaw.game.play.Sessions
 import com.flapjaw.game.stage.*
@@ -35,7 +36,7 @@ class HomeScreen(act: MainActivity) : Screen(act) {
         // Only moves when large text needs more than the screen
         return scroll(column(
             sign, *listOfNotNull(news).toTypedArray(),
-            onStage { PuppetView(act, C.TOMATO, 1, chatter = true, spot = false) }.fill(),
+            onStage { PuppetView(act, C.TOMATO, 1, chatter = true, spot = false).apply { setOnClickListener { Sfx.play(Sfx.Kind.SQUEAK); buzz() }; springy() } }.fill(),
             button(T("home.play"), C.INK, 32) { Game(act, Sessions.local(act), shared = true).open() }.apply { minHeight = act.dp(84) },
             row(button(T("home.open"), C.SKY, 22) { act.go(OpenRoomScreen(act)) }, button(T("home.join"), C.LIME, 22) { act.go(JoinRoomScreen(act)) }, gap = 8, even = true),
             small, gap = 11, pad = 18))

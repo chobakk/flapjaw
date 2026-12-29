@@ -207,6 +207,10 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
     /** The empty view in the page, in screen shares: middle x, y and half width, height, -1..1 with y up. */
     fun aim(x: Float, y: Float, hw: Float, hh: Float) { spot[0].to = x; spot[1].to = y; spot[2].to = hw.coerceIn(.08f, 1.5f); spot[3].to = hh.coerceIn(.08f, 1.5f); if (fresh) for (q in spot) q.jump(q.to); arrange() }
 
+    /** Where the page shows its film, like [aim]; [hw] 0 = no film, and the cinema's screen hangs where it looks best. */
+    fun film(x: Float, y: Float, hw: Float, hh: Float) { pane.to = if (hw > 0) 1f else 0f; if (hw > 0) { val f = frame.film; f[0] = x; f[1] = y; f[2] = hw; f[3] = hh } }
+    private val pane = Spring(0f, 9f, 1f)
+
     /** The puppet at a spot on the screen, -1..1; it jumps, and the camera leans that way for a moment. */
     fun poke(px: Float, py: Float): Boolean {
         var best: Actor? = null; var near = .9f; touch[0].v += px * 3; touch[1].v += py * 2
@@ -232,6 +236,8 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
         val d = dt.coerceIn(0f, .05f); val calm = now.calm && grace <= 0; if (now.calm) grace -= dt; fresh = false
         rail.step(d); hem.to = rail.x; hem.step(d); if (abs(rail.x - rail.to) < .003f && abs(rail.v) < .02f) { rail.jump(rail.to); hem.to = rail.to; if (now.calm || abs(hem.x - hem.to) < .003f && abs(hem.v) < .02f) hem.jump(rail.to) }
         if (calm || first) { here.jump(here.to); for (q in tint) q.jump(q.to); for (q in touch) q.jump(0f); if (calm) flash = 0f }
+        if (calm || first) pane.jump(pane.to) else pane.step(d); frame.filmed = pane.x
+        var loud = 0f; if (jaws != null) for (j in jaws) loud = maxOf(loud, j); frame.loud += (loud - frame.loud) * minOf(1f, d * 9)
         haze.to = if (now.calm && now.cast === EXTRAS) 1f else 0f; if (calm || first) haze.jump(haze.to) else haze.step(d)
         val up = rooms[now.place.ordinal] != null && cast.all { shape(it.kind) != null }; if (up) dawn = if (calm) 1f else minOf(1f, dawn + dt * 2.5f)
         val was = here.x; if (!calm) { time += dt; here.step(d); for (q in tint) q.step(d); for (q in touch) q.step(d); flash *= exp(-dt * 7f) }
@@ -257,7 +263,7 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
         val ex = mood[23] * far + v.coerceIn(-2f, 2f) * .9f + alive * (sin(time * .43f) + .5f * sin(time * 1.07f + 1)) + touch[0].x * far * .05f; val ey = eye[1].x + alive * .6f * sin(time * .61f + 2) + touch[1].x * far * .025f; val ez = far * (1 + .10f * minOf(1.5f, abs(v)))
         lens(ex, ey, ez)
         Mat.camera(see, ex, ey, ez, 0f, tall - .1f, -.3f * (rows - 1) * DEEP, tan, aspect, 1f, ez + 24f, spot[0].x, spot[1].x)
-        light(lamps, ex, ey, ez)
+        see.copyInto(f.see); light(lamps, ex, ey, ez)
         for (i in 0..5) { val r = rooms[i] ?: continue; if (near(i)) r.pose(f, (i - here.x) * f.wall) }
         for (i in 0..1) piers[i]?.bones?.put(0, (floor(here.x + .5f) - .5f + i - here.x) * f.wall)
     }

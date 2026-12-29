@@ -7,12 +7,15 @@ import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewTreeObserver
 import com.flapjaw.game.MainActivity
+import com.flapjaw.game.audio.Sfx
+import com.flapjaw.game.ui.buzz
 import com.flapjaw.game.ui.moves
 import javax.microedition.khronos.egl.EGL10
 import javax.microedition.khronos.egl.EGLConfig
@@ -31,13 +34,21 @@ class Doll(val color: Int, val kind: Int, val mood: Mood = Mood.IDLE, val step: 
 /** What the 3D theatre behind the pages shows. [calm]: the page needs the phone's power (recording, editing, video), so nothing may move, once the camera has arrived. */
 class Show(val place: Place, val color: Int, val cast: List<Doll> = emptyList(), val calm: Boolean = false)
 
+/** Where [a] lies in the picture of [v]: middle, half width and half height, -1..1 with y up. null when [seen] says that this is no news. */
+fun boxOf(a: View?, v: View, seen: IntArray): FloatArray? {
+    if (a == null || a.width == 0 || v.width == 0 || !a.isAttachedToWindow) return null
+    val q = IntArray(2); a.getLocationInWindow(q); val x = q[0]; val y = q[1]; if (seen[0] == x && seen[1] == y && seen[2] == a.width && seen[3] == a.height) return null
+    seen[0] = x; seen[1] = y; seen[2] = a.width; seen[3] = a.height; v.getLocationInWindow(q); val w = v.width.toFloat(); val h = v.height.toFloat()
+    return floatArrayOf((x - q[0] + a.width / 2f) / w * 2 - 1, 1 - (y - q[1] + a.height / 2f) / h * 2, a.width / w, a.height / h)
+}
+
 /** The 3D theatre behind every page. Main thread only; the drawing itself is Engine, on the GL thread. */
 class World(private val act: MainActivity) {
     /** Lies under the pages. null where the phone can't draw it: pages then use their flat pictures. */
     var view: View? = null; private set
-    private val gl get() = view as Stage?
+    private val gl get() = view as? Stage // a test may lay something else there
     private val prefs = act.getSharedPreferences("stage", 0); private val moves = act.moves()
-    @Volatile private var now: Show? = null; private var at: View? = null; private val place = IntArray(4); private val seen = IntArray(4)
+    @Volatile private var now: Show? = null; private var at: View? = null; private var film: View? = null; private val place = IntArray(2); private val seen = IntArray(4); private val shown = IntArray(4)
     /** Written by the main thread every frame, read by the GL thread. */
     private val jaws = FloatArray(8) { -1f }
 
@@ -51,34 +62,36 @@ class World(private val act: MainActivity) {
         }
     }
 
-    /** Animates towards [s]. [at] marks where on the page the cast belongs; null = anywhere behind the page. */
-    fun show(s: Show, at: View? = null) {
+    /** Animates towards [s]. [at] marks where on the page the cast belongs; null = anywhere behind the page. The cinema hangs its screen around [film]. */
+    fun show(s: Show, at: View? = null, film: View? = null) {
         val v = gl ?: return; val still = Show(s.place, s.color, s.cast, s.calm || !moves)
-        now = still; this.at = at; seen.fill(-1); jaws.fill(-1f)
+        now = still; this.at = at; this.film = film; seen.fill(-1); shown.fill(-1); jaws.fill(-1f)
         // The view is empty, so a finger on it means the puppet behind it. Scrolling still works: the touch isn't kept
         at?.setOnTouchListener { p, e -> if (e.action == MotionEvent.ACTION_DOWN) { p.getLocationInWindow(place); poke(place[0] + e.x, place[1] + e.y) }; false }
-        v.later { show(still, moves) }; talk(true)
-        if (at == null) aim(0, 0, 0, 0) else if (at.width > 0 && at.isAttachedToWindow) look()
+        v.later { show(still, moves); if (film == null) film(0f, 0f, 0f, 0f); if (at == null) aim(0f, -.2f, .9f, .5f) }; talk(true); look()
     }
-    /** Fires once over the page's show; nothing where nothing may move. */
-    fun burst(b: Burst) { if (moves) gl?.later { burst(b) } }
-    /** Draws the curtain over the 3D picture or opens it; [then] runs when it has arrived (at once without [view]). */
-    fun curtain(shut: Boolean, then: () -> Unit = {}) { val v = gl ?: return then(); v.later { curtain(shut, moves) }; if (moves) v.postDelayed(then, 900) else then() }
+    /** Fires once over the page's show, with its noise; only the noise where nothing may move. */
+    fun burst(b: Burst) { Sfx.play(when (b) { Burst.FLASH -> Sfx.Kind.FLASH; Burst.APPLAUSE -> Sfx.Kind.APPLAUSE; else -> Sfx.Kind.POP }); if (moves) gl?.later { burst(b) } }
+
+    private var shut = false; private var pulls = 0; private var rang = -9999L
+    /** Draws the curtain over the 3D picture or opens it. */
+    fun curtain(shut: Boolean) { val v = gl ?: return; val now = SystemClock.uptimeMillis(); pulls++
+        // One noise is long enough for shutting and opening again
+        if (shut != this.shut && moves && now - rang > 1800) { rang = now; Sfx.play(Sfx.Kind.CURTAIN) }
+        this.shut = shut; v.later { curtain(shut, moves) } }
+    /** Shuts the curtain and opens it after [ms] on whatever is behind it by then; [then] runs as it opens, also where there is no curtain. */
+    fun sweep(ms: Long = 900, then: () -> Unit = {}) { if (!moves) return then(); curtain(true); val mine = pulls
+        act.root.postDelayed({ if (mine == pulls) curtain(false); then() }, ms) }
     fun resume() { gl?.onResume(); talk(true) }
     fun pause() { gl?.onPause(); talk(false) }
     private fun talk(on: Boolean) { lips.off(); if (on && gl != null && now?.run { !calm && cast.any { it.jaw != null } } == true) lips.on() }
 
-    /** Makes the puppet at this spot of the window jump. */
+    /** Makes the puppet at this spot of the window jump and squeak. */
     fun poke(x: Float, y: Float) { val v = gl ?: return; if (now?.calm != false || v.width == 0) return
-        v.getLocationInWindow(place); val px = (x - place[0]) / v.width * 2 - 1; val py = 1 - (y - place[1]) / v.height * 2; v.later { poke(px, py) } }
+        v.getLocationInWindow(place); val px = (x - place[0]) / v.width * 2 - 1; val py = 1 - (y - place[1]) / v.height * 2; v.later { if (poke(px, py)) v.post { Sfx.play(Sfx.Kind.SQUEAK); v.buzz() } } }
 
-    /** Follows [at] when the page scrolls or gets its size. */
-    private fun look() { val a = at ?: return; if (a.width == 0 || !a.isAttachedToWindow) return
-        a.getLocationInWindow(place); val x = place[0]; val y = place[1]; if (seen[0] != x || seen[1] != y || seen[2] != a.width || seen[3] != a.height) aim(x, y, a.width, a.height) }
-    private fun aim(x: Int, y: Int, w: Int, h: Int) { val v = gl ?: return; if (v.width == 0) return
-        seen[0] = x; seen[1] = y; seen[2] = w; seen[3] = h; v.getLocationInWindow(place); val vw = v.width.toFloat(); val vh = v.height.toFloat()
-        if (w == 0) v.later { aim(0f, -.2f, .9f, .5f) }
-        else { val cx = (x - place[0] + w / 2f) / vw * 2 - 1; val cy = 1 - (y - place[1] + h / 2f) / vh * 2; v.later { aim(cx, cy, w / vw, h / vh) } } }
+    /** Follows [at] and [film] when the page scrolls or gets its size. */
+    private fun look() { val v = gl ?: return; boxOf(at, v, seen)?.let { v.later { aim(it[0], it[1], it[2], it[3]) } }; boxOf(film, v, shown)?.let { v.later { film(it[0], it[1], it[2], it[3]) } } }
 
     private val lips = object : Choreographer.FrameCallback {
         fun on() = Choreographer.getInstance().postFrameCallback(this)
@@ -130,7 +143,7 @@ class World(private val act: MainActivity) {
         override fun onAttachedToWindow() { super.onAttachedToWindow(); viewTreeObserver.addOnPreDrawListener(this) }
         override fun onDetachedFromWindow() { viewTreeObserver.removeOnPreDrawListener(this); super.onDetachedFromWindow() }
         override fun onPreDraw(): Boolean { look(); return true }
-        override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { super.onSizeChanged(w, h, ow, oh); seen.fill(-1); post { if (at == null) aim(0, 0, 0, 0) }
+        override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { super.onSizeChanged(w, h, ow, oh); seen.fill(-1); shown.fill(-1)
             // The sharpest screens get a slightly smaller picture that the display chip enlarges for free
             val s = minOf(w, h); if (s > 1080) post { holder.setFixedSize((w * 1080L / s).toInt(), (h * 1080L / s).toInt()) } else if (s > 0) post { holder.setSizeFromLayout() } }
 

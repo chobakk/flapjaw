@@ -56,7 +56,7 @@ class VoteScreen(g: Game) : GameScreen(g) {
         if (gate) return handOver(v, T("vote.gate")) { gate = false; refresh(1) }
         val cards = st.ballot().map { p -> slot({ (chosen == p.id) to (hearing == p.id) }) { card(p, v) } }
         return page(head(""), column(Poster(act, T(if (st.rules.mode == GameMode.VERSUS) "vote.duel" else "vote.title", v.name), 50, C.WHITE, 3), text(T("vote.more")), *cards.toTypedArray(), *crowd(), pad = 0, gap = 10),
-            slot({ chosen }) { button(if (chosen < 0) T("vote.pick") else T("vote.go", st.part(chosen)?.let { name(it.playerId) } ?: ""), C.INK, 28, enabled = chosen >= 0) { cast(v) } })
+            slot({ chosen }) { button(if (chosen < 0) T("vote.pick") else T("vote.go", st.part(chosen)?.let { name(it.playerId) } ?: ""), C.INK, 28, enabled = chosen >= 0, sound = Sfx.Kind.STAMP) { cast(v) } })
     }
 
     private fun card(p: Part, v: Player): View {
@@ -114,17 +114,17 @@ class ResultsScreen(g: Game) : GameScreen(g) {
         val parts = st.ballot().sortedByDescending { st.tally[it.id] ?: 0 }; val best = best()
         val cards = parts.map { p -> card(p, p in best) }
         val live = !revealed && act.moves(); val each = minOf(520L, 2200L / maxOf(1, parts.size)); val others = parts.size - best.size
-        /** When a card turns over, counted from the last one. The winners wait for the roll. */
-        fun at(i: Int) = 350 + i * each + if (i >= others && best.isNotEmpty()) 900 else 0
+        /** When a card turns over, counted from the last one. The winners wait for the cymbal at the end of the roll. */
+        fun at(i: Int) = 350 + i * each + if (i >= others && best.isNotEmpty()) 1750 else 0
         val done = at(cards.size)
         val more = panel(title(T("results.scores"), 30), scores(st.players, if (live) done + 200 else 0) { p -> if (live) p.score - parts.filter { it.playerId == p.id }.sumOf { st.tally[it.id] ?: 0 } else p.score })
         if (live) {
             (cards.reversed() + more).forEachIndexed { i, v ->
                 v.alpha = 0f; v.scaleX = 0.7f; v.scaleY = 0.7f; v.rotationX = 50f
                 v.animate().alpha(1f).scaleX(1f).scaleY(1f).rotationX(0f).setStartDelay(at(i)).setDuration(340).setInterpolator(android.view.animation.OvershootInterpolator(1.8f)).withLayer()
-                if (i < cards.size) act.root.postDelayed({ if (visible) { Sfx.play(Sfx.Kind.TICK); if (i >= others) v.buzz() } }, at(i) + 60)
+                if (i < cards.size) act.root.postDelayed({ if (visible) { if (i < others) Sfx.play(Sfx.Kind.TICK) else v.buzz() } }, at(i) + 60)
             }
-            if (best.isNotEmpty()) for (k in 0 until 7) act.root.postDelayed({ if (visible) Sfx.play(Sfx.Kind.TICK) }, at(others) - 760 + (k * (190 - k * 11)))
+            if (best.isNotEmpty()) act.root.postDelayed({ if (visible) Sfx.play(Sfx.Kind.DRUMROLL) }, at(others) - 1700)
             act.root.postDelayed({ revealed = true; cue(); if (visible && best.isNotEmpty()) { act.world.burst(Burst.CONFETTI); act.world.burst(Burst.APPLAUSE) } }, at(others) + 150)
         } else revealed = true
         val mine = g.reels.filter { it.key.startsWith("${st.round}-") }
@@ -151,8 +151,14 @@ class FinalScreen(g: Game) : GameScreen(g) {
     private val ranked = st.players.filter { best > 0 }.sortedByDescending { it.score }.map { p -> 1 + st.players.count { it.score > p.score } to p }.filter { it.first <= 3 }
     override val color = winners.firstOrNull()?.color ?: C.LIME
     override val show get() = Show(Place.PODIUM, color, st.players.map { p -> val step = ranked.firstOrNull { it.second.id == p.id }?.first ?: 0; Doll(p.color, p.kind, if (step == 1 || best == 0) Mood.CHEER else Mood.IDLE, step) })
-    init { Sfx.play(Sfx.Kind.FANFARE) }
-    override fun onShow() { act.world.burst(Burst.CONFETTI); act.root.postDelayed({ if (visible) act.world.burst(Burst.FIREWORKS) }, 900) }
+    /** The winner is known: after a drum roll behind the shut curtain, and only once. */
+    private var crowned = !act.moves(); private var told = false; private val veiled = ArrayList<View>()
+    override fun onShow() {
+        if (told) return; told = true; if (!crowned) Sfx.play(Sfx.Kind.DRUMROLL)
+        act.world.sweep(1700) { crowned = true; if (visible) {
+            for (v in veiled) { v.scaleX = 0.6f; v.scaleY = 0.6f; v.animate().alpha(1f).scaleX(1f).scaleY(1f).setStartDelay(0).setDuration(380).setInterpolator(android.view.animation.OvershootInterpolator(1.8f)).withLayer() }
+            Sfx.play(Sfx.Kind.FANFARE); act.world.burst(Burst.CONFETTI); act.root.postDelayed({ if (visible) act.world.burst(Burst.FIREWORKS) }, 900) } }
+    }
 
     override fun body(): View {
         val stars = winners.ifEmpty { st.players }; val steps = ranked.size in 1..3 && winners.isNotEmpty()
@@ -160,7 +166,9 @@ class FinalScreen(g: Game) : GameScreen(g) {
         val crowd = onStage { if (steps) Podium(act, ranked) else Flow(act, 0, center = true).set(stars.map { face(it, chatter = true).apply { layoutParams = android.view.ViewGroup.LayoutParams(act.dp(size), act.dp(size)) } }) }
         if (steps || act.world.view != null) crowd.size(h = if (tall) 290 else 220)
         val head = when { winners.size == 1 -> T("final.one", winners[0].name); winners.size > 1 -> T("final.many", winners.joinToString(" + ") { it.name }); else -> T("final.none") }
-        val page = page(head(""), column(Poster(act, head, 78, C.WHITE, 3, true), crowd, panel(scores(st.players, 1300) { 0 }),
+        veiled.clear(); val name = Poster(act, head, 78, C.WHITE, 3, true); val points = panel(scores(st.players, 2300) { if (crowned) it.score else 0 })
+        if (!crowned) for (v in listOf(name, points)) { v.alpha = 0f; veiled += v }
+        val page = page(head(""), column(name, crowd, points,
             *(if (g.reels.isEmpty()) emptyArray() else arrayOf<View>(button(T("final.watch"), C.SKY, 20) { reels(g.reels) })), button(T("final.leave"), C.VELVET, 20) { leave() }, pad = 0, gap = 12),
             slot({ session.isHost to hostName }) { hostButton(T("final.again"), "final.wait") { session.advance() } })
         return if (act.world.view != null) page else FrameLayout(act).apply { addView(Confetti(act)); addView(page) }

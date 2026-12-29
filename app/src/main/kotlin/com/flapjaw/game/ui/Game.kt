@@ -64,6 +64,7 @@ class Game(val act: MainActivity, val session: Session, val shared: Boolean) : A
             while (act.top !== screen) act.back()
             showing = key(); screen = make(); act.replace(screen)
             swapping = false
+            if (session.state.phase == Phase.CASTING && session.state.round <= 1) act.world.sweep()
         }
     }
 
@@ -107,7 +108,7 @@ abstract class GameScreen(val g: Game) : Screen(g.act) {
     fun waitForHost(key: String): View = text(T(key, hostName), 18, bold = true).apply { textAlignment = View.TEXT_ALIGNMENT_CENTER; minHeight = act.dp(56); gravity = android.view.Gravity.CENTER; background = Ticket(C.VELVET, act.dp(1).toFloat()); setPadding(act.dp(16), act.dp(10), act.dp(16), act.dp(14)) }
     /** Main button for the host, a line about the host for everyone else. */
     fun hostButton(label: String, waiting: String, enabled: Boolean = true, onTap: () -> Unit): View =
-        if (session.isHost) button(label, C.INK, 28, enabled, onTap) else waitForHost(waiting)
+        if (session.isHost) button(label, C.INK, 28, enabled, onTap = onTap) else waitForHost(waiting)
 
     /** Where the 3D cast stands on a page that is a list otherwise. Nothing without 3D. */
     fun crowd(h: Int = 180): Array<View> = if (act.world.view == null) emptyArray() else arrayOf(onStage { View(act) }.size(h = h))

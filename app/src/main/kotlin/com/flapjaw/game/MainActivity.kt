@@ -97,7 +97,7 @@ class MainActivity : Activity() {
 
     private fun <E> ArrayList<E>.removeLastOrNull(): E? = if (isEmpty()) null else removeAt(size - 1)
 
-    @Deprecated("platform") override fun onBackPressed() { if (top?.backPressed() != true) back() }
+    @Deprecated("platform") override fun onBackPressed() { Sfx.play(Sfx.Kind.BACK); if (top?.backPressed() != true) back() }
     override fun onResume() { super.onResume(); front = true; world.resume(); Music.arrive(this); tune(); Updater.resumed(this) }
     override fun onPause() { front = false; world.pause(); tune(); Sfx.hush(); Updater.paused(); top?.paused(); super.onPause() }
 

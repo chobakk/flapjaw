@@ -1,6 +1,7 @@
 package com.flapjaw.game.ui
 
 import android.content.pm.ActivityInfo
+import android.graphics.Rect
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
@@ -18,10 +19,12 @@ import java.io.File
 /** The screen, with the cast below it moving their jaws to their own voices. */
 class Cinema(private val s: Screen, private val clip: Clip, private val film: Film, cast: Map<Int, Player>, private val onSkip: () -> Unit) {
     private val player = PcmPlayer(s.act)
-    private val stage = StageView(s.act).apply { load(clip); framed() }
+    private val stage = StageView(s.act).apply { load(clip) }
     private val faces = film.parts.mapNotNull { cast[it.playerId] }.distinct().associateWith { s.face(it) }
     /** The cast sits below the screen in 3D, unless a video needs the phone's power. */
-    val live = s.act.world.view != null && clip.kind == ClipKind.DRAWN
+    private val live = s.act.world.view != null && clip.kind == ClipKind.DRAWN
+    /** The theatre may rest: a video needs the phone's power, or nobody sees the theatre. */
+    val calm get() = clip.kind == ClipKind.VIDEO || full
     val dolls = if (!live) emptyList() else faces.map { (p, f) -> Doll(p.color, p.kind, Mood.IDLE) { f.jaw } }
     private val rest: List<View>
     private val exit: View
@@ -30,6 +33,8 @@ class Cinema(private val s: Screen, private val clip: Clip, private val film: Fi
 
     init {
         val act = s.act
+        // In 3D the film hangs in the cinema's own golden frame
+        if (live) s.filmView = stage else stage.framed()
         val title = s.title(clip.title, 26, C.WHITE).centered()
         val crew: View = if (live) s.column(s.onStage { View(act) }.apply { layoutParams = LinearLayout.LayoutParams(-1, 0, 1f) }, Flow(act, act.dp(6), center = true).set(faces.keys.map { s.tag(it.name, it.color, 15) }), pad = 0) else Flow(act, act.dp(6), center = true).set(faces.map { (p, f) -> s.who(p, if (faces.size > 3 || !s.tall) 72 else 108, face = f).apply { layoutParams = ViewGroup.LayoutParams(act.dp(if (faces.size > 3 || !s.tall) 76 else 116), -2) } })
         val controls = s.row(s.button(T("cinema.full"), C.MUSTARD, 19) { full(true) }, s.button(T("cinema.skip"), C.VELVET, 19) { onSkip() }, even = true, gap = 8)
@@ -37,9 +42,16 @@ class Cinema(private val s: Screen, private val clip: Clip, private val film: Fi
         exit = s.square("×", T("cinema.exit"), C.MUSTARD) { full(false) }.apply { visibility = View.GONE }
         val col = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL; setGravity(Gravity.CENTER)
-            addView(rest[0]); addView(stage, LinearLayout.LayoutParams(-1, -2)); addView(rest[1], LinearLayout.LayoutParams(-1, 0, 1f)); addView(rest[2])
+            addView(rest[0]); addView(stage, LinearLayout.LayoutParams(-1, -2).apply { if (live) { marginStart = act.dp(16); marginEnd = act.dp(16) } }); addView(rest[1], LinearLayout.LayoutParams(-1, 0, 1f)); addView(rest[2])
         }
         view = FrameLayout(act).apply { addView(col); addView(exit, FrameLayout.LayoutParams(act.dp(52), act.dp(52), Gravity.TOP or Gravity.END).apply { val m = act.dp(12); setMargins(m, m, m, m) }) }
+    }
+
+    /** Comes out from behind the curtain, which opens from the middle: the same way as Engine's rail. */
+    fun unveil() { if (!live || !s.act.moves()) return
+        android.animation.ValueAnimator.ofFloat(-0.05f, 1f).apply { duration = 1050; interpolator = null
+            addUpdateListener { val t = maxOf(0f, it.animatedValue as Float); val x = (stage.width * 0.62f * (1 - (1 + 7 * t) * kotlin.math.exp(-7 * t)) - stage.width * 0.05f).toInt(); stage.clipBounds = if (t < 1f) Rect(stage.width / 2 - maxOf(0, x), 0, stage.width / 2 + maxOf(0, x), stage.height) else null }
+            start() }
     }
 
     fun play(pcm: ShortArray, mouths: List<FloatArray>, onEnd: () -> Unit) {
@@ -57,7 +69,7 @@ class Cinema(private val s: Screen, private val clip: Clip, private val film: Fi
         full = on
         s.act.requestedOrientation = if (on) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         s.act.window.decorView.systemUiVisibility = if (on) View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION else 0
-        rest.forEach { it.visibility = if (on) View.GONE else View.VISIBLE }; exit.visibility = if (on) View.VISIBLE else View.GONE
+        rest.forEach { it.visibility = if (on) View.GONE else View.VISIBLE }; exit.visibility = if (on) View.VISIBLE else View.GONE; s.cue()
     }
 }
 
@@ -89,7 +101,7 @@ class PremiereScreen(g: Game) : GameScreen(g) {
     override val show get() = Show(Place.CINEMA, color, when (step) {
         Step.STANDBY -> listOf(Doll(C.TOMATO, 1, Mood.WAVE)); Step.TITLE -> emptyList(); Step.FILM -> cinema?.dolls.orEmpty()
         Step.CREDITS -> film?.let { cast(it).values }.orEmpty().map { Doll(it.color, it.kind, Mood.CHEER) }
-    }, calm = step == Step.FILM && clip?.kind == ClipKind.VIDEO)
+    }, calm = step == Step.FILM && cinema?.calm == true)
     var step = Step.STANDBY; private set
     private var shown = 0 to 0
     private var cinema: Cinema? = null
@@ -113,7 +125,12 @@ class PremiereScreen(g: Game) : GameScreen(g) {
     }
 
     private fun quiet() { run++; cinema?.stop(); cinema = null }
-    private fun to(s: Step) { quiet(); step = s; refresh(if (s == Step.CREDITS) 1 else 0) }
+    private fun to(s: Step) {
+        val played = step == Step.FILM && s == Step.CREDITS && g.front; quiet(); step = s
+        // Shut before the film; after it the curtain falls and opens again on the cast taking its bow
+        if (played) act.world.sweep { if (visible && step == Step.CREDITS) act.world.burst(Burst.APPLAUSE) } else act.world.curtain(s == Step.TITLE)
+        refresh(if (s == Step.CREDITS) 1 else 0)
+    }
 
     private fun start() {
         note = ""; called = false; titleAt = SystemClock.uptimeMillis(); to(Step.TITLE); Sfx.play(Sfx.Kind.FANFARE)
@@ -162,7 +179,7 @@ class PremiereScreen(g: Game) : GameScreen(g) {
         act.root.postDelayed({ if (run == now && step == Step.TITLE && g.front) {
             // The next film may have been finished in the meantime and taken this one's place
             val l = loaded?.takeIf { it.first == index } ?: return@postDelayed prepare(index)
-            step = Step.FILM; refresh()
+            step = Step.FILM; act.world.curtain(false); refresh(); cinema?.unveil()
             cinema?.play(l.second, l.third) { if (step == Step.FILM && index == l.first) finished() }
         } }, maxOf(0L, titleAt + 3000 - SystemClock.uptimeMillis()))
     }
@@ -170,7 +187,6 @@ class PremiereScreen(g: Game) : GameScreen(g) {
 
     override fun body(): View {
         val c = clip; val f = film
-        act.world.curtain(step == Step.TITLE)
         return when (step) {
             Step.STANDBY -> page(head(""), column(gap(), onStage { PuppetView(act, C.TOMATO, 1, true, spot = true) }.size(210, 210).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER },
                 Poster(act, T("premiere.title"), 66, C.WHITE, 2, true), text(T(if (g.shared) "premiere.more.one" else "premiere.more"), 18, bold = true).centered(), gap(), pad = 0),
@@ -203,7 +219,7 @@ class ReplayScreen(act: com.flapjaw.game.MainActivity, private val reel: Reel) :
     private var cinema: Cinema? = null
     private var pcm: ShortArray? = null
     private var ended = false; private var failed = false
-    override val show get() = Show(Place.CINEMA, color, if (ended) reel.cast.values.map { Doll(it.color, it.kind, Mood.CHEER) } else cinema?.dolls.orEmpty(), calm = reel.clip.kind == ClipKind.VIDEO)
+    override val show get() = Show(Place.CINEMA, color, if (ended) reel.cast.values.map { Doll(it.color, it.kind, Mood.CHEER) } else cinema?.dolls.orEmpty(), calm = cinema?.calm == true)
 
     override fun content(): View {
         val sound = pcm
@@ -212,7 +228,7 @@ class ReplayScreen(act: com.flapjaw.game.MainActivity, private val reel: Reel) :
         else Cinema(this, reel.clip, reel.film, reel.cast) { end() }.also { cinema = it }.view
     }
     private fun play() { cinema?.stop(); ended = false; refresh(); pcm?.let { p -> val c = cinema; c?.play(p, reel.mouths) { if (cinema === c) end() } } }
-    private fun end() { cinema?.stop(); cinema = null; ended = true; refresh() }
+    private fun end() { val played = cinema != null && act.root.isShown; cinema?.stop(); cinema = null; ended = true; refresh(); if (played) act.world.burst(Burst.APPLAUSE) }
     override fun onShow() { if (pcm == null) Work.run({ Codec.decode(reel.file.readBytes()) }) { if (visible) { pcm = it?.takeIf { x -> x.isNotEmpty() }; failed = pcm == null; if (failed) refresh() else play() } } }
     override fun onHide() { cinema?.stop(); cinema = null }
     override fun paused() { if (cinema != null) end() }

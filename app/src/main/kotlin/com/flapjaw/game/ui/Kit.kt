@@ -244,10 +244,12 @@ abstract class Screen(val act: MainActivity) {
     /** What the 3D theatre shows behind this page, and the empty view in the page where its cast belongs. */
     open val show: Show get() = Show(Place.DRESSING, color, calm = true)
     protected var spot: View? = null
+    /** The page's film: the cinema hangs its screen there. */
+    var filmView: View? = null
     private var frame: FrameLayout? = null
     private fun fill(f: FrameLayout, from: Int) {
-        spot = null; f.background = if (act.world.view == null) Backdrop(act, color) else Scrim(show.calm)
-        val page = content(); f.addView(page, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)); act.world.show(show, spot)
+        spot = null; filmView = null; f.background = if (act.world.view == null) Backdrop(act, color) else Scrim(show.calm)
+        val page = content(); f.addView(page, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)); act.world.show(show, spot, filmView)
         if (from != 0 && act.moves()) enter(page, from)
     }
     var visible = false; private set
@@ -256,12 +258,13 @@ abstract class Screen(val act: MainActivity) {
     /** [from] 0 redraws in place, 1 brings the page in like a new one. */
     fun refresh(from: Int = 0) { val f = frame ?: return; if (visible) { act.hideKeyboard(); f.removeAllViews(); fill(f, from); act.tune() } }
     /** Tells the 3D theatre that the cast changed while the page stayed. */
-    fun cue() { if (visible) act.world.show(show, spot) }
+    fun cue() { if (visible) act.world.show(show, spot, filmView) }
     /** Room for the 3D cast, or the [flat] picture where there is no 3D. */
     fun onStage(flat: () -> View): View = if (act.world.view == null) flat() else View(act).also { spot = it; it.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
 
     /** The pieces of a page arrive one after the other. They can be tapped on their way. */
     private fun enter(page: View, from: Int) {
+        if (from > 0) Sfx.play(Sfx.Kind.WHOOSH)
         val all = ArrayList<View>()
         fun pieces(v: View) {
             val opens = v is ViewGroup && v.background == null && v.childCount > 0 && (v is ScrollView || v is LinearLayout && v.orientation == LinearLayout.VERTICAL || (v is Slot || v.javaClass == FrameLayout::class.java) && v.childCount == 1)
@@ -309,14 +312,14 @@ abstract class Screen(val act: MainActivity) {
         text = s; typeface = if (bold) Fonts.bold(act) else Fonts.body(act); setTextColor(color); setTextSize(TypedValue.COMPLEX_UNIT_SP, sp.toFloat()); textAlignment = View.TEXT_ALIGNMENT_VIEW_START
     }
     /** Ticket button. Use one fill == C.INK button per screen for the main action: it turns to gold, large ones with bulbs around them. The rest C.WHITE. */
-    fun button(label: String, fill: Int = C.WHITE, sp: Int = 22, enabled: Boolean = true, onTap: () -> Unit): Button = Button(act).apply {
+    fun button(label: String, fill: Int = C.WHITE, sp: Int = 22, enabled: Boolean = true, sound: Sfx.Kind? = Sfx.Kind.TAP, onTap: () -> Unit): Button = Button(act).apply {
         val main = fill == C.INK; val grand = main && sp >= 24
         text = label; setAllCaps(false); typeface = Fonts.display(act); setTextSize(TypedValue.COMPLEX_UNIT_SP, sp.toFloat()); includeFontPadding = false; setLineSpacing(0f, 0.9f)
         setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()), intArrayOf(0xFFD9CFE8.toInt(), if (main || bright(fill)) C.INK else C.PAPER))); background = Ticket(if (main) C.MUSTARD else fill, act.dp(1).toFloat(), if (grand) 5f else 4f, if (grand) 11f else 8f, grand, act.moves() && enabled); stateListAnimator = null
         val h = act.dp(if (grand) 66 else 56); minHeight = h; minimumHeight = h
         if (grand) setPadding(act.dp(20), act.dp(13), act.dp(20), act.dp(17)) else setPadding(act.dp(18), act.dp(8), act.dp(18), act.dp(12))
         isEnabled = enabled
-        isSoundEffectsEnabled = false; setOnClickListener { Sfx.play(Sfx.Kind.TAP); buzz(); onTap() }; springy()
+        isSoundEffectsEnabled = false; setOnClickListener { sound?.let(Sfx::play); buzz(); onTap() }; springy()
     }
     fun input(hint: String, value: String = "", max: Int = 16, onChange: (String) -> Unit): EditText = EditText(act).apply {
         this.hint = hint; setText(value); setSelection(text.length); typeface = Fonts.body(act); setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f); setTextColor(C.INK); setHintTextColor(0x991C1633.toInt())
@@ -332,13 +335,13 @@ abstract class Screen(val act: MainActivity) {
     fun panel(vararg v: View, fill: Int = C.WHITE, gap: Int = 8): LinearLayout = column(*v, gap = gap, pad = 16).apply { background = Ticket(fill, act.dp(1).toFloat()); setPadding(paddingLeft, paddingTop, paddingRight, paddingBottom + act.dp(2)); springy() }
     /** Pick one of a few options; the chosen one is lit. */
     fun choice(labels: List<String>, selected: Int, onPick: (Int) -> Unit): LinearLayout =
-        row(*labels.mapIndexed { i, l -> button(l, if (i == selected) C.MUSTARD else C.VELVET, 17) { onPick(i) }.apply {
+        row(*labels.mapIndexed { i, l -> button(l, if (i == selected) C.MUSTARD else C.VELVET, 17, sound = Sfx.Kind.TOGGLE) { onPick(i) }.apply {
             isSelected = i == selected; setPadding(act.dp(6), act.dp(8), act.dp(6), act.dp(12))
             wholeWords(textSize, (act.resources.displayMetrics.widthPixels - act.dp(40)) / labels.size - act.dp(21))
         } }.toTypedArray(), gap = 8, even = true)
     /** A sign instead of words, in a box of fixed size; so it doesn't grow with the text size. */
     fun Button.glyph(label: String, size: Int = 22): Button = apply { contentDescription = label; setTextSize(TypedValue.COMPLEX_UNIT_DIP, size.toFloat()); setPadding(0, 0, 0, act.dp(4)) }
-    fun back(): View = button(if (T.rtl) "→" else "←") { act.onBackPressed() }.glyph(T("app.back")).size(56, 56)
+    fun back(): View = button(if (T.rtl) "→" else "←", sound = null) { act.onBackPressed() }.glyph(T("app.back")).size(56, 56)
     /** Back arrow plus title. */
     fun bar(s: String): View = row(back(), title(s, 34).stretch(), gap = 14)
     fun toast(s: String) = Toast.makeText(act, s, Toast.LENGTH_LONG).show()

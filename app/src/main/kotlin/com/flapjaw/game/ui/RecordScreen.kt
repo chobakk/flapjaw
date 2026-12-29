@@ -82,7 +82,7 @@ class RecordScreen(g: Game) : GameScreen(g) {
         val p = me
         return if (step == Step.WAIT || p == null) Show(Place.DRESSING, color, st.players.map { q -> Doll(q.color, q.kind, if (st.films.any { f -> f.parts.any { it.playerId == q.id && !it.done } }) Mood.NERVOUS else Mood.CHEER) })
         else if (step == Step.GATE) Show(Place.DRESSING, color, listOf(Doll(p.color, p.kind, Mood.WAVE)))
-        else Show(Place.STUDIO, color, listOf(Doll(p.color, p.kind, Mood.LISTEN) { loud }), calm = true)
+        else Show(Place.STUDIO, color, listOf(Doll(p.color, p.kind, Mood.LISTEN) { loud }), calm = clip?.kind == ClipKind.VIDEO || step != Step.WATCH && step != Step.COUNT && step != Step.TAPE)
     }
     override val music get() = step == Step.GATE || step == Step.CARD || step == Step.WAIT
 

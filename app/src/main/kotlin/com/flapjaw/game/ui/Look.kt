@@ -15,6 +15,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.animation.OvershootInterpolator
 import android.widget.*
 import com.flapjaw.game.T
+import com.flapjaw.game.audio.Sfx
 import com.flapjaw.game.model.Player
 import java.util.concurrent.Executors
 import kotlin.math.abs
@@ -337,7 +338,7 @@ fun Screen.toggle(label: String, note: String, on: Boolean, onChange: (Boolean) 
     text = s; typeface = Fonts.body(act); textSize = 16f; setTextColor(C.INK); isChecked = on; gravity = Gravity.CENTER_VERTICAL; textAlignment = View.TEXT_ALIGNMENT_VIEW_START
     background = Ticket(C.WHITE, act.dp(1).toFloat()); buttonDrawable = null; setPadding(act.dp(16), act.dp(12), act.dp(14), act.dp(16)); compoundDrawablePadding = act.dp(14)
     setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, TickBox(act), null)
-    setOnCheckedChangeListener { v, now -> v.buzz(); onChange(now) }
+    setOnCheckedChangeListener { v, now -> v.buzz(); onChange(now); Sfx.play(Sfx.Kind.TOGGLE) }
 }
 
 fun Screen.slider(max: Int, value: Int, label: String, onChange: (Int) -> Unit): SeekBar = SeekBar(act).apply {
@@ -383,7 +384,7 @@ fun Screen.tag(s: String, fill: Int = C.WHITE, sp: Int = 16): TextView = text(s,
 }
 
 fun Screen.square(glyph: String, label: String, fill: Int = C.WHITE, enabled: Boolean = true, onTap: () -> Unit): Button =
-    button(glyph, fill, 22, enabled, onTap).glyph(label).apply { minWidth = 0; minimumWidth = 0; minHeight = act.dp(48); minimumHeight = act.dp(48) }.size(50, 50)
+    button(glyph, fill, 22, enabled, onTap = onTap).glyph(label).apply { minWidth = 0; minimumWidth = 0; minHeight = act.dp(48); minimumHeight = act.dp(48) }.size(50, 50)
 
 /** Puppet and line of text while something slow happens. */
 fun Screen.busy(s: String, color: Int = 0): View = column(PuppetView(act, C.PLAYERS[2], 2, true).size(130, 130).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER },
