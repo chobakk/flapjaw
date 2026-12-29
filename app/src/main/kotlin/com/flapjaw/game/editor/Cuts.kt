@@ -79,28 +79,43 @@ object Cuts {
     private const val MELT = 0.45f
 }
 
+/** 0 until [n] in an order that is spread over all of it wherever one stops. */
+fun spread(n: Int): List<Int> { var p = 1; while (p < n) p *= 2; return (0 until p).map { i -> var r = 0; var b = 1; while (b < p) { r = 2 * r + (if (i and b != 0) 1 else 0); b *= 2 }; r }.filter { it < n } }
+
 /** Looks at a video without showing it. Only hands over what this phone manages to decode; [Cancelled] comes through, nothing else. */
 class Eye(private val ctx: Context, private val uri: Uri, private val info: VideoInfo) {
-    /** Times of the frames that can be shown on their own, in ms. Cheap to jump to. */
-    private val alone: IntArray by lazy {
-        val r = ArrayList<Int>(); val ex = MediaExtractor(); val end = SystemClock.elapsedRealtime() + 6000
+    /** Times of the frames that can be shown on their own, in ms. Cheap to jump to. All of them, unless there are too many to list: then some from everywhere, and [every] is false. */
+    private var alone = IntArray(0); private var every = true
+    private var seen: List<Tiny> = emptyList()
+    /** The decoder broke off, so there is more to see than was seen. */
+    @Volatile var broke = false; private set
+
+    private fun list(step: () -> Unit): IntArray {
+        val r = ArrayList<Int>(); val ex = MediaExtractor(); val end = SystemClock.elapsedRealtime() + 3000
         try {
             MediaKit.pictures(ex, ctx, uri); ex.seekTo(0, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
-            while (ex.sampleTime >= 0 && SystemClock.elapsedRealtime() < end) { val t = ex.sampleTime; if (r.isNotEmpty() && t / 1000 <= r.last()) break; r += (t / 1000).toInt(); ex.seekTo(t + 1, MediaExtractor.SEEK_TO_NEXT_SYNC) }
-        } catch (e: Exception) { Log.w("flapjaw", "looking for frames", e) } finally { ex.release() }
-        r.toIntArray()
+            while (ex.sampleTime >= 0) {
+                step(); if (r.size >= 2 * MOST || SystemClock.elapsedRealtime() > end) { every = false; break }
+                val t = ex.sampleTime; if (r.isNotEmpty() && t / 1000 <= r.last()) break; r += (t / 1000).toInt(); ex.seekTo(t + 1, MediaExtractor.SEEK_TO_NEXT_SYNC)
+            }
+            if (!every) { r.clear(); for (i in spread(MOST)) { step(); if (SystemClock.elapsedRealtime() > end + 3000) break; ex.seekTo(info.durationMs * 1000L / MOST * i, MediaExtractor.SEEK_TO_CLOSEST_SYNC); if (ex.sampleTime >= 0) r += (ex.sampleTime / 1000).toInt() } }
+        } catch (e: Cancelled) { throw e } catch (e: Exception) { Log.w("flapjaw", "looking for frames", e); broke = true } finally { ex.release() }
+        return r.distinct().sorted().toIntArray()
     }
-    private var seen: List<Tiny> = emptyList()
 
-    /** At most [MOST] pictures spread over the video. */
-    fun pictures(step: (Float) -> Unit): List<Tiny> {
-        val n = min(MOST, alone.size); val want = List(n) { alone[(it.toLong() * alone.size / n).toInt()] }; var i = 0; val got = ArrayList<Tiny>()
-        watch({ ex -> if (i >= n) false else { ex.seekTo(want[i++] * 1000L, MediaExtractor.SEEK_TO_CLOSEST_SYNC); true } }, 15_000, { got += it }) { step(i / max(1f, n.toFloat())) }
+    /** At most [MOST] pictures spread over the video. When time runs out or [enough] says so they are fewer, but still from everywhere. */
+    fun pictures(enough: () -> Boolean = { false }, step: (Float) -> Unit): List<Tiny> {
+        alone = list { step(0f) }; val n = min(MOST, alone.size); val want = List(n) { alone[(it.toLong() * alone.size / n).toInt()] }; val got = ArrayList<Tiny>(); var done = 0; val end = SystemClock.elapsedRealtime() + 15_000
+        // Every fourth, then those halfway, then the rest; each time with a fresh decoder, because not every one likes to go back in time
+        for ((from, hop) in listOf(0 to 4, 2 to 4, 1 to 2)) {
+            val now = (from until n step hop).map { want[it] }; var i = 0; val left = end - SystemClock.elapsedRealtime(); if (now.isEmpty() || left <= 0 || broke || enough()) continue
+            watch({ ex -> if (i >= now.size || enough()) false else { ex.seekTo(now[i++] * 1000L, MediaExtractor.SEEK_TO_CLOSEST_SYNC); done++; true } }, left, { got += it }) { step(done / n.toFloat()) }
+        }
         seen = got.sortedBy { it.ms }.distinctBy { it.ms }; return seen
     }
     /** Encoders start afresh at a cut, so a frame that comes sooner than the usual distance and looks different gives one away. */
     fun likelyCuts(): List<Int> {
-        if (alone.size < 4) return emptyList()
+        if (alone.size < 4 || !every) return emptyList()
         val gaps = (1 until alone.size).map { alone[it] - alone[it - 1] }.sorted(); val usual = gaps[gaps.size * 19 / 20]; val at = seen.associateBy { it.ms }
         return (1 until alone.size).filter { alone[it] - alone[it - 1] < 0.93f * usual && at[alone[it]]?.let { b -> at[alone[it - 1]]?.unlike(b) }.let { d -> d != null && d > 0.25f } }.map { alone[it] }
     }
@@ -126,7 +141,7 @@ class Eye(private val ctx: Context, private val uri: Uri, private val info: Vide
             dec = MediaCodec.createDecoderByType(info.mime); dec.configure(fmt, null, null, 0); dec.start()
             val b = MediaCodec.BufferInfo(); val end = SystemClock.elapsedRealtime() + mostMs; var alive = SystemClock.elapsedRealtime(); var fed = false; var more = next(ex)
             while (true) {
-                step(); val now = SystemClock.elapsedRealtime(); if (now > end || now - alive > 4000) return
+                step(); val now = SystemClock.elapsedRealtime(); if (now - alive > 4000) broke = true; if (now > end || broke) return
                 if (!fed) { val i = dec.dequeueInputBuffer(0); if (i >= 0) {
                     val n = if (more) ex.readSampleData(dec.getInputBuffer(i)!!, 0) else -1
                     if (n < 0) { dec.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); fed = true } else { dec.queueInputBuffer(i, 0, n, ex.sampleTime, 0); more = next(ex) }
@@ -137,7 +152,7 @@ class Eye(private val ctx: Context, private val uri: Uri, private val info: Vide
                 dec.releaseOutputBuffer(o, false); if (t != null) each(t)
                 if (b.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return
             }
-        } catch (e: Cancelled) { throw e } catch (e: Exception) { Log.w("flapjaw", "looking at the video", e) // the sound alone will do
+        } catch (e: Cancelled) { throw e } catch (e: Exception) { Log.w("flapjaw", "looking at the video", e); broke = true // the sound alone will do
         } finally { ex.release(); runCatching { dec?.release() } }
     }
 

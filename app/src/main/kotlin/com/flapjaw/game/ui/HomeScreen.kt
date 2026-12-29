@@ -7,7 +7,7 @@ import android.widget.LinearLayout
 import com.flapjaw.game.MainActivity
 import com.flapjaw.game.T
 import com.flapjaw.game.editor.ClipsScreen
-import com.flapjaw.game.editor.pickVideo
+import com.flapjaw.game.editor.ownVideo
 import com.flapjaw.game.play.Sessions
 import com.flapjaw.game.update.AboutScreen
 import com.flapjaw.game.update.Updater
@@ -36,7 +36,7 @@ class HomeScreen(act: MainActivity) : Screen(act) {
             // On a short screen only a speck of it would be left
             if (act.resources.configuration.run { screenHeightDp / fontScale > 600 }) PuppetView(act, C.TOMATO, 1, chatter = true).fill() else gap(),
             button(T("home.play"), C.INK, 32) { Game(act, Sessions.local(act), shared = true).open() }.apply { minHeight = act.dp(76) },
-            button(T("own.title"), C.PINK, 26) { pickVideo() },
+            button(T("own.title"), C.PINK, 26) { ownVideo() },
             row(button(T("home.open"), C.SKY, 22) { act.go(OpenRoomScreen(act)) }, button(T("home.join"), C.LIME, 22) { act.go(JoinRoomScreen(act)) }, gap = 8, even = true),
             small, gap = 9, pad = 18)).apply { background = Rays(C.MUSTARD, 0xFFFFC24D.toInt(), 0.42f) }
     }

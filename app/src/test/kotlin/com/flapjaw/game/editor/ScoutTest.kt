@@ -40,7 +40,7 @@ class ScoutTest {
     }
     private fun check(p: Pretend, l: List<Scene>) {
         assertTrue(l.size in 1..6)
-        for (s in l) { assertTrue("${s.fromMs}..${s.toMs}", s.fromMs in 0 until s.toMs && s.toMs <= p.total && s.stillMs in s.fromMs..s.toMs && s.toMs - s.fromMs <= Scout.MAX_MS); assertTrue(s.score in 0f..1f); assertEquals(s.people, s.talk.size); for (c in s.talk.flatten()) assertTrue(c.startMs >= 0 && c.endMs <= s.toMs - s.fromMs) }
+        for (s in l) { assertTrue("${s.fromMs}..${s.toMs}", s.fromMs in 0 until s.toMs && s.toMs <= p.total && s.stillMs in s.fromMs..s.toMs && (s.toMs - s.fromMs in min(Scout.MIN_MS, p.total)..Scout.MAX_MS || s.fromMs == 0 && s.toMs == p.total)); assertTrue(s.score in 0f..1f); assertEquals(s.people, s.talk.size); for (c in s.talk.flatten()) assertTrue(c.startMs >= 0 && c.endMs <= s.toMs - s.fromMs) }
         assertEquals(l.map { it.score }.sortedDescending(), l.map { it.score })
     }
 
@@ -60,5 +60,15 @@ class ScoutTest {
         val p = Pretend(7_200_000, listOf(3_600_000 + 5000), listOf(3_600_000)); val l = Scout.scenes(p.total, p) { _, _ -> }; check(p, l)
         assertTrue("${p.heard / 60_000} minutes heard", p.heard < 45 * 60_000); assertTrue("${p.looked / 1000} s looked at", p.looked < 180_000)
     }
+    @Test fun aShortVideoIsOfferedWhole() {
+        // Little talk near the start used to give a scene of six seconds
+        for (talks in listOf(listOf(-6500), listOf(12_000, 36_000), emptyList())) { val p = Pretend(50_000, talks, listOf(3000, 22_000)); val l = Scout.scenes(p.total, p) { _, _ -> }; check(p, l); assertEquals(0 to 50_000, l[0].fromMs to l[0].toMs); assertEquals(talks.isEmpty(), l[0].talk.isEmpty()); assertTrue(l.drop(1).all { it.toMs - it.fromMs < 40_000 }) }
+        val p = Pretend(100_000, listOf(-6500, 50_000), emptyList()); check(p, Scout.scenes(p.total, p) { _, _ -> })
+    }
+    @Test fun aPlayerInAHurryGetsWhatThereIs() {
+        val p = Pretend(3_600_000, listOf(20_000, 1_800_000), listOf(19_000)); val quick = object : Source by p { override val hurry get() = true }; val l = Scout.scenes(p.total, quick) { _, _ -> }; check(p, l)
+        assertEquals(1, l.count { it.people > 0 }); assertTrue("${p.heard}", p.heard < 120_000)
+    }
+    @Test fun spreadsOut() { for (n in listOf(0, 1, 5, 8, 600)) assertEquals((0 until n).toList(), spread(n).sorted()); val s = spread(600).take(40).sorted(); assertTrue(s.first() < 20 && s.last() > 570 && s.zipWithNext().all { (a, b) -> b - a < 40 }) }
     @Test fun canBeStopped() { for (stage in 0..2) assertThrows(Cancelled::class.java) { Scout.scenes(60_000, Pretend(60_000, listOf(20_000), listOf(19_000))) { s, _ -> if (s == stage) throw Cancelled() } } }
 }

@@ -94,6 +94,11 @@ class DspTest {
         assertTrue(Pcm.bed(mix, voice, d).all { it.toInt() == 800 })
         val q = Pcm.bed(mix, voice, d.copy(hush = true)); assertEquals(800, q[RATE / 2].toInt()); assertTrue((RATE..2 * RATE).all { q[it].toInt() == 0 }); assertEquals(800, q[RATE * 5 / 2].toInt())
     }
+    @Test fun knowsWhetherTheVoicesAreGone() {
+        val voice = ShortArray(RATE * 3) { (4000 * sin(it / 20.0)).toInt().toShort() }; val d = Draft(lengthMs = 3000, strength = 1f, roles = listOf(Role("a", "", 0, listOf(Cue(1000, 1500)))))
+        fun left(noise: Int) = ShortArray(RATE * 3) { (voice[it] + (if (it / RATE == 1) rnd.nextGaussian() * noise else 20_000.0)).toInt().toShort() }
+        assertTrue(Pcm.drop(left(200), voice, d) > 20); assertTrue(Pcm.drop(left(5000), voice, d) < 4); assertEquals(0f, Pcm.drop(voice, voice, d.copy(roles = emptyList())), 0f)
+    }
     @Test fun resamplesCleanly() {
         val n = 44100; val x = ShortArray(n) { (10000 * sin(2 * PI * 5000 * it / 44100)).roundToInt().toShort() }; val y = Pcm.toAppRate(x, 44100, RATE); var e = 0.0; var s = 0.0
         for (i in 1000 until RATE - 1000) { val t = 10000 * sin(2 * PI * 5000 * i / RATE); e += (y[i] - t).pow(2); s += t * t }

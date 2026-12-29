@@ -6,6 +6,8 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import com.flapjaw.game.T
 import com.flapjaw.game.audio.*
+import com.flapjaw.game.editor.FindScreen
+import com.flapjaw.game.editor.OwnVideo
 import com.flapjaw.game.model.*
 import com.flapjaw.game.play.localPlayers
 import com.flapjaw.game.play.votesFor
@@ -135,8 +137,9 @@ class FinalScreen(g: Game) : GameScreen(g) {
         val size = if (stars.size == 1) 210 else if (stars.size == 2) 150 else 92
         val crowd = Flow(act, 0, center = true).set(stars.map { face(it, chatter = true, spot = stars.size == 1).apply { layoutParams = android.view.ViewGroup.LayoutParams(act.dp(size), act.dp(size)) } })
         val head = when { winners.size == 1 -> T("final.one", winners[0].name); winners.size > 1 -> T("final.many", winners.joinToString(" + ") { it.name }); else -> T("final.none") }
+        val more = OwnVideo.last(act)?.takeIf { g.shared }?.let { l -> button(T("own.more"), C.PINK, 20) { leave { act.go(FindScreen(act, l.picked)) } } }
         val page = page(head(""), column(crowd, Poster(act, head, 74, C.WHITE, 3, true), panel(scores(st.players)),
-            *(if (g.reels.isEmpty()) emptyArray() else arrayOf<View>(button(T("final.watch"), C.SKY, 20) { reels(g.reels) }, saves(g.reels)!!)), button(T("final.leave"), sp = 20) { leave() }, pad = 0, gap = 10),
+            *(if (g.reels.isEmpty()) emptyArray() else arrayOf<View>(button(T("final.watch"), C.SKY, 20) { reels(g.reels) }, saves(g.reels)!!)), *listOfNotNull(more).toTypedArray(), button(T("final.leave"), sp = 20) { leave() }, pad = 0, gap = 10),
             slot({ session.isHost to hostName }) { hostButton(T("final.again"), "final.wait") { session.advance() } })
         return FrameLayout(act).apply { addView(Confetti(act)); addView(page) }
     }

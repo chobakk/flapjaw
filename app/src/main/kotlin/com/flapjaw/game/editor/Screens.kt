@@ -22,7 +22,7 @@ class ClipsScreen(act: MainActivity) : Layered(act) {
         val mine = ClipStore.videos(act); val all = mine + ClipStore.all(act).filter { it.dir == null }
         val list = column(
             bar(T("editor.clips")),
-            button(T("own.title"), C.INK, 26) { pickVideo() },
+            button(T("own.title"), C.INK, 26) { ownVideo() },
             button(T("editor.import"), sp = 19) { pickPack() },
         )
         fun add(v: View) = list.addView(v, LinearLayout.LayoutParams(-1, WRAP_CONTENT).apply { topMargin = act.dp(12) })

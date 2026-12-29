@@ -103,7 +103,7 @@ abstract class GameScreen(val g: Game) : Screen(g.act) {
     open fun changed() { slots.toList().forEach { it.update() } }
 
     override fun backPressed(): Boolean { if (!shut()) leave(); return true }
-    fun leave() = ask(T("leave.ask"), T(if (session.isHost && !g.shared) "leave.host" else "leave.more"), T("leave.yes")) { act.home() }
+    fun leave(then: () -> Unit = {}) = ask(T("leave.ask"), T(if (session.isHost && !g.shared) "leave.host" else "leave.more"), T("leave.yes")) { act.home(); then() }
     override fun closed() { if (!g.swapping) g.end() }
 
     val hostName get() = st.players.firstOrNull { it.device == st.hostDevice }?.name ?: T("host")

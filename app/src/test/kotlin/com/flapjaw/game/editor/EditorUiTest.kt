@@ -127,6 +127,8 @@ class EditorUiTest {
         pane.show(9990, true); settle(); assertFalse("must hold the last frame", mp!!.isPlaying)
         // Surface lost in the background, then back
         assertTrue(pane.onSurfaceTextureDestroyed(SurfaceTexture(0))); pane.show(3000, false); pane.onSurfaceTextureAvailable(SurfaceTexture(0), 100, 100); settle(); assertEquals(3000, mp!!.currentPosition)
+        // No decoder free: tried twice more before it says so
+        repeat(2) { val was = mp; Shadows.shadowOf(was!!).invokeErrorListener(1, 0); ShadowLooper.idleMainLooper(3, java.util.concurrent.TimeUnit.SECONDS); assertNotSame(was, mp); pane.show(3000, false); settle(); assertEquals(3000, mp!!.currentPosition); assertTrue(pane.settled) }
         Shadows.shadowOf(mp!!).invokeErrorListener(1, 0); settle(); pane.show(3100, true); shot("video_bad"); assertEquals("This phone can't show this video.", (pane.getChildAt(0) as TextView).text)
         val broken = MoviePane(act, 0f) { throw java.io.IOException() }; broken.onSurfaceTextureAvailable(SurfaceTexture(0), 1, 1); broken.show(0, true); broken.release()
     }

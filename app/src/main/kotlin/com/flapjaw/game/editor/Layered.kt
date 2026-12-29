@@ -13,6 +13,7 @@ import com.flapjaw.game.MainActivity
 import com.flapjaw.game.T
 import com.flapjaw.game.audio.*
 import com.flapjaw.game.model.Clip
+import com.flapjaw.game.model.Role
 import com.flapjaw.game.ui.*
 import java.io.File
 import kotlin.concurrent.thread
@@ -161,20 +162,27 @@ class Reel(private val stage: StageView, private val onTick: (Int) -> Unit, priv
 /** The film as it will sound in the game, with nonsense where the players go. Slow. */
 fun trial(bed: ShortArray, clip: Clip): ShortArray = Mixer.mix(bed.size, clip.roles.asSequence().mapIndexed { i, r -> Mumble.voice(r, clip.lengthMs, i + 1) }) { bed }
 
+/** Pictures read before; lists are drawn anew with every tap. */
+private val posters = object : android.util.LruCache<String, Bitmap>(8 shl 20) { override fun sizeOf(id: String, b: Bitmap) = b.byteCount }
+private val posterWork = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "poster").apply { isDaemon = true } }
+
+private fun firstLine(roles: List<Role>) = roles.flatMap { it.cues }.minByOrNull { it.startMs }?.let { (it.startMs + it.endMs) / 2 } ?: 0
+/** Makes still.jpg for the film in [dir]. Slow. */
+fun makeStill(ctx: Context, dir: File, roles: List<Role>, offsetMs: Int) = MediaKit.frames(ctx, Uri.fromFile(File(dir, "video.mp4")), listOf(firstLine(roles) + offsetMs), 320, true) { _, b ->
+    // Under another name first, so a half-written picture is never picked up
+    runCatching { val t = File.createTempFile("still", null, dir); t.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 85, it) }; t.renameTo(File(dir, "still.jpg")) }
+}
+
 /** One picture from a clip, for lists. Video stills are made once and kept next to the clip. */
 fun poster(ctx: Context, clip: Clip): View {
-    val at = clip.roles.flatMap { it.cues }.minByOrNull { it.startMs }?.let { (it.startMs + it.endMs) / 2 } ?: 0
+    val at = firstLine(clip.roles)
     val dir = clip.dir ?: return StageView(ctx).apply { load(clip); still(at) }
     return object : ImageView(ctx) { override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), MeasureSpec.getSize(w) * 3 / 4) }.apply {
         setBackgroundColor(C.INK); scaleType = ImageView.ScaleType.FIT_CENTER
-        val f = File(dir, "still.jpg"); val offset = ClipStore.offsetMs(ctx, dir)
-        thread(name = "poster") {
-            if (!f.exists()) MediaKit.frames(ctx, Uri.fromFile(File(dir, "video.mp4")), listOf(at + offset), 320, true) { _, b ->
-                // Under another name first, so a half-written picture is never picked up
-                runCatching { val t = File.createTempFile("still", null, dir); t.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 85, it) }; t.renameTo(f) }
-            }
-            // The film can be deleted while this runs
-            val b = runCatching { f.readBytes().let { BitmapFactory.decodeByteArray(it, 0, it.size) } }.getOrNull(); if (b != null) post { setImageBitmap(b) }
+        val had = posters.get(clip.id); if (had != null) setImageBitmap(had) else posterWork.execute {
+            // The film can be deleted while this runs, and a large one can run out of memory
+            val b = try { val f = File(dir, "still.jpg"); if (!f.exists()) makeStill(ctx, dir, clip.roles, ClipStore.offsetMs(ctx, dir)); f.readBytes().let { BitmapFactory.decodeByteArray(it, 0, it.size) } } catch (e: Throwable) { null }
+            if (b != null) { posters.put(clip.id, b); post { setImageBitmap(b) } }
         }
     }
 }

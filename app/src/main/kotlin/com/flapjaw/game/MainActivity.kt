@@ -18,10 +18,12 @@ import com.flapjaw.game.audio.Sfx
 import com.flapjaw.game.editor.ClipsScreen
 import com.flapjaw.game.editor.FindScreen
 import com.flapjaw.game.editor.Kept
+import com.flapjaw.game.editor.OwnVideo
 import com.flapjaw.game.editor.PeopleScreen
 import com.flapjaw.game.play.Session
 import com.flapjaw.game.ui.HomeScreen
 import com.flapjaw.game.ui.Screen
+import com.flapjaw.game.ui.shut
 import com.flapjaw.game.update.Updater
 
 class MainActivity : Activity() {
@@ -41,6 +43,7 @@ class MainActivity : Activity() {
         setContentView(root)
         size = resources.configuration.run { fontScale * densityDpi }
         Updater.recall(this); Shop.recall(this)
+        if (b == null) OwnVideo.forget(this)
         go(HomeScreen(this))
         b?.getString("film")?.let { go(PeopleScreen(this, it)) } ?: b?.getString("video")?.let { go(FindScreen(this, Uri.parse(it))) }
         // Not when Android brings back what it closed, or from the list of recent apps: that file was opened the first time
@@ -85,7 +88,7 @@ class MainActivity : Activity() {
 
     private fun <E> ArrayList<E>.removeLastOrNull(): E? = if (isEmpty()) null else removeAt(size - 1)
 
-    @Deprecated("platform") override fun onBackPressed() { if (top?.backPressed() != true) back() }
+    @Deprecated("platform") override fun onBackPressed() { if (top?.shut() == true) return; if (top?.backPressed() != true) back() }
     override fun onResume() { super.onResume(); front = true; Music.arrive(this); tune(); Updater.resumed(this) }
     override fun onPause() { front = false; tune(); Sfx.hush(); Updater.paused(); top?.paused(); super.onPause() }
 

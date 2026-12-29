@@ -68,6 +68,14 @@ object Voices {
 }
 
 // ---- changes to a draft ----
+/** These people under the names they had before: whoever has most of an old one's lines is that one. The others get a name and a colour nobody has. */
+fun List<Role>.namedLike(old: List<Role>): List<Role> {
+    fun both(a: Role, b: Role) = a.cues.sumOf { p -> b.cues.sumOf { q -> max(0, min(p.endMs, q.endMs) - max(p.startMs, q.startMs)) } }
+    val was = HashMap<Int, Role>()
+    for ((i, o) in indices.flatMap { i -> old.map { i to it } }.sortedByDescending { (i, o) -> both(this[i], o) }) if (i !in was && o !in was.values && both(this[i], o) > 0) was[i] = o
+    val names = was.values.map { it.name }.toMutableList(); val colors = C.PLAYERS.filter { c -> was.values.none { it.color == c } }.iterator()
+    return mapIndexed { i, r -> was[i]?.let { r.copy(name = it.name, blurb = it.blurb, color = it.color) } ?: r.copy(name = if (r.name in names) Voices.free(names) else r.name, color = colors.next()).also { names += it.name } }
+}
 /** All lines of [from] go to [to]; where the two overlap they become one line. */
 fun Draft.mergeRoles(from: Int, to: Int): Draft {
     val all = ArrayList<Cue>()

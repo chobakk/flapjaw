@@ -24,6 +24,7 @@ import com.flapjaw.game.model.Cue
 import com.flapjaw.game.ui.*
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.IOException
 import kotlin.concurrent.thread
 
 /** A page that comes back after Android closed the game in the background. */
@@ -38,51 +39,70 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
     @Volatile private var uri: Uri? = null
     @Volatile private var info: VideoInfo? = null
     private var scenes = emptyList<Scene>()
-    private var stills = emptyArray<Bitmap?>()
+    private var half = false
+    @Volatile private var stills = emptyArray<Bitmap?>()
     /** A few pictures to look at while waiting. */
     private var early = emptyList<Bitmap>()
     private var why: Throwable? = null
     private val made = HashMap<IntRange, PeopleScreen>()
 
     override fun keep(b: Bundle) = b.putString("video", picked.toString())
-    override fun onShow() { if (turn == 0) look() }
+    /** Also back from choosing a part by hand, which ended the search. */
+    override fun onShow() { if (step == Step.LOOK && !busy) look() }
 
     // ---- work ----
     /** Goes up with every job, so an older one stops. */
     @Volatile private var turn = 0
     /** The game was in the background during this job: Android may have taken the decoders away. */
-    private var away = false
+    @Volatile private var away = false
+    private var busy = false
     private var list: Todo? = null
+    /** Bytes of a video that has to be fetched first, else 0. That is one more step in front. */
+    @Volatile private var fetched = 0L
 
     private fun <R : Any> start(s: Step, work: ((Int, Float) -> Unit) -> R, fail: (Throwable) -> Unit, done: (R) -> Unit) {
-        val me = ++turn; step = s; away = false; refresh()
+        val me = ++turn; step = s; away = false; busy = true; refresh()
         thread(name = "own video", priority = Thread.NORM_PRIORITY - 1) {
             var r: R? = null; var bad: Throwable? = null; var last = 0L; var now = -1
             // Goes on when somebody switches the screen off
             val awake = act.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ververoo:video").apply { acquire(15 * 60_000L) }
             try { r = work { k, f ->
                 if (me != turn) throw Cancelled()
-                val t = SystemClock.uptimeMillis(); if (k != now || t - last > 50) { now = k; last = t; act.runOnUiThread { if (me == turn) list?.show(k, f) } }
+                val t = SystemClock.uptimeMillis(); if (k != now || t - last > 50) { now = k; last = t; act.runOnUiThread { if (me == turn) show(k, f) } }
             } } catch (e: Throwable) { bad = e; if (e !is Cancelled) android.util.Log.w("flapjaw", "own video", e) // also out of memory
             } finally { if (awake.isHeld) awake.release() }
-            act.runOnUiThread { val got = r; when { me != turn -> {}; got != null -> done(got); away -> start(s, work, fail, done); else -> fail(bad!!) } }
+            act.runOnUiThread { if (me == turn) { busy = false; val got = r; when { got != null -> done(got); away -> start(s, work, fail, done); else -> fail(bad!!) } } }
         }
     }
-
-    private fun look() = start(Step.LOOK, { step ->
-        step(0, 0f); info = null
-        val (u, i) = OwnVideo.open(act, picked) { step(0, 0f) }
-        if (i.durationMs < MIN_PART_MS) throw TooShort()
-        uri = u; info = i
-        photos(u, List(5) { (i.durationMs.toLong() * (2 * it + 1) / 10).toInt() }, false) { _, b -> step(0, 0f); act.runOnUiThread { early = early + b; if (early.size == 1) turnPage() } }
-        OwnVideo.scenes(act, u, i, step).filter { it.toMs - it.fromMs >= MIN_PART_MS }.take(6)
-    }, { e -> val i = info; if (i == null) trouble(e) else offer(emptyList(), i) }) { offer(it, info!!) }
-
-    /** There is always something to choose from, whatever went wrong while looking for the best. */
-    private fun offer(found: List<Scene>, i: VideoInfo) {
-        scenes = found.ifEmpty { OwnVideo.plain(i.durationMs) }; val pics = arrayOfNulls<Bitmap>(scenes.size); stills = pics; step = Step.SCENES; refresh(); val me = turn; val u = uri ?: return
-        thread(name = "stills") { try { photos(u, scenes.map { it.stillMs }, true) { k, b -> if (me != turn) throw Cancelled(); act.runOnUiThread { pics[k] = b; frames.getOrNull(k)?.setImageBitmap(b) } } } catch (e: Cancelled) {} }
+    private fun show(k: Int, f: Float) {
+        list?.show(k + if (step == Step.LOOK && fetched > 0) 1 else 0, f)
+        note?.let { val s = if (k == FETCH) T("own.fetched", fetched shr 20) else T("own.wait"); if (it.text.toString() != s) it.text = s }
     }
+    private fun stop() { turn++; busy = false }
+
+    private fun look(again: Boolean = false) { if (info == null) fetched = 0; start(Step.LOOK, { say ->
+        say(0, 0f); val old = if (again) null else OwnVideo.last(act)?.takeIf { it.picked == picked }
+        if (old != null && old.uri != picked) { uri = old.uri; info = old.info }
+        if (info == null) {
+            val (u, i) = OwnVideo.open(act, picked) { n -> if (n > 0) { val first = fetched == 0L; fetched = n; if (first) act.runOnUiThread { if (step == Step.LOOK) refresh() } }; say(if (n > 0) FETCH else 0, 0f) }
+            uri = u; if (i.durationMs < MIN_PART_MS) throw TooShort()
+            info = i
+        }
+        val u = uri!!; val i = info!!; act.runOnUiThread { choices() }
+        if (old != null && old.info.durationMs == i.durationMs) return@start old
+        if (early.isEmpty()) photos(u, List(5) { (i.durationMs.toLong() * (2 * it + 1) / 10).toInt() }, false) { _, b -> say(0, 0f); act.runOnUiThread { early = early + b; if (early.size == 1) turnPage() } }
+        val l = OwnVideo.scenes(act, u, i, say).filter { it.toMs - it.fromMs >= MIN_PART_MS }.take(6)
+        if (Scout.half && away && !Scout.hurry) throw IOException("the decoders were taken away")
+        Look(picked, u, i, l.ifEmpty { OwnVideo.plain(i.durationMs) }, Scout.half)
+        // There is always something to choose from, whatever went wrong while looking for the best
+    }, { e -> val i = info; if (i == null) trouble(e) else offer(Look(picked, uri!!, i, OwnVideo.plain(i.durationMs), true)) }) { offer(it) } }
+
+    private fun offer(l: Look) {
+        scenes = l.scenes; half = l.half; val pics = arrayOfNulls<Bitmap>(scenes.size); stills = pics; step = Step.SCENES; refresh()
+        thread(name = "stills") { OwnVideo.remember(act, l); try { photos(l.uri, l.scenes.map { it.stillMs }, true) { k, b -> if (stills !== pics) throw Cancelled(); act.runOnUiThread { pics[k] = b; frames.getOrNull(k)?.setImageBitmap(b) } } } catch (e: Cancelled) {} }
+    }
+    /** To the scenes, or to looking for them when that was left for choosing by hand. */
+    private fun toScenes() { if (scenes.isEmpty()) look() else { step = Step.SCENES; refresh() } }
 
     /** The page works without them, and pictures of a large video can run out of memory. */
     private fun photos(u: Uri, at: List<Int>, exact: Boolean, each: (Int, Bitmap) -> Unit) =
@@ -91,13 +111,13 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
     private fun make(part: IntRange, still: Bitmap?) {
         closeSheet(); val u = uri ?: return; val i = info ?: return
         // Once made it is there; edits in between gave it a new id
-        made[part]?.takeIf { ClipStore.get(act, it.id) != null }?.let { return act.go(it) }
+        made[part]?.takeIf { ClipStore.get(act, it.id) != null }?.let { step = if (scenes.isEmpty()) Step.LOOK else Step.SCENES; return act.go(it) }
         shown = still ?: early.firstOrNull()
         start(Step.MAKE, { step -> OwnVideo.make(act, u, i, part, OwnVideo.fileName(act, picked)) { f -> val k = (0..3).last { f >= PARTS[it] }; step(k, (f - PARTS[k]) / (PARTS[k + 1] - PARTS[k])) } }, ::trouble) { c ->
-            step = Step.SCENES; val p = PeopleScreen(act, c.id) { act.back(); byHand() }; made[part] = p; act.go(p)
+            step = if (scenes.isEmpty()) Step.LOOK else Step.SCENES; val p = PeopleScreen(act, c.id) { act.back(); byHand() }; made[part] = p; act.go(p)
         }
     }
-    private fun byHand() { val u = uri ?: return; val i = info ?: return; closeSheet(); act.go(PartScreen(act, u, i) { a, b -> act.back(); make(a..b, null) }) }
+    private fun byHand() { val u = uri ?: return; val i = info ?: return; closeSheet(); if (step == Step.LOOK) stop(); act.go(PartScreen(act, u, i) { a, b -> step = Step.MAKE; act.back(); make(a..b, null) }) }
     private fun trouble(e: Throwable) { why = e; failed = step; step = Step.TROUBLE; refresh() }
     private var failed = Step.LOOK
 
@@ -105,20 +125,29 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
     private var frames = emptyList<ImageView>()
     private var window: ImageView? = null
     private var shown: Bitmap? = null
+    private var note: TextView? = null
+    /** What a player who doesn't want to wait can do, from when it can be done. */
+    private var hand: View? = null; private var enough: View? = null; private var since = 0L
+    private fun choices() { if (info != null) { hand?.visibility = View.VISIBLE; if (since == 0L) since = SystemClock.uptimeMillis(); if (SystemClock.uptimeMillis() - since >= PATIENCE) enough?.visibility = View.VISIBLE else enough?.let { v -> v.postDelayed({ if (enough === v) choices() }, PATIENCE) } } }
 
-    override fun page(): View { frames = emptyList(); window = null; list = null
+    override fun page(): View { frames = emptyList(); window = null; list = null; note = null; hand = null; enough = null
         return when (step) { Step.LOOK, Step.MAKE -> working(); Step.SCENES -> choose(); Step.TROUBLE -> sorry() } }
 
     private fun working(): View {
         val making = step == Step.MAKE
-        val todo = Todo(this, (if (making) listOf("own.make_cut", "own.make_who", "own.make_hush", "own.make_save") else listOf("own.step_look", "own.step_cuts", "own.step_people")).map { T(it) }); list = todo
+        val todo = Todo(this, (if (making) listOf("own.make_cut", "own.make_who", "own.make_hush", "own.make_save") else listOfNotNull(if (fetched > 0) "own.step_fetch" else null, "own.step_look", "own.step_cuts", "own.step_people")).map { T(it) }); list = todo
         val pic = still(if (making) shown else early.firstOrNull()); window = pic
         // Somebody to keep you company in front of the screen
         val screen = FrameLayout(act).apply { addView(pic, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)); addView(PuppetView(act, C.TOMATO, 1, chatter = true, spot = true), FrameLayout.LayoutParams(act.dp(92), act.dp(92), Gravity.BOTTOM or Gravity.END)) }
         if (!making) turnPage()
         // Large text on a small phone: what is being done matters more than the picture
         val room = act.resources.configuration.run { screenHeightDp / fontScale > 420 }
-        return page(bar(T(if (making) "own.making" else "own.looking")), column(*listOfNotNull(if (room) screen else null, todo.view, text(T("own.wait"), 16, bold = true)).toTypedArray(), pad = 0, gap = 14), button(T("app.cancel"), sp = 20) { act.onBackPressed() })
+        val wait = text(T("own.wait"), 16, bold = true); note = wait; val cancel = button(T("app.cancel"), sp = 20) { if (making || scenes.isNotEmpty()) act.onBackPressed() else act.back() }
+        val foot = if (making) cancel else {
+            val now = button(T("own.enough"), C.MUSTARD, 18) {}; now.setOnClickListener { Scout.hurry = true; now.isEnabled = false; now.text = T("own.enough_wait") }
+            hand = button(T("own.part"), sp = 18) { byHand() }.apply { visibility = View.GONE }; enough = now.apply { visibility = View.GONE }; choices(); column(now, hand!!, cancel, pad = 0, gap = 8)
+        }
+        return page(bar(T(if (making) "own.making" else "own.looking")), column(*listOfNotNull(if (room) screen else null, todo.view, wait).toTypedArray(), pad = 0, gap = 14), foot)
     }
     /** The next of the early pictures every second and a half. */
     private fun turnPage() { val w = window ?: return; if (step != Step.LOOK || early.isEmpty()) return
@@ -130,13 +159,15 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
             val facts = listOfNotNull(length(s.toMs - s.fromMs), if (s.talk.isEmpty()) null else people(s.people)).joinToString(" · ")
             val pic = still(stills.getOrNull(i)).also { pics += it }
             val top = FrameLayout(act).apply { addView(pic, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)); addView(playSign(), FrameLayout.LayoutParams(act.dp(64), act.dp(64), Gravity.CENTER))
-                if (i == 0 && scenes.size > 1 && s.score > 0) addView(tag(T("own.best"), C.MUSTARD), FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START).apply { val m = act.dp(8); setMargins(m, m, m, m) })
-                contentDescription = T("own.watch", i + 1) + ", " + facts; isFocusable = true; setOnClickListener { watch(i) } }
+                val whole = s.fromMs == 0 && s.toMs == info?.durationMs
+                if (whole || i == 0 && scenes.size > 1 && s.score > 0) addView(tag(T(if (whole) "own.whole" else "own.best"), C.MUSTARD), FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START).apply { val m = act.dp(8); setMargins(m, m, m, m) })
+                contentDescription = listOfNotNull(T("own.watch", i + 1), if (whole) T("own.whole") else null, facts).joinToString(", "); isFocusable = true; setOnClickListener { watch(i) } }
             panel(*listOfNotNull(top, text(facts, 17, bold = true), if (s.talk.isEmpty()) null else TalkStrip(act, s.talk, s.toMs - s.fromMs),
                 button(T("own.play_scene"), if (i == 0) C.INK else C.MUSTARD, 22) { make(s.fromMs..s.toMs, stills.getOrNull(i)) }).toTypedArray(), gap = 10)
         }
         frames = pics
-        return page(bar(T("own.scenes")), column(text(T("own.scenes_note"), 17, bold = true), *cards.toTypedArray(), button(T("own.part"), sp = 19) { byHand() }, pad = 0, gap = 16))
+        return page(bar(T("own.scenes")), column(text(T("own.scenes_note"), 17, bold = true), *cards.toTypedArray(), button(T("own.part"), sp = 19) { byHand() },
+            *(if (half) arrayOf<View>(text(T("own.half"), 16, bold = true), button(T("own.look_again"), sp = 19) { look(again = true) }) else emptyArray()), pad = 0, gap = 16))
     }
     private fun playSign() = View(act).apply { background = Ticket(C.WHITE, act.dp(1).toFloat()); foreground = Glyph(Glyph.PLAY, C.INK, act.dp(1).toFloat()) }
 
@@ -147,33 +178,47 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
         val strip = if (s.talk.isEmpty()) null else TalkStrip(act, s.talk, len)
         sheet(panel(*listOfNotNull(pane.size(h = minOf(if (upright) 420 else 200, act.resources.configuration.screenHeightDp / 2)), strip,
             button(T("own.play_scene"), C.INK, 24) { make(s.fromMs..s.toMs, stills.getOrNull(i)) }, button(T("own.back"), sp = 18) { closeSheet() }).toTypedArray(), gap = 12))
-        val t0 = SystemClock.uptimeMillis()
+        // The clock starts when the first picture is there; until then the photo
+        val cover = ImageView(act).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setImageBitmap(stills.getOrNull(i)); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }; pane.addView(cover); var t0 = 0L
         pane.postOnAnimation(object : Runnable { override fun run() {
             if (!pane.isAttachedToWindow) return
+            if (t0 == 0L) { pane.show(s.fromMs, false); if (pane.settled) { t0 = SystemClock.uptimeMillis(); pane.removeView(cover) } else { pane.postOnAnimation(this); return } }
             val t = ((SystemClock.uptimeMillis() - t0) % len).toInt(); pane.show(s.fromMs + t, true); strip?.head = t; pane.postOnAnimation(this)
         } })
     }
 
     private fun sorry(): View {
         val e = why; val making = failed == Step.MAKE
-        val s = when (e) { is NoRoom -> "editor.no_room"; is TooBig -> "editor.too_big"; is OutOfMemoryError -> "editor.no_memory"; is TooShort -> "editor.too_short"; is SecurityException, is FileNotFoundException -> "own.gone"
+        val s = when (e) { is NoRoom -> "editor.no_room"; is TooBig -> "editor.too_big"; is OutOfMemoryError -> "editor.no_memory"; is TooShort -> "editor.too_short"; is SecurityException, is FileNotFoundException -> "own.gone"; is NotFetched -> "own.not_fetched"; is NoDecoder -> "own.no_decoder"
             else -> if (making) "editor.import_failed" else "editor.not_video" }
         val other = { pickVideo { act.replace(FindScreen(act, it)) } }
         return page(bar(T("own.trouble")), column(PuppetView(act, C.TOMATO, 1).size(170, 170).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER }, panel(text(T(s), 20, bold = true)), pad = 0, gap = 16),
-            column(*(if (making) arrayOf(button(T("own.back"), C.INK, 24) { step = Step.SCENES; refresh() }, button(T("own.another"), sp = 20) { other() })
+            column(*(if (making) arrayOf(button(T("own.back"), C.INK, 24) { toScenes() }, button(T("own.another"), sp = 20) { other() })
                 else arrayOf(button(T("own.another"), C.INK, 24) { other() }, button(T("own.again"), sp = 20) { look() })), pad = 0, gap = 8))
     }
 
     override fun backPressed(): Boolean {
         if (super.backPressed()) return true
-        if (step == Step.MAKE || step == Step.TROUBLE && failed == Step.MAKE) { turn++; step = Step.SCENES; refresh(); return true }
+        if (step == Step.MAKE || step == Step.TROUBLE && failed == Step.MAKE || step == Step.LOOK && scenes.isNotEmpty()) { stop(); toScenes(); return true }
+        // Cancel says what it does; Back can slip out, and the search would be lost
+        if (step == Step.LOOK) { confirm(T("own.stop_ask"), T("own.stop_yes")) { act.back() }; return true }
         return false
     }
     override fun paused() { away = true; closeSheet() }
     override fun onHide() = closeSheet()
-    override fun closed() { super.closed(); turn++; uri?.let { if (it != picked) File(it.path!!).delete() } } // only our copy, see MediaKit.local
+    override fun closed() {
+        super.closed(); stop(); stills = emptyArray(); uri?.let { if (it != picked && OwnVideo.last(act)?.uri != it) File(it.path!!).delete() } // only our copy, see MediaKit.local
+        // Films nobody played or changed. When Android closes the game one of them may be the page to come back to
+        if (!act.isDestroyed) made.values.map { it.id }.filter { ClipStore.isTry(act, it) }.let { l -> if (l.isNotEmpty()) thread(name = "tries") { l.forEach { ClipStore.delete(act.applicationContext, it) } } }
+    }
 
-    private companion object { /** Where the four steps of making begin, see [OwnVideo.make] and [Importer.run]. */ val PARTS = floatArrayOf(0f, 0.27f, 0.675f, 0.9f, 1.01f) }
+    private companion object {
+        /** The step before the others, see [fetched]. */
+        const val FETCH = -1
+        /** How long to wait before offering to stop with what there is. */
+        const val PATIENCE = 30_000L
+        /** Where the four steps of making begin, see [OwnVideo.make] and [Importer.run]. */ val PARTS = floatArrayOf(0f, 0.27f, 0.675f, 0.9f, 1.01f)
+    }
 }
 
 fun Screen.people(n: Int) = if (n == 0) T("own.quiet") else if (n == 1) T("own.people_1") else T("own.people_n", n)

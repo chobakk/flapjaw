@@ -11,7 +11,7 @@ import android.widget.TextView
 import com.flapjaw.game.Shop
 import com.flapjaw.game.T
 import com.flapjaw.game.editor.ClipStore
-import com.flapjaw.game.editor.pickVideo
+import com.flapjaw.game.editor.ownVideo
 import com.flapjaw.game.editor.poster
 import com.flapjaw.game.mini.MiniScreen
 import com.flapjaw.game.model.*
@@ -135,7 +135,7 @@ class RulesScreen(private val g: Game) : Screen(g.act) {
         }
         val films = Slot(act, { rules.clipIds }) {
             val all = ClipStore.all(act).sortedByDescending { it.kind } // own videos first
-            column(title(T("rules.films"), 25), button(T("own.title"), C.PINK, 20) { pickVideo() }, button(T("rules.films.all"), if (rules.clipIds.isEmpty()) C.INK else C.WHITE, 18) { set(rules.copy(clipIds = emptyList())) },
+            column(title(T("rules.films"), 25), button(T("own.title"), C.PINK, 20) { ownVideo() }, button(T("rules.films.all"), if (rules.clipIds.isEmpty()) C.INK else C.WHITE, 18) { set(rules.copy(clipIds = emptyList())) },
                 Flow(act, act.dp(10)).set(all.map(::film)), pad = 0, gap = 8)
         }
         slots = listOfNotNull(rounds,
@@ -150,7 +150,7 @@ class RulesScreen(private val g: Game) : Screen(g.act) {
 
     private fun film(c: Clip): View {
         val on = c.id in rules.clipIds
-        // A film from a video would open a decoder each, so it shows a photo
+        // A film from a video would need a decoder each to be drawn, so it shows a photo
         val still: View = if (c.kind == ClipKind.DRAWN) StageView(act).apply { load(c); still(c.lengthMs / 3) } else poster(act, c)
         return panel(FrameLayout(act).apply { addView(still, FrameLayout.LayoutParams(-1, act.dp(96), Gravity.CENTER)) }, text(c.title, 16, bold = true).apply { setLines(2); ellipsize = android.text.TextUtils.TruncateAt.END }, text(T("rules.films.roles", c.roles.size, clockText(c.lengthMs)), 14),
             fill = if (on) C.MUSTARD else C.WHITE, gap = 3).apply {

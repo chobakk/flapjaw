@@ -102,15 +102,17 @@ object FilmLab {
 
     @Implements(MediaCodec::class) class Codec {
         var mime = ""; var makes = false; private var format = MediaFormat(); private val ins by lazy { Array<ByteBuffer>(3) { ByteBuffer.allocateDirect(if (makes) 8192 else 6 shl 20) } }; private val free = ArrayList(listOf(0, 1, 2))
-        private val held = ArrayList<Out>(); private val ready = ArrayList<Out>(); private val lent = HashMap<Int, Out>(); private var next = 0; private var told = false; private var ended = false; private var to: Codec? = null; private var keyUs = -9_000_000L
+        private val held = ArrayList<Out>(); private val ready = ArrayList<Out>(); private val lent = HashMap<Int, Out>(); private var next = 0; private var told = false; private var ended = false; private var keyUs = -9_000_000L
         companion object {
-            private val surfaces = HashMap<Surface, Codec>()
+            /** The encoder with a surface to paint on, and the picture last put where [Repaint] takes it from. */
+            private var canvas: Codec? = null; private var shown: Out? = null
+            fun paint(ns: Long) { val o = shown ?: return; canvas?.apply { val key = ns / 1000 - keyUs >= 1_000_000; if (key) keyUs = ns / 1000; ready += Out(ns / 1000, if (key) 1 else 0, null, size = format.getInteger(MediaFormat.KEY_BIT_RATE) / 8 / 30, name = o.name) } }
             private fun make(mime: String, enc: Boolean): MediaCodec { if (mime == "video/unheard-of") throw IllegalArgumentException("no codec"); return Shadow.newInstanceOf(MediaCodec::class.java).also { Shadow.extract<Codec>(it).apply { this.mime = mime; makes = enc } } }
             @Implementation @JvmStatic fun createDecoderByType(mime: String) = make(mime, false)
             @Implementation @JvmStatic fun createEncoderByType(mime: String) = make(mime, true)
         }
-        @Implementation fun configure(f: MediaFormat, s: Surface?, c: MediaCrypto?, flags: Int) { format = f; to = s?.let { surfaces[it] } }
-        @Implementation fun createInputSurface() = Surface(SurfaceTexture(0)).also { surfaces[it] = this }
+        @Implementation fun configure(f: MediaFormat, s: Surface?, c: MediaCrypto?, flags: Int) { format = f }
+        @Implementation fun createInputSurface() = Surface(SurfaceTexture(0)).also { canvas = this }
         @Implementation fun start() {}
         @Implementation fun release() {}
         @Implementation fun getOutputFormat() = MediaFormat(format)
@@ -135,8 +137,7 @@ object FilmLab {
         }
         @Implementation fun getOutputBuffer(i: Int): ByteBuffer = lent[i]!!.let { o -> if (o.bytes != null) ByteBuffer.wrap(o.bytes) else ByteBuffer.allocate(max(16, o.size)).putInt(0, o.name[0]).putInt(4, o.name[1]) }
         @Implementation fun getOutputImage(i: Int): Image? = lent[i]?.picture?.let { Photo(it) }
-        @Implementation fun releaseOutputBuffer(i: Int, show: Boolean) { lent.remove(i) }
-        @Implementation fun releaseOutputBuffer(i: Int, ns: Long) { val o = lent.remove(i)!!; to?.apply { val key = ns / 1000 - keyUs >= 1_000_000; if (key) keyUs = ns / 1000; ready += Out(ns / 1000, if (key) 1 else 0, null, size = format.getInteger(MediaFormat.KEY_BIT_RATE) / 8 / 30, name = o.name) } }
+        @Implementation fun releaseOutputBuffer(i: Int, show: Boolean) { val o = lent.remove(i); if (show) { shown = o; Paper.arrive?.onFrameAvailable(null) } }
     }
 
     /** As most phones hand them over: rows longer than the picture, both colours in one plane. */
@@ -148,6 +149,17 @@ object FilmLab {
         override fun getFormat() = 35; override fun getWidth() = 96; override fun getHeight() = 54; override fun getTimestamp() = 0L; override fun getTransform() = 0; override fun getScalingMode() = 0; override fun close() {}
         override fun getCropRect() = android.graphics.Rect(0, 0, 96, 54)
     }
+
+    /** [Repaint] without OpenGL: what the decoder shows arrives at once, and the encoder gets it with the time it is painted for. */
+    @Implements(SurfaceTexture::class) class Paper {
+        companion object { var arrive: SurfaceTexture.OnFrameAvailableListener? = null }
+        @Implementation fun __constructor__(n: Int) {}
+        @Implementation fun setOnFrameAvailableListener(l: SurfaceTexture.OnFrameAvailableListener?) { arrive = l }
+        @Implementation fun updateTexImage() {}
+        @Implementation fun getTransformMatrix(m: FloatArray) {}
+        @Implementation fun release() {}
+    }
+    @Implements(android.opengl.EGLExt::class) class Brush { companion object { @Implementation @JvmStatic fun eglPresentationTimeANDROID(d: android.opengl.EGLDisplay?, s: android.opengl.EGLSurface?, ns: Long): Boolean { Codec.paint(ns); return true } } }
 
     @Implements(MediaMuxer::class) class Mux {
         private var path = ""; private var turn = 0; private val formats = ArrayList<MediaFormat>(); private val said = ArrayList<StringBuilder>(); private val last = ArrayList<Long>()

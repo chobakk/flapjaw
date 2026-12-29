@@ -34,7 +34,7 @@ class PartScreen(act: MainActivity, private val uri: Uri, private val info: Vide
     private var from = 0
     @Volatile private var pane: MoviePane? = null
     @Volatile private var strip: PartStrip? = null
-    private var playing = false
+    @Volatile private var playing = false
     private var refreshTimes = {}
     private var play: Button? = null
     private var length: TextView? = null
@@ -53,7 +53,7 @@ class PartScreen(act: MainActivity, private val uri: Uri, private val info: Vide
         val page = column(bar(T("editor.choose_part")), p.fill(), row(b, len.stretch(), gap = 12), s, gap = 10)
         if (info.durationMs > WINDOW_MS) page.addView(row(text(T("editor.along"), 15, bold = true), Slider(act, from.toFloat() / (info.durationMs - WINDOW_MS), T("editor.along")) { slide(it) }.stretch(), gap = 8))
         for (v in listOf(row1, row2, button(T("editor.use_part"), C.INK) { halt(); use(part.first, part.second) })) page.addView(v, android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = act.dp(8) })
-        window(); cuts(); refreshTimes(); p.show(part.first, false)
+        known?.let { s.cuts = it }; window(); refreshTimes(); p.show(part.first, false)
         return scroll(page) // only moves on small screens
     }
 
@@ -72,7 +72,7 @@ class PartScreen(act: MainActivity, private val uri: Uri, private val info: Vide
     /** Pictures and loudness for the stretch on the strip, filled in as they are read. */
     private fun window() {
         val s = strip ?: return; val a = from; val len = minOf(info.durationMs - a, WINDOW_MS); val n = ++look
-        s.from = a; s.to = a + len; s.start = part.first; s.end = part.second; s.peaks = null; s.pics.fill(null); s.invalidate()
+        s.from = a; s.to = a + len; s.start = part.first; s.end = part.second; s.peaks = null; s.pics.fill(null); s.invalidate(); read = false
         fun still() { if (n != look) throw Cancelled() }
         thread(name = "strip") {
             Thread.sleep(250); if (n != look) return@thread // the slider is still moving
@@ -81,17 +81,22 @@ class PartScreen(act: MainActivity, private val uri: Uri, private val info: Vide
                 if (info.hasSound) MediaKit.sound(act, uri, a, len, { rate -> SoundTrack(rate, len, false).also { t -> s.post { if (n == look) s.peaks = t.peaks } } }) { still(); s.postInvalidate() }
             } catch (e: Cancelled) {
             } catch (e: Throwable) { android.util.Log.w("flapjaw", "strip", e) } // the strip works without; big frames can run out of memory
+            act.runOnUiThread { if (n == look) { read = true; cuts() } }
         }
     }
 
-    /** Marks on the strip where the picture changes; the handles stick to them. Can take a while, and the strip works without. */
+    /** Marks on the strip where the picture changes; the handles stick to them. Can take a while, and the strip works without. Never while something else needs a decoder: old phones have only one or two. */
     private fun cuts() {
-        val s = strip ?: return; known?.let { s.cuts = it; return }
+        if (known != null || searching || !read || playing || pane == null) return; searching = true
         thread(name = "cuts", priority = Thread.NORM_PRIORITY - 1) {
-            try { val c = Scout.cuts(act, uri, info) { if (strip !== s || pane == null) throw Cancelled() }; s.post { known = c; s.cuts = c; s.invalidate() } } catch (e: Cancelled) {} catch (e: Throwable) { android.util.Log.w("flapjaw", "cuts", e) }
+            var c: IntArray? = null
+            try { c = Scout.cuts(act, uri, info) { if (!read || playing || pane == null) throw Cancelled() } } catch (e: Cancelled) {} catch (e: Throwable) { android.util.Log.w("flapjaw", "cuts", e); c = IntArray(0) }
+            act.runOnUiThread { searching = false; known = c; if (c == null) cuts() else strip?.let { it.cuts = c; it.invalidate() } }
         }
     }
-    private var known: IntArray? = null
+    private var known: IntArray? = null; private var searching = false
+    /** The strip has its pictures and sound. */
+    @Volatile private var read = false
 
     private fun run() {
         val p = pane ?: return; val b = play ?: return; playing = true; b.foreground = Glyph(Glyph.PAUSE, C.INK, act.dp(1).toFloat()); b.contentDescription = T("editor.pause")
@@ -106,7 +111,7 @@ class PartScreen(act: MainActivity, private val uri: Uri, private val info: Vide
     private fun halt() {
         if (!playing) return; playing = false
         play?.apply { foreground = Glyph(Glyph.PLAY, C.INK, act.dp(1).toFloat()); contentDescription = T("editor.play") }
-        strip?.apply { head = -1; invalidate() }; pane?.show(part.first, false)
+        strip?.apply { head = -1; invalidate() }; pane?.show(part.first, false); cuts()
     }
 
     override fun onHide() { halt(); look++; pane?.release(); pane = null }

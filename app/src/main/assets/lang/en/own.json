@@ -42,5 +42,20 @@
  "own.trouble": "That didn't work",
  "own.again": "Try again",
  "own.another": "Another video",
- "own.gone": "The game can't get at this video any more. Pick it again."
+ "own.gone": "The game can't get at this video any more. Pick it again.",
+ "own.more": "Another scene from this video",
+ "own.whole": "The whole video",
+ "own.look_again": "Look again",
+ "own.half": "The game didn't get to see and hear all of it.",
+ "own.enough": "Show what you have",
+ "own.enough_wait": "One moment…",
+ "own.stop_ask": "Stop looking for scenes?",
+ "own.stop_yes": "Yes, stop",
+ "own.step_fetch": "Fetching the video",
+ "own.fetched": "{0} MB so far. A large video can take a while.",
+ "own.not_fetched": "The video didn't come through. Save it on the phone first, then pick it again.",
+ "own.no_decoder": "This phone can't show this kind of video. Try another one.",
+ "own.hush": "Old voices still there? Silence them",
+ "own.hush_note": "The film goes quiet while someone has a line.",
+ "own.hear": "Hear it"
 }
