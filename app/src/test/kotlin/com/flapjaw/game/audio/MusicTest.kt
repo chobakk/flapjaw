@@ -46,7 +46,7 @@ class MusicTest {
             assertEquals("old sounds are gone", 1, ctx.cacheDir.listFiles()!!.count { it.name.startsWith("tune-") || it.name.startsWith("sound-") })
             // The main tune is made first and bridges the time until the wanted one is there
             waitFor { ReflectionHelpers.getField<Boolean>(Music, "making") == false }; val now = size(); waitFor { size() > now + 3 * RATE }
-            Music.want(ctx, false); waitFor { ReflectionHelpers.getStaticField<Any?>(Class.forName("com.flapjaw.game.audio.Music\$Loop"), "ringing") == null }
+            Music.want(ctx, false); waitFor { ReflectionHelpers.getStaticField<java.util.concurrent.atomic.AtomicInteger>(Class.forName("com.flapjaw.game.audio.Music\$Loop"), "going").get() == 0 }
             val x = synchronized(heard) { shorts(heard.toByteArray(), ByteOrder.nativeOrder()) }
             val main = shorts(file("MAIN.pcm").readBytes(), ByteOrder.LITTLE_ENDIAN); val tense = shorts(file("TENSE.pcm").readBytes(), ByteOrder.LITTLE_ENDIAN)
             for (k in 0 until RATE) assertEquals(main[k].toFloat(), x[FRAME + k].toFloat(), 1f)

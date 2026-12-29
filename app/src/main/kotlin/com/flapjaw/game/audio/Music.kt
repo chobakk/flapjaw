@@ -65,7 +65,7 @@ object Music {
     fun arrive(ctx: Context) {
         val on = (ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager).isMusicActive
         // After a short moment away Android may still hear our own last notes, which says nothing about other apps
-        if (!on || Loop.ringing == null && SystemClock.elapsedRealtime() - Loop.ended > 2000) shy = on
+        if (!on || !Loop.ringing && SystemClock.elapsedRealtime() - Loop.ended > 2000) shy = on
     }
     /** A call or another app took the sound over; the tune waits until the app is opened again. */
     internal fun yield() { shy = true; player?.let { it.fading = true }; player = null }
@@ -108,6 +108,7 @@ object Music {
 
     private class Loop(@Volatile var disc: Disc) : Thread("music") {
         @Volatile var fading = false
+        init { going.incrementAndGet() }
 
         /** One record on the turntable; two while one tune takes over from another. */
         private class Side(val disc: Disc, var pos: Int) {
@@ -124,7 +125,6 @@ object Music {
             Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
             var t: AudioTrack? = null; var cur: Side? = null; var old: Side? = null
             try {
-                ringing = this
                 t = AudioTrack.Builder()
                     .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
                     .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
@@ -154,11 +154,14 @@ object Music {
                     if (t.write(piece, 2 * FRAME, AudioTrack.WRITE_BLOCKING) <= 0) { Log.w("flapjaw", "music stopped"); break }
                     if (fading && g <= 0f) break
                 }
-            } catch (e: Exception) { Log.w("flapjaw", "music", e); if (e is java.io.IOException) lost() } finally { t?.release(); cur?.file?.close(); old?.file?.close(); if (ringing === this) { ended = SystemClock.elapsedRealtime(); ringing = null } }
+            } catch (e: Exception) { Log.w("flapjaw", "music", e); if (e is java.io.IOException) lost() } finally { t?.release(); cur?.file?.close(); old?.file?.close(); ended = SystemClock.elapsedRealtime(); going.decrementAndGet() }
         }
         /** Android may empty the cache at any time; the next page makes the tunes again. */
         private fun lost() { Handler(Looper.getMainLooper()).post { if (!making) { made = false; for (d in discs) d.bars = 0 } } }
-        companion object { @Volatile var ringing: Loop? = null; @Volatile var ended = -2001L }
+        companion object { private val going = java.util.concurrent.atomic.AtomicInteger()
+            /** Coming back quickly starts the next one while the last still fades: count, or the old one's end hides the new one. */
+            val ringing get() = going.get() > 0
+            @Volatile var ended = -2001L }
     }
 
     /** Where [d] comes in when the tune before it is at sample [from]: at the same place of a phrase, so that the harmony fits. Only the last one always starts at its top. */
