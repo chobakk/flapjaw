@@ -261,7 +261,7 @@ class Tahdig : Play(*CUES) {
 
     /** Four times the same thought. */
     private fun leap(i: Int, a: Actor, t: Float, s: Int) { val q = slow(t)
-        if (s < 20) { val turn = way(i); if (s - 16 != i) { a.stand(0f, -30f, 0f); return }; val u = t - cuts[s - 1]; val dx = sin(turn); val dz = cos(turn); val go = -.7f + .75f * u
+        if (s < 20) { val turn = way(i); if (s - 16 != i) { a.stand(0f, -30f, 0f); a.here.jump(0f); return }; val u = t - cuts[s - 1]; val dx = sin(turn); val dz = cos(turn); val go = -.7f + .75f * u
             a.stand(dx * go, 2.55f + .18f * u, dz * go, turn); a.tipX = .62f + .10f * u; a.tipZ = BANK[i] + .10f * u; a.nod.to = -.52f; a.yaw.to = 0f; a.face(.12f, -.38f, 1.12f, 0f); a.gazeX.to = if (i % 2 == 0) .27f else -.27f; a.gazeY.to = .45f
             val far = if (i == GRAN || i == TEEN) 1 else 0; a.arm(far, 1.02f, 2.45f, 1.15f, .25f, .5f); a.arm(1 - far, 1.30f, 1.35f, .55f, 1.2f, .2f); a.gait = .9f; a.pace = q * 6f + i; a.squash.to = .08f; a.puff.to = .1f; return }
         // From four sides, and all four too late: she from the left, he from the right, Dad from above, the little one straight up
@@ -274,7 +274,7 @@ class Tahdig : Play(*CUES) {
         if (t > DING + .22f) { a.face(.13f, .15f, 1.1f, 0f); a.gazeX.to = if (i == TEEN) -.95f else .95f; a.gazeY.to = -.1f; if (i == TEEN) a.gazeX.to = .25f } }
 
     /** Company! Everybody sits as if nothing had ever happened. */
-    private fun host(i: Int, a: Actor, t: Float, s: Int) { if (s == 21) { a.stand(0f, -30f, 0f); return }; home(i, a, 1f); if (s == 26) when (i) { GRAN -> a.stand(-3.25f, 0f, -1.35f, .42f); DAD -> a.stand(-1.72f, 0f, -2.75f, .12f); TEEN -> a.stand(3.25f, 0f, -1.35f, -.42f); else -> a.stand(1.42f, .72f, -2.55f, -.10f) }; rest(i, a); val pain = ease(CRUNCH, CRUNCH + .12f, t); a.watch(0f, 2.1f, -1.6f, .8f); a.face(.09f, .08f, .70f, 1f)
+    private fun host(i: Int, a: Actor, t: Float, s: Int) { if (s == 21) { a.stand(0f, -30f, 0f); a.here.jump(0f); return }; home(i, a, 1f); if (s == 26) when (i) { GRAN -> a.stand(-3.25f, 0f, -1.35f, .42f); DAD -> a.stand(-1.72f, 0f, -2.75f, .12f); TEEN -> a.stand(3.25f, 0f, -1.35f, -.42f); else -> a.stand(1.42f, .72f, -2.55f, -.10f) }; rest(i, a); val pain = ease(CRUNCH, CRUNCH + .12f, t); a.watch(0f, 2.1f, -1.6f, .8f); a.face(.09f, .08f, .70f, 1f)
         val at = when (s) { 22 -> GRAN; 23 -> DAD; 24 -> TEEN; else -> -1 }
         if (at == i) { val c = CUES[i]; val say = during(t, c[6] / 1000f, c[7] / 1000f, .15f); a.turned = when (i) { GRAN -> .62f; TEEN -> -.55f; else -> .22f }; a.watch(if (i == TEEN) -3f else 3f, 2.4f, 10f, 1f); a.gazeX.to = if (i == TEEN) -.35f else .35f; a.gazeY.to = 0f
             when (i) { GRAN -> { a.face(.13f, .22f, .72f, 1f); a.arm(1, 1.05f, 1.45f, .9f, 1.1f, .2f, say); a.arm(0, .55f, 1.50f, .95f, .1f, .1f, say); a.roll.to = .10f * sin(t * 5f); a.bow.to = .06f }
@@ -291,7 +291,7 @@ class Tahdig : Play(*CUES) {
     /** He never says a word. He doesn't have to. */
     private fun guest(a: Actor, t: Float, s: Int) { a.arm(0, .46f, .82f, .80f, -.2f, .2f); a.arm(1, .46f, .82f, .80f, -.2f, .2f); a.jaw.to = 0f; a.scale = .64f
         when { s in 2..15 -> { a.scale = .72f; val hide = during(t, 17.2f, 18.6f, .10f); a.stand(WX, 1.55f - 2.2f * hide, WALL - 1.0f, .32f); a.watch(0f, 1.5f, 0f); a.face(.05f, 0f, .85f, .3f); a.arm(0, .55f, 1.05f, .80f, .1f, .3f); a.arm(1, .55f, 1.05f, .80f, .1f, .3f); if (s == 14) { a.watch(0f, 2f, 6f); a.face(.05f, 0f, 1f, .3f) } }
-            s in 16..20 || s < 2 -> a.stand(0f, -30f, 0f)
+            s in 16..20 || s < 2 -> { a.stand(0f, -30f, 0f); a.here.jump(0f) }
             s == 21 -> { a.scale = .78f; a.stand(DX - .05f, 0f, WALL + .1f, -.42f); a.watch(1.6f, 1.9f, 1f); a.face(.04f, .03f, .62f, .8f); a.bow.to = .22f * during(t, 30.1f, 30.45f, .15f); a.arm(1, .45f, 1.35f, .85f, .3f, .1f); a.arm(0, .12f, .95f, .85f, -1.2f, .1f) }
             else -> { a.stand(0f, .62f, -2.55f, 0f); a.watch(0f, 2.2f, 12f); a.face(.02f, .03f, .62f, .7f); a.arm(0, .74f, .98f, 1.15f, -.1f, .15f); a.arm(1, .74f, .98f, 1.15f, -.1f, .15f)
                 if (s == 25) { val open = ease(35.18f, 35.42f, t) * (1 - drop(CRUNCH - .10f, CRUNCH, t)); a.jaw.to = 1.1f * open; a.nod.to = -.12f * open; val lift = ease(35.12f, 35.5f, t) * (1 - ease(CRUNCH + .1f, CRUNCH + .35f, t)); a.arm(0, .34f, mix(1.0f, 1.42f, lift), 1.35f, -.75f, .2f, lift); a.shut(ease(CRUNCH - .02f, CRUNCH + .05f, t)); a.face(.10f, .2f, .6f, 1f); a.squash.to = -.14f * jolt(t, CRUNCH, .25f) }
