@@ -16,7 +16,6 @@ data class Rules(
     val effects: Boolean = true,
     /** Clip ids the host picked. Empty means shuffle everything that fits. */
     val clipIds: List<String> = emptyList(),
-    val publicRoom: Boolean = false,
 )
 
 /** [device] names the phone the player sits at; several players can share one phone. */

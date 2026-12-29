@@ -16,10 +16,6 @@ class Prefs(ctx: Context) {
     var micDelayMs: Int
         get() = p.getInt("micDelay", 80)
         set(v) = p.edit().putInt("micDelay", v).apply()
-    /** wss:// address of the relay for internet rooms. Empty: internet play is off. */
-    var server: String
-        get() = p.getString("server", "")!!
-        set(v) = p.edit().putString("server", v).apply()
     val device: String
         get() = p.getString("device", null) ?: UUID.randomUUID().toString().take(8).also { p.edit().putString("device", it).apply() }
 }

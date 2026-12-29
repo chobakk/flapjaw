@@ -17,12 +17,17 @@ test) compile
   CP="$B/main:$LIB/kotlin/kotlin-stdlib-2.1.21.jar:$APPJARS"
   aapt package -f $VER -M $SRC/AndroidManifest.xml -S $SRC/res -A $SRC/assets -I $SDK -F $B/res.apk
   if [ ! -d "$LIB/stubs" ]; then mkdir -p "$LIB/stubs"; javac -nowarn -cp "$LIB/aa35.jar" -d "$LIB/stubs" $(find tools/stubs -name '*.java'); fi
-  rm -rf $B/test; kc -cp "$B/main:$LIB/aa35.jar:$(ls "$LIB"/robo/*.jar | tr '\n' ':')$LIB/stubs:$LIB/kotlin/kotlin-stdlib-2.1.21.jar:$APPJARS" -d $B/test app/src/test/kotlin
+  rm -rf $B/test $B/test-?.log; kc -cp "$B/main:$LIB/aa35.jar:$(ls "$LIB"/robo/*.jar | tr '\n' ':')$LIB/stubs:$LIB/kotlin/kotlin-stdlib-2.1.21.jar:$APPJARS" -d $B/test app/src/test/kotlin
   mkdir -p $B/test/com/android/tools
   printf 'android_merged_manifest=%s\nandroid_resource_apk=%s\nandroid_merged_assets=%s\n' "$PWD/$SRC/AndroidManifest.xml" "$PWD/$B/res.apk" "$PWD/$SRC/assets" > $B/test/com/android/tools/test_config.properties
   printf 'sdk=35\ngraphicsMode=NATIVE\n' > $B/test/robolectric.properties
   T=$(cd $B/test && find . -name '*Test.class' | sed 's#^\./##;s#\.class##;s#/#.#g' | grep "${2:-.}")
-  slot java -Xmx2g -XX:+UseSerialGC -Drobolectric.offline=true -Drobolectric.dependency.dir="$LIB/offline" -Drobolectric.usePreinstrumentedJars=true --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED -cp "$B/test:$CP:$LIB/stubs:$(ls "$LIB"/robo/*.jar | tr '\n' ':')$LIB/aa35.jar" org.junit.runner.JUnitCore $T ;;
+  export CP LIB B; unset CLASSPATH
+  # Three groups side by side; the test classes don't share anything on disk but build/shots
+  run() { java -Xmx1800m -XX:+UseSerialGC -Drobolectric.offline=true -Drobolectric.dependency.dir="$LIB/offline" --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED -cp "$B/test:$CP:$LIB/stubs:$(ls "$LIB"/robo/*.jar | tr '\n' ':')$LIB/aa35.jar" org.junit.runner.JUnitCore "$@"; }
+  pids=(); for g in 0 1 2; do set -- $(echo "$T" | awk "NR%3==$g"); [ $# = 0 ] && continue; run "$@" > $B/test-$g.log 2>&1 & pids+=($!); done
+  bad=0; for p in "${pids[@]}"; do wait $p || bad=1; done
+  grep -hE '^OK|^Tests run|^[0-9]+\) |^(java|kotlin|org\.junit).*(Error|Exception)|com\.flapjaw.*\.kt:' $B/test-?.log | head -60; exit $bad ;;
 apk) compile
   rm -rf $B/deps; mkdir $B/deps; for j in "$LIB/kotlin/kotlin-stdlib-2.1.21.jar" $(ls "$LIB"/app/*.jar 2>/dev/null || true); do unzip -qo "$j" '*.class' -x 'META-INF/*' -d $B/deps; done
   dalvik-exchange --dex --min-sdk-version=26 --multi-dex --output=$B/dex.zip $B/main $B/deps

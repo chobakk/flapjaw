@@ -94,7 +94,7 @@ class UiTest {
         assertTrue(s.left); assertEquals(0, s.listeners); on<HomeScreen>()
     }
     /** The simulated speaker of the test may be done with the film at once. */
-    private fun film(p: PremiereScreen) { assertTrue("${p.step}", p.step == PremiereScreen.Step.FILM || p.step == PremiereScreen.Step.CREDITS); assertNull(find(T("busy.fail"))) }
+    private fun film(p: PremiereScreen) { var n = 0; while (p.step == PremiereScreen.Step.TITLE && n++ < 60) { Thread.sleep(250); settle() };  assertTrue("${p.step}", p.step == PremiereScreen.Step.FILM || p.step == PremiereScreen.Step.CREDITS); assertNull(find(T("busy.fail"))) }
     private fun cinema(s: FakeSession): Cinema { lateinit var c: Cinema; val f = s.state.films[0]
         act.go(object : Screen(act) { override val color = C.INK; override fun content() = Cinema(this, s.clip(f.clipId)!!, f, s.state.players.associateBy { it.id }) {}.also { c = it }.view }); settle(); return c }
     private fun g(s: GameScreen) = s.g
@@ -148,7 +148,7 @@ class UiTest {
         start("d-"); tap("home.settings"); shot("01-settings"); tap(Lang.name("en").let { "set.mic.open" }); shot("02-mic")
         val m = on<MicScreen>(); val claps = ShortArray(msToSamples(7300)); for (i in 0 until 8) for (k in 0 until 900) claps[msToSamples(1500 + i * 700 + 60) + k] = 12000
         m.heard(claps); assertEquals(60, act.prefs.micDelayMs); shot("03-mic-set"); act.back()
-        act.go(LanguageScreen(act)); shot("04-language"); tap("lang.save"); shot("05-which"); act.top!!.backPressed(); act.back(); tap("set.fonts"); shot("06-fonts")
+        act.go(LanguageScreen(act)); shot("04-language"); tap("lang.save"); shot("05-which"); act.top!!.backPressed(); act.back(); tap("about.title"); shot("06-about"); tap("set.fonts"); shot("06-fonts"); act.back()
         act.back(); act.back(); act.go(HomeScreen(act)); shot("07-home")
     }
 

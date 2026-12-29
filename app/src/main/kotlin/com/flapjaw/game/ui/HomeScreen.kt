@@ -8,9 +8,13 @@ import com.flapjaw.game.MainActivity
 import com.flapjaw.game.T
 import com.flapjaw.game.editor.ClipsScreen
 import com.flapjaw.game.play.Sessions
+import com.flapjaw.game.update.AboutScreen
+import com.flapjaw.game.update.Updater
 
 class HomeScreen(act: MainActivity) : Screen(act) {
     override val color = C.MUSTARD
+
+    override fun onShow() = Updater.checkDaily(act) { refresh() }
 
     override fun content(): View {
         val sign = LinearLayout(act).apply {
@@ -24,8 +28,9 @@ class HomeScreen(act: MainActivity) : Screen(act) {
             button(T("home.settings"), C.WHITE, 18) { act.go(SettingsScreen(act)) }, gap = 6, even = true)
         // Longer languages wrap inside a ticket; keep the three the same height
         for (i in 0 until small.childCount) small.getChildAt(i).apply { setPadding(act.dp(6), act.dp(6), act.dp(9), act.dp(9)); layoutParams.height = LinearLayout.LayoutParams.MATCH_PARENT }
+        val news = Updater.found?.let { button(T("about.newVersion", it.version), C.PINK, 20) { act.go(AboutScreen(act)) } }
         return column(
-            sign,
+            sign, *listOfNotNull(news).toTypedArray(),
             PuppetView(act, C.TOMATO, 1, chatter = true).fill(),
             button(T("home.play"), C.INK, 32) { Game(act, Sessions.local(act), shared = true).open() }.apply { minHeight = act.dp(76) },
             row(button(T("home.open"), C.SKY, 22) { act.go(OpenRoomScreen(act)) }, button(T("home.join"), C.LIME, 22) { act.go(JoinRoomScreen(act)) }, gap = 8, even = true),

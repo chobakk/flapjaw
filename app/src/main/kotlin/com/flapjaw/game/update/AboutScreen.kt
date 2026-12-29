@@ -8,6 +8,7 @@ import android.widget.LinearLayout
 import com.flapjaw.game.MainActivity
 import com.flapjaw.game.T
 import com.flapjaw.game.ui.C
+import com.flapjaw.game.ui.LicenceScreen
 import com.flapjaw.game.ui.Screen
 
 class AboutScreen(act: MainActivity) : Screen(act) {
@@ -24,7 +25,7 @@ class AboutScreen(act: MainActivity) : Screen(act) {
             title(T("app.name"), 72),
             text(T("about.what")),
             update,
-            panel(title(T("about.madeBy"), 24), text(T("about.maker")), text(T("about.fonts"), 15)),
+            panel(title(T("about.madeBy"), 24), text(T("about.maker")), text(T("about.fonts"), 15), button(T("set.fonts"), sp = 18) { act.go(LicenceScreen(act)) }),
             button(T("about.releases")) { browse("https://github.com/${Updater.REPO}/releases") },
             gap = 18,
         ))

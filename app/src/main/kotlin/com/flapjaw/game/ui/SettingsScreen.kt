@@ -10,6 +10,7 @@ import com.flapjaw.game.audio.PcmPlayer
 import com.flapjaw.game.audio.RATE
 import com.flapjaw.game.audio.Recorder
 import com.flapjaw.game.audio.msToSamples
+import com.flapjaw.game.update.AboutScreen
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
@@ -22,7 +23,7 @@ class SettingsScreen(act: MainActivity) : Screen(act) {
     override fun content(): View = page(bar(T("home.settings")), column(
         panel(title(T("set.language"), 28), button(Lang.name(T.code), C.MUSTARD, 26) { act.go(LanguageScreen(act)) }, gap = 10),
         panel(title(T("set.mic"), 28), text(T("set.mic.why")), button(T("set.mic.open"), C.PINK) { act.go(MicScreen(act)) }, gap = 10),
-        title(T("set.about"), 28), text(T("set.fonts.why")), button(T("set.fonts"), sp = 18) { act.go(LicenceScreen(act)) }, pad = 0, gap = 14))
+        button(T("about.title"), sp = 26) { act.go(AboutScreen(act)) }, pad = 0, gap = 14))
 }
 
 class LicenceScreen(act: MainActivity) : Screen(act) {

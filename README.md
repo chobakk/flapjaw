@@ -1,0 +1,19 @@
+# Flapjaw
+
+A dubbing party game for Android. Watch a short film with no sound, give the characters your worst voices, watch it together and vote for the best one. 1 to 8 players, on one phone or on several phones on the same Wi-Fi or hotspot. No internet, no account, no ads.
+
+**Install:** download the newest `.apk` from [Releases](../../releases/latest) and open it on a phone with Android 8.0 or newer. After that the game updates itself from **Settings > About**.
+
+## Publish an update
+
+1. Open **Actions > Release Flapjaw > Run workflow**.
+2. Type a version higher than the last one (for example `0.2.0`) and what's new.
+3. Press **Run workflow**. It tests, builds, signs and publishes. Players see the update in the app.
+
+It needs two repository secrets: `SIGNING_KEY` (the `.jks` file as base64) and `SIGNING_PASSWORD`. Keep the key safe: phones refuse updates signed with any other key.
+
+## Build it yourself
+
+On Ubuntu 24.04 with Java 21: `tools/fetch-libs.sh ~/flapjaw-libs`, then `export FLAPJAW_LIB=~/flapjaw-libs` and `./build.sh test` or `./build.sh apk`. The code is plain Kotlin without AndroidX, and builds without the Android SDK.
+
+Fonts: Lalezar and Vazirmatn, SIL Open Font License.

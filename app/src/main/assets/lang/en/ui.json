@@ -23,8 +23,6 @@
 "set.mic": "Microphone delay",
 "set.mic.why": "If voices come out a little late in the film, set this once.",
 "set.mic.open": "Check the microphone",
-"set.about": "Lettering",
-"set.fonts.why": "The fonts are free to use under the Open Font License.",
 "set.fonts": "Font licences",
 "lang.own": "Your language is missing?",
 "lang.own.why": "Save the translation file, change the English text in it on any computer or phone, then load it here. Leave {0} and {1} as they are: names and numbers go there.",
