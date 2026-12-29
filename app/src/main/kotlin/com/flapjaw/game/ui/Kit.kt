@@ -271,9 +271,10 @@ abstract class Screen(val act: MainActivity) {
             if (opens) for (i in 0 until (v as ViewGroup).childCount) pieces(v.getChildAt(i)) else if (v.visibility == View.VISIBLE && v.alpha > 0f) all += v
         }
         pieces(page); val x = act.dp(26f * from * if (T.rtl) -1 else 1).toFloat(); val y = act.dp(14).toFloat()
+        // Without a layer: a long list or text would become one picture of 35,000 lines, and some phones die of that
         all.forEachIndexed { i, v -> val a = v.alpha
             v.alpha = 0f; v.translationX = x; v.translationY = y
-            v.animate().alpha(a).translationX(0f).translationY(0f).setStartDelay(minOf(i, 9) * 26L).setDuration(260).setInterpolator(DecelerateInterpolator(2f)).withLayer()
+            v.animate().alpha(a).translationX(0f).translationY(0f).setStartDelay(minOf(i, 9) * 26L).setDuration(260).setInterpolator(DecelerateInterpolator(2f))
         }
     }
     fun shown() { visible = true; onShow() }

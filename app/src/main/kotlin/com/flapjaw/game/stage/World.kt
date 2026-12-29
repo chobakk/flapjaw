@@ -183,9 +183,11 @@ class World(private val act: MainActivity) {
             val s = minOf(w, h); if (s > 1080) post { holder.setFixedSize((w * 1080L / s).toInt(), (h * 1080L / s).toInt()) } else if (s > 0) post { holder.setSizeFromLayout() } }
 
         private inline fun safe(job: () -> Unit) { if (!dead) try { job() } catch (e: Throwable) { dead = true; fail(e) } }
-        override fun onSurfaceCreated(g: GL10?, c: EGLConfig?) = safe { frames = 0; engine.start(); projector.lost() }
+        override fun onSurfaceCreated(g: GL10?, c: EGLConfig?) = safe { frames = 0; engine.begin(); projector.lost() }
         override fun onSurfaceChanged(g: GL10?, w: Int, h: Int) = safe { engine.level = pace.level; engine.resize(w, h); pace.rest(); wide = w; high = h; projector.stale = true }
         override fun onDrawFrame(g: GL10?) = safe {
+            // One a picture, or the page would stand still until the last is made
+            if (engine.warm()) { GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0); GLES30.glClearColor(.02f, .01f, .03f, 1f); GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT); requestRender(); return }
             // While it moves; a calm show still gets there first
             val calm = engine.still; val film = projector.showing
             if (!calm || film != null) { val wait = last + (beat * .97e9f).toLong() - System.nanoTime(); if (hz > 75 && wait > 1_000_000) Thread.sleep(wait / 1_000_000) }

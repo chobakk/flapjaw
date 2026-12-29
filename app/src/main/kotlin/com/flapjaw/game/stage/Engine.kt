@@ -91,19 +91,34 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
     private fun cloth() = cloth ?: Prog(Air.CLOTH_V, Air.CLOTH_F, "uCloth", "uNoise").also { cloth = it }
     private var empty = 0; private var noise = 0; private var format = G.GL_RGBA8
 
-    /** With a fresh GL context: everything from before is gone. Throws when the phone can't. */
-    fun start() {
-        for (t in used) t.array = 0; used.clear(); glow = null; rise = null; big = null; dark = null; blur = null; bits = null; sparks = null; cloth = null; drawn = 0
+    /** With a fresh GL context: everything from before is gone. */
+    fun begin() {
+        for (t in used) t.array = 0; used.clear(); glow = null; rise = null; big = null; dark = null; blur = null; bits = null; sparks = null; cloth = null; drawn = 0; warmed = 0
         val more = gl.getString(G.GL_EXTENSIONS).orEmpty()
         format = if ("EXT_color_buffer_float" in more || "EXT_color_buffer_half_float" in more) G.GL_RGBA16F else G.GL_RGB10_A2
-        solid = Prog(Shaders.SOLID_V, Shaders.SOLID_F, "uSee", "uBone", "uBend", "uPaint", "uL", "uSpots", "uLit", "uNoise", "uShade"); shade = Prog(Shaders.SHADE_V, Shaders.SHADE_F, "uSee", "uBone", "uBend")
-        down = Prog(Shaders.FULL_V, Shaders.DOWN_F, "uPic", "uPx"); up = Prog(Shaders.FULL_V, Shaders.UP_F, "uPic", "uFine", "uPx"); last = Prog(Shaders.FULL_V, Shaders.LAST_F, "uPic", "uGlow", "uNoise", "uFar", "uDeep", "uFocus", "uPx", "uTint")
-        room = Prog(Shaders.ROOM_V, Shaders.ROOM_F, "uSee", "uBone", "uPaint", "uL", "uSpots", "uAir", "uLit", "uNoise", "uShade"); far = Prog(Shaders.FULL_V, Air.FAR_F, "uPic", "uDeep", "uFocus", "uPx")
-        beam = Prog(Air.BEAM_V, Air.BEAM_F, "uSee", "uEye", "uBeam", "uNoise"); dust = Prog(Air.DUST_V, Air.DUST_F, "uSee", "uL", "uBox", "uTone")
         empty = gl.genVertexArray(); noise = gl.genTexture(); gl.bindTexture(G.GL_TEXTURE_2D, noise)
         gl.texStorage2D(G.GL_TEXTURE_2D, 8, G.GL_RGBA8, SQUARE, SQUARE); gl.texSubImage2D(G.GL_TEXTURE_2D, SQUARE, SQUARE, G.GL_RGBA, G.GL_UNSIGNED_BYTE, grain); gl.generateMipmap(G.GL_TEXTURE_2D)
         param(G.GL_LINEAR_MIPMAP_LINEAR, G.GL_LINEAR, G.GL_REPEAT)
     }
+    private var warmed = 0
+    /** Makes the next one of the programs: slow phones need seconds for all of them, and the page waits for the first picture. False once all are there. Throws when the phone can't. */
+    fun warm(): Boolean {
+        when (warmed) {
+            0 -> solid = Prog(Shaders.SOLID_V, Shaders.SOLID_F, "uSee", "uBone", "uBend", "uPaint", "uL", "uSpots", "uLit", "uNoise", "uShade")
+            1 -> shade = Prog(Shaders.SHADE_V, Shaders.SHADE_F, "uSee", "uBone", "uBend")
+            2 -> down = Prog(Shaders.FULL_V, Shaders.DOWN_F, "uPic", "uPx")
+            3 -> up = Prog(Shaders.FULL_V, Shaders.UP_F, "uPic", "uFine", "uPx")
+            4 -> last = Prog(Shaders.FULL_V, Shaders.LAST_F, "uPic", "uGlow", "uNoise", "uFar", "uDeep", "uFocus", "uPx", "uTint")
+            5 -> room = Prog(Shaders.ROOM_V, Shaders.ROOM_F, "uSee", "uBone", "uPaint", "uL", "uSpots", "uAir", "uLit", "uNoise", "uShade")
+            6 -> far = Prog(Shaders.FULL_V, Air.FAR_F, "uPic", "uDeep", "uFocus", "uPx")
+            7 -> beam = Prog(Air.BEAM_V, Air.BEAM_F, "uSee", "uEye", "uBeam", "uNoise")
+            8 -> dust = Prog(Air.DUST_V, Air.DUST_F, "uSee", "uL", "uBox", "uTone")
+            else -> return false
+        }
+        warmed++; return true
+    }
+    /** All of it at once, for pictures without a page. */
+    fun start() { begin(); while (warm()); }
     private fun param(min: Int, mag: Int, wrap: Int) { gl.texParameteri(G.GL_TEXTURE_2D, G.GL_TEXTURE_MIN_FILTER, min); gl.texParameteri(G.GL_TEXTURE_2D, G.GL_TEXTURE_MAG_FILTER, mag); gl.texParameteri(G.GL_TEXTURE_2D, G.GL_TEXTURE_WRAP_S, wrap); gl.texParameteri(G.GL_TEXTURE_2D, G.GL_TEXTURE_WRAP_T, wrap) }
     /** Soft noise that repeats: three octaves in every channel. */
     private val grain: ByteBuffer by lazy {
