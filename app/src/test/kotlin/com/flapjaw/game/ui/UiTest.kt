@@ -39,7 +39,7 @@ class UiTest {
     /** Frames come only as test time passes; otherwise a running film would keep the looper busy for ever. */
     private fun calm() { org.robolectric.shadows.ShadowChoreographer.setPaused(true); org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(40)) }
     private fun settle(ms: Long = 0) { repeat(4) { Thread.sleep(20); ShadowLooper.idleMainLooper(45, TimeUnit.MILLISECONDS) }; if (ms > 0) ShadowLooper.idleMainLooper(ms, TimeUnit.MILLISECONDS) }
-    private fun shot(name: String, still: Boolean = false) { if (!still) settle(); Shot.save(act.root, prefix + name) }
+    private fun shot(name: String, still: Boolean = false) { if (!still) settle(); Shot.save(act.root, prefix + name, if (still) 0 else 600) }
     private fun all(v: View = act.root): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
     private fun find(s: String) = all().lastOrNull { it.isShown && ((it as? TextView)?.text?.toString() == s || it.contentDescription?.toString() == s) }
     private fun tap(key: String, vararg a: Any) {

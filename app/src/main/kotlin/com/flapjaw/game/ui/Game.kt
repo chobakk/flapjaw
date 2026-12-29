@@ -104,10 +104,10 @@ abstract class GameScreen(val g: Game) : Screen(g.act) {
     override fun closed() { if (!g.swapping) g.end() }
 
     val hostName get() = st.players.firstOrNull { it.device == st.hostDevice }?.name ?: T("host")
-    fun waitForHost(key: String): View = text(T(key, hostName), 18, bold = true).apply { textAlignment = View.TEXT_ALIGNMENT_CENTER; minHeight = act.dp(56); gravity = android.view.Gravity.CENTER }
+    fun waitForHost(key: String): View = text(T(key, hostName), 18, bold = true).apply { textAlignment = View.TEXT_ALIGNMENT_CENTER; minHeight = act.dp(56); gravity = android.view.Gravity.CENTER; background = Ticket(C.VELVET, act.dp(1).toFloat()); setPadding(act.dp(16), act.dp(10), act.dp(16), act.dp(14)) }
     /** Main button for the host, a line about the host for everyone else. */
-    fun hostButton(label: String, waiting: String, fill: Int = C.INK, enabled: Boolean = true, onTap: () -> Unit): View =
-        if (session.isHost) button(label, fill, 28, enabled, onTap) else waitForHost(waiting)
+    fun hostButton(label: String, waiting: String, enabled: Boolean = true, onTap: () -> Unit): View =
+        if (session.isHost) button(label, C.INK, 28, enabled, onTap) else waitForHost(waiting)
 
     /** Title of a film page, with the way out in the corner. */
     fun head(s: String): View = bar(s)

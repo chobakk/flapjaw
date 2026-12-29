@@ -25,7 +25,7 @@ class SettingsScreen(act: MainActivity) : Screen(act) {
         panel(title(T("set.language"), 28), button(Lang.name(T.code), C.MUSTARD, 26) { act.go(LanguageScreen(act)) }, gap = 10),
         toggle(T("set.sound"), T("set.sound.more"), act.prefs.sound) { act.prefs.sound = it; Sfx.load(act); act.tune() },
         panel(title(T("set.mic"), 28), text(T("set.mic.why")), button(T("set.mic.open"), C.PINK) { act.go(MicScreen(act)) }, gap = 10),
-        button(T("about.title"), sp = 26) { act.go(AboutScreen(act)) }, pad = 0, gap = 14))
+        button(T("about.title"), C.VELVET, 24) { act.go(AboutScreen(act)) }, pad = 0, gap = 14))
 }
 
 class LicenceScreen(act: MainActivity) : Screen(act) {
@@ -62,7 +62,7 @@ class LanguageScreen(act: MainActivity) : Screen(act) {
     override fun content(): View = if (picking) page(bar(T("lang.which")), Flow(act).set(
         Locale.getISOLanguages().filter { it != "en" }.map { it to Lang.name(it) }.filter { (c, n) -> n.lowercase() != c }.sortedBy { it.second }.map { (c, n) -> button(n, sp = 18) { export(c) } }))
     else page(bar(T("set.language")), column(
-        *Lang.found(act).map { c -> button(Lang.name(c), if (c == T.code) C.INK else C.WHITE, 24) { use(c) } }.toTypedArray(),
+        *Lang.found(act).map { c -> button(Lang.name(c), if (c == T.code) C.MUSTARD else C.VELVET, 24) { use(c) } }.toTypedArray(),
         panel(title(T("lang.own"), 28), text(T("lang.own.why")), button(T("lang.save"), C.LIME, 20) { picking = true; refresh() }, button(T("lang.load"), C.SKY, 20) { load() }, fill = C.WHITE, gap = 12),
         pad = 0, gap = 10))
 
@@ -120,11 +120,11 @@ class MicScreen(act: MainActivity) : Screen(act) {
                 val r = act.dp(8).toFloat(); val p = android.graphics.Paint(1)
                 beats.forEachIndexed { i, b ->
                     val x = width / 2f + (i - 3.5f) * r * 3.4f * (if (T.rtl) -1 else 1)
-                    p.color = C.INK; c.drawCircle(x, height - r * 2, r, p); p.color = if (b <= t) C.TOMATO else C.WHITE; c.drawCircle(x, height - r * 2, r * 0.7f, p)
+                    p.color = C.INK; c.drawCircle(x, height - r * 2.4f, r, p); p.color = if (b <= t) C.TOMATO else C.WHITE; c.drawCircle(x, height - r * 2.4f, r * 0.7f, p)
                 }
                 if (clock != null) postInvalidateOnAnimation()
             }
-        }.size(h = 230)
+        }.size(h = 230).apply { background = Ticket(C.SKY, act.dp(1).toFloat()) }
         val slide = slider(400, act.prefs.micDelayMs, T("set.mic")) { act.prefs.micDelayMs = it; delay.text = T("mic.now", it) }
         return page(bar(T("set.mic")), column(
             text(note.ifEmpty { T("mic.how") }, 18, bold = note.isNotEmpty()), beat,

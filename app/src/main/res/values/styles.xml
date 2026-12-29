@@ -2,10 +2,12 @@
 <resources>
     <color name="ink">#1C1633</color>
     <color name="mustard">#F7B32B</color>
+    <color name="night">#10081F</color>
+    <color name="brass">#F0BE55</color>
     <style name="App" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@color/mustard</item>
-        <item name="android:statusBarColor">@color/ink</item>
-        <item name="android:navigationBarColor">@color/ink</item>
-        <item name="android:colorAccent">@color/ink</item>
+        <item name="android:windowBackground">@color/night</item>
+        <item name="android:statusBarColor">@color/night</item>
+        <item name="android:navigationBarColor">@color/night</item>
+        <item name="android:colorAccent">@color/brass</item>
     </style>
 </resources>

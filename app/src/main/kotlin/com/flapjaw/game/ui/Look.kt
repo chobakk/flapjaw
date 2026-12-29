@@ -2,7 +2,6 @@ package com.flapjaw.game.ui
 
 import android.content.Context
 import android.graphics.*
-import android.graphics.drawable.Drawable
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -13,6 +12,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.animation.OvershootInterpolator
 import android.widget.*
 import com.flapjaw.game.T
 import com.flapjaw.game.model.Player
@@ -31,42 +31,61 @@ object Work {
     }
 }
 
-/** Billboard lettering: ink outline, colour printed slightly off it. Shrinks until it fits in [lines]. */
-class Poster(ctx: Context, s: String, private val sp: Int, private val fill: Int = C.WHITE, private val lines: Int = 1, private val center: Boolean = false, private val ink: Int = C.INK) : View(ctx) {
+/** Letters cut out of wood and gilded: a shaded face, a deep side below it, a soft shadow. Shrinks until it fits in [lines]. Drawn once into a bitmap. */
+class Poster(ctx: Context, s: String, private val sp: Int, private val fill: Int = C.WHITE, private val lines: Int = 1, private val center: Boolean = false) : View(ctx) {
     var text = s
-        set(v) { if (field != v) { field = v; contentDescription = v; requestLayout(); invalidate() } }
+        set(v) { if (field != v) { field = v; contentDescription = v; pic = null; requestLayout(); invalidate() } }
     private val p = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.display(ctx); strokeJoin = Paint.Join.ROUND }
     private val u = ctx.dp(1).toFloat()
-    private val pad = ctx.dp(5)
     private lateinit var l: StaticLayout
+    private var pic: Bitmap? = null
+    private val halo = ctx.dp(10); private val print = Paint(Paint.FILTER_BITMAP_FLAG)
     init { contentDescription = s; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES }
 
     private fun lay(w: Int): StaticLayout {
         val against = T.rtl != TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(text, 0, text.length)
-        return StaticLayout.Builder.obtain(text, 0, text.length, p, w).setIncludePad(false).setLineSpacing(0f, 0.68f)
+        return StaticLayout.Builder.obtain(text, 0, text.length, p, w).setIncludePad(false).setLineSpacing(0f, 0.72f)
             .setAlignment(if (center) Layout.Alignment.ALIGN_CENTER else if (against) Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL).build()
     }
 
     /** The font keeps a lot of air above and below its letters; Arabic script needs it, Latin does not. */
     private val trim get() = if (TextDirectionHeuristics.ANYRTL_LTR.isRtl(text, 0, text.length)) 0 else (p.textSize * 0.15f).toInt()
+    private val stroke get() = maxOf(3.5f * u, p.textSize * 0.10f)
+    private val deep get() = maxOf(2 * u, p.textSize * 0.085f)
+    private val pad get() = (stroke / 2 + 2 * u).toInt()
 
     override fun onMeasure(w: Int, h: Int) {
-        val room = if (MeasureSpec.getMode(w) == MeasureSpec.UNSPECIFIED) 4000 else maxOf(1, MeasureSpec.getSize(w) - 2 * pad)
-        val one = resources.displayMetrics.scaledDensity
-        var size = sp * one
+        val one = resources.displayMetrics.scaledDensity; val full = if (MeasureSpec.getMode(w) == MeasureSpec.UNSPECIFIED) 4000 else MeasureSpec.getSize(w)
+        var size = sp * one; var room: Int
         while (true) {
-            p.textSize = size; l = lay(room)
+            p.textSize = size; room = maxOf(1, full - 2 * pad); l = lay(room)
             if (size < 15 * one || l.lineCount <= lines && text.split(' ').all { p.measureText(it) <= room }) break
             size *= 0.94f
         }
         if (MeasureSpec.getMode(w) != MeasureSpec.EXACTLY) l = lay(minOf(room, ceil((0 until l.lineCount).maxOf { l.getLineWidth(it) }).toInt() + 1))
-        setMeasuredDimension(if (MeasureSpec.getMode(w) == MeasureSpec.EXACTLY) MeasureSpec.getSize(w) else l.width + 2 * pad, resolveSize(l.height + 2 * pad - 2 * trim, h))
+        setMeasuredDimension(if (MeasureSpec.getMode(w) == MeasureSpec.EXACTLY) MeasureSpec.getSize(w) else l.width + 2 * pad, resolveSize((l.height + 2 * pad - 2 * trim + deep).toInt(), h)); pic = null
     }
 
     override fun onDraw(c: Canvas) {
-        c.translate(pad.toFloat(), (pad - trim).toFloat())
-        p.style = Paint.Style.STROKE; p.strokeWidth = maxOf(4 * u, p.textSize * 0.11f); p.color = ink; l.draw(c)
-        p.style = Paint.Style.FILL; p.color = fill; c.translate(1.5f * u, 1.5f * u); l.draw(c)
+        if (width == 0 || height == 0) return
+        c.drawBitmap(pic ?: cut().also { pic = it }, -halo.toFloat(), -halo.toFloat(), print)
+    }
+
+    private fun cut(): Bitmap {
+        val b = Bitmap.createBitmap(width + 2 * halo, height + 2 * halo, Bitmap.Config.ARGB_8888); val c = Canvas(b)
+        c.translate(halo + pad.toFloat(), halo + (pad - trim).toFloat())
+        val gilded = fill == C.WHITE; val side = if (gilded) 0xFFB3261E.toInt() else dim(fill, 0.35f)
+        fun put(dy: Float, color: Int, w: Float) { p.style = if (w > 0) Paint.Style.FILL_AND_STROKE else Paint.Style.FILL; p.strokeWidth = w; p.color = color; c.translate(0f, dy); l.draw(c); c.translate(0f, -dy) }
+        p.maskFilter = BlurMaskFilter(6 * u, BlurMaskFilter.Blur.NORMAL); put(deep + 3 * u, C.NIGHT.alpha(0.75f), stroke); p.maskFilter = null
+        val steps = maxOf(2, (deep / (1.5f * u)).toInt())
+        put(deep, 0xFF1A0B26.toInt(), stroke); put(0f, 0xFF1A0B26.toInt(), stroke)
+        for (i in steps downTo 1) put(deep * i / steps, mix(side, 0xFF2A0A1E.toInt(), 0.65f * i / steps), stroke * 0.42f)
+        // A thin light edge above the face, then the face itself: bright down to the middle, a crease, and warm below
+        put(0f, if (gilded) 0xFFFFE9A8.toInt() else lit(fill, 0.55f), stroke * 0.34f)
+        val top = l.getLineBaseline(0) - p.textSize * 0.72f; val line = if (l.lineCount > 1) (l.getLineBaseline(1) - l.getLineBaseline(0)).toFloat() else p.textSize * 1.02f
+        p.shader = LinearGradient(0f, top, 0f, top + line, if (gilded) intArrayOf(C.WHITE, 0xFFFFF7DE.toInt(), 0xFFFFDF8E.toInt(), 0xFFFFC04A.toInt()) else intArrayOf(lit(fill, 0.6f), lit(fill, 0.22f), fill, dim(fill, 0.12f)), floatArrayOf(0f, 0.48f, 0.56f, 1f), Shader.TileMode.REPEAT)
+        put(0f, C.WHITE, 0f); p.shader = null
+        return b
     }
 }
 
@@ -136,26 +155,34 @@ object Puppet {
 /** False when the person turned animations off in the phone's settings. */
 fun Context.moves() = android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
 
-/** One puppet head. Set [jaw], or [chatter] to let it talk by itself. [spot] puts it in a spotlight, for backgrounds its colour would drown in. */
-class PuppetView(ctx: Context, private val color: Int, private val kind: Int, chatter: Boolean = false, private val spot: Boolean = false) : View(ctx) {
+/** One puppet head. Set [jaw], or [chatter] to let it talk by itself. [spot] frames it in a brass porthole; null does so wherever it lies on the dark. */
+class PuppetView(ctx: Context, private val color: Int, private val kind: Int, chatter: Boolean = false, private val spot: Boolean? = null) : View(ctx) {
     private val moves = ctx.moves()
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val u = resources.displayMetrics.density
+    private var framed = false; private var back: Shader? = null; private var rim: Shader? = null
     var jaw = 0f
         set(v) { if (abs(field - v) > 0.01f) { field = v; invalidate() } }
     var chatter = chatter
         set(v) { field = v; invalidate() }
     init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); framed = spot ?: !onPaper() }
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        val r = maxOf(1f, minOf(w, h) / 2f); val x = w / 2f; val y = h / 2f
+        back = RadialGradient(x, y - r * 0.45f, r * 1.6f, intArrayOf(0xFFFFF3CC.toInt(), 0xFFFFD98A.toInt(), lit(mix(color, 0xFF6B2A5E.toInt(), 0.55f), 0.1f)), floatArrayOf(0f, 0.42f, 1f), Shader.TileMode.CLAMP)
+        rim = LinearGradient(x - r, y - r, x + r, y + r, BRASS, null, Shader.TileMode.CLAMP)
+    }
     override fun onDraw(c: Canvas) {
-        val t = SystemClock.uptimeMillis() / 1000f + kind * 0.7f
+        val t = if (moves) SystemClock.uptimeMillis() / 1000f + kind * 0.7f else kind * 0.7f + 0.35f
         val open = if (chatter) chat(t) else jaw
-        val box = minOf(width, height).toFloat()
-        if (spot) {
-            val u = resources.displayMetrics.density; val r = box / 2 - 4 * u
-            p.style = Paint.Style.FILL; p.color = C.WHITE; c.drawCircle(width / 2f + 2 * u, height / 2f + 2 * u, r, p)
-            p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f * u; p.color = C.INK; c.drawCircle(width / 2f, height / 2f, r, p)
+        val box = minOf(width, height).toFloat(); val x = width / 2f; val y = height / 2f; val hop = if (chatter && moves) open * box * 0.02f else 0f
+        if (framed) {
+            val r = box / 2 - 4 * u
+            Soft.draw(c, x - r * 0.7f, y - r * 0.6f, x + r * 0.7f, y + r * 0.8f, r * 0.5f, C.NIGHT.alpha(0.75f))
+            p.shader = rim; c.drawCircle(x, y, r, p); p.shader = back; c.drawCircle(x, y, r - maxOf(2 * u, r * 0.06f), p); p.shader = null
         }
-        val s = box * if (spot) 0.6f else 0.78f
-        Puppet.draw(c, (width - s) / 2, height / 2f - s * 0.51f, s, color, kind, open, if (chatter) sin(t * 0.9f) else 0f, chatter && t % 3.7f < 0.13f)
+        val s = box * if (framed) 0.6f else 0.78f
+        Soft.draw(c, x - s * 0.24f, y + s * 0.44f, x + s * 0.24f, y + s * 0.47f, s * 0.13f, 0xFF2A0A1E.toInt().alpha(0.55f))
+        Puppet.draw(c, x - s / 2, y - s * 0.51f - hop, s, color, kind, open, if (chatter) sin(t * 0.9f) else 0f, chatter && t % 3.7f < 0.13f)
         if (chatter && moves) postInvalidateOnAnimation()
     }
     /** Bursts of talk with rests between, so it does not look like a machine. */
@@ -163,17 +190,18 @@ class PuppetView(ctx: Context, private val color: Int, private val kind: Int, ch
 }
 
 val Player.kind get() = maxOf(0, C.PLAYERS.indexOf(color))
-fun Screen.face(p: Player, chatter: Boolean = false, spot: Boolean = color == C.INK) = PuppetView(act, p.color, p.kind, chatter, spot)
+fun Screen.face(p: Player, chatter: Boolean = false, spot: Boolean? = null) = PuppetView(act, p.color, p.kind, chatter, spot)
 val Screen.tall get() = act.resources.configuration.screenHeightDp > 720
 
 /** A face with its name on a ticket below. */
 fun Screen.who(p: Player, dp: Int, chatter: Boolean = false, face: PuppetView = face(p, chatter)): LinearLayout {
     val mid = { v: View -> (v.layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER }
-    return column(face.size(dp, dp).also(mid), tag(p.name, p.color, 15).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }.size(-2).also(mid), gap = 0, pad = 0)
+    return column(face.size(dp, dp).also(mid), tag(p.name, p.color, 15).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }.size(-2).also(mid).also { (it.layoutParams as LinearLayout.LayoutParams).topMargin = -act.dp(dp * 0.1f) }, pad = 0, gap = 0)
 }
 
 /** Lays children out like words in a paragraph. */
 class Flow(ctx: Context, private val gap: Int = ctx.dp(8), private val center: Boolean = false) : ViewGroup(ctx) {
+    init { clipChildren = false; clipToPadding = false }
     private fun place(w: Int, put: Boolean): Int {
         var y = 0; var i = 0
         while (i < childCount) {
@@ -209,7 +237,7 @@ class Flow(ctx: Context, private val gap: Int = ctx.dp(8), private val center: B
 /** A spot redrawn only when what it shows changes, so the rest of the page keeps its keyboard, scroll and running film. */
 class Slot(ctx: Context, private val key: () -> Any?, private val make: () -> View?) : FrameLayout(ctx) {
     private var last: Any? = this
-    init { update() }
+    init { clipChildren = false; clipToPadding = false; update() }
     fun update() {
         val k = key(); if (k == last) return
         last = k; removeAllViews()
@@ -218,92 +246,83 @@ class Slot(ctx: Context, private val key: () -> Any?, private val make: () -> Vi
     }
 }
 
-/** Flat paint rays behind the big moments. */
-class Rays(private val base: Int, private val ray: Int, private val cy: Float) : Drawable() {
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ray }
-    override fun draw(c: Canvas) {
-        c.drawColor(base)
-        val b = bounds; val r = b.width() + b.height().toFloat(); val y = b.height() * cy; val x = b.exactCenterX()
-        for (i in 0 until 12) c.drawArc(x - r, y - r, x + r, y + r, i * 30f + 7, 13f, true, p)
-    }
-    override fun setAlpha(a: Int) {}
-    override fun setColorFilter(f: ColorFilter?) {}
-    @Deprecated("platform") override fun getOpacity() = PixelFormat.OPAQUE
-}
-
-/** Ticket stubs raining down on a winner. */
+/** Bits of coloured foil raining down on a winner, turning in the light. */
 class Confetti(ctx: Context) : View(ctx) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val u = ctx.dp(1).toFloat(); private val moves = ctx.moves()
     init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
     override fun onDraw(c: Canvas) {
-        val t = SystemClock.uptimeMillis() / 1000f
-        for (i in 0 until 34) {
-            val a = (i * 0.618f) % 1f; val speed = 55 + 60 * ((i * 0.37f) % 1f)
-            val y = ((i * 0.271f % 1f) * (height + 60 * u) + t * speed * u) % (height + 60 * u) - 30 * u
-            c.save(); c.translate(a * width + sin(t * 1.5f + i) * 14 * u, y); c.rotate(t * 70 + i * 40)
-            p.style = Paint.Style.FILL; p.color = C.PLAYERS[i % 8]; c.drawRect(-9 * u, -5 * u, 9 * u, 5 * u, p)
-            p.style = Paint.Style.STROKE; p.strokeWidth = 1.8f * u; p.color = C.INK; c.drawRect(-10 * u, -6 * u, 8 * u, 4 * u, p)
+        val t = if (moves) SystemClock.uptimeMillis() / 1000f else 3f; val h = height + 60 * u
+        for (i in 0 until 46) {
+            val near = 0.6f + 0.7f * ((i * 0.53f) % 1f); val y = ((i * 0.271f % 1f) * h + t * (50 + 60 * ((i * 0.37f) % 1f)) * near * u) % h - 30 * u
+            val flip = sin(t * (2f + i % 3) + i); val k = C.PLAYERS[i % 8]
+            c.save(); c.translate((i * 0.618f % 1f) * width + sin(t * 1.5f + i) * 16 * u, y); c.rotate(t * 50 + i * 40); c.scale(near, near * maxOf(0.12f, abs(flip)))
+            p.color = if (flip > 0) lit(k, 0.35f * flip) else dim(k, 0.35f)
+            if (i % 4 == 0) c.drawCircle(0f, 0f, 5 * u, p) else c.drawRect(-7 * u, -4.5f * u, 7 * u, 4.5f * u, p)
             c.restore()
         }
         if (moves) postInvalidateOnAnimation()
     }
 }
 
-/** Dashed outline for a seat nobody sits in. */
-class Dashes(ctx: Context) : Drawable() {
+/** An empty seat: a brass ring waiting for a face. */
+class Dashes(ctx: Context) : Drawn() {
     private val u = ctx.dp(1).toFloat()
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2.5f * u; color = C.INK; strokeCap = Paint.Cap.ROUND; pathEffect = DashPathEffect(floatArrayOf(6 * u, 7 * u), 0f) }
-    override fun draw(c: Canvas) { val r = RectF(bounds).apply { inset(3 * u, 3 * u) }; c.drawRoundRect(r, 18 * u, 18 * u, p) }
-    override fun setAlpha(a: Int) {}
-    override fun setColorFilter(f: ColorFilter?) {}
-    @Deprecated("platform") override fun getOpacity() = PixelFormat.TRANSLUCENT
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 2.5f * u; strokeCap = Paint.Cap.ROUND }; private val gaps = DashPathEffect(floatArrayOf(7 * u, 7 * u), 0f)
+    override fun draw(c: Canvas) {
+        val r = minOf(bounds.width(), bounds.height()) / 2 - 4 * u; val x = bounds.exactCenterX(); val y = bounds.exactCenterY()
+        p.style = Paint.Style.FILL; p.pathEffect = null; p.color = C.NIGHT.alpha(0.55f); c.drawCircle(x, y, r, p)
+        p.style = Paint.Style.STROKE; p.pathEffect = gaps; p.color = BRASS[1]; c.drawCircle(x, y, r, p)
+    }
 }
 
-private class TickBox(ctx: Context) : Drawable() {
-    private val u = ctx.dp(1).toFloat(); private val off = Ticket(C.WHITE, u, 2.5f, 6f); private val on = Ticket(C.LIME, u, 2.5f, 6f)
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 4.5f * u; color = C.INK; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND }
-    private val ticked get() = state.contains(android.R.attr.state_checked)
-    override fun getIntrinsicWidth() = (46 * u).toInt()
+/** A brass switch with a lamp in it. */
+private class TickBox(ctx: Context) : Drawn() {
+    private val u = ctx.dp(1).toFloat(); private val p = Paint(Paint.ANTI_ALIAS_FLAG); private var brass: Shader? = null
+    override fun getIntrinsicWidth() = (58 * u).toInt()
     override fun getIntrinsicHeight() = (36 * u).toInt()
     override fun isStateful() = true
     override fun onStateChange(s: IntArray): Boolean { invalidateSelf(); return true }
+    override fun onBoundsChange(b: Rect) { brass = LinearGradient(0f, b.top.toFloat(), 0f, b.bottom.toFloat(), BRASS, null, Shader.TileMode.CLAMP) }
     override fun draw(c: Canvas) {
-        (if (ticked) on else off).let { it.bounds = bounds; it.draw(c) }
-        if (ticked) c.drawPath(Path().apply { moveTo(bounds.left + 13 * u, bounds.top + 17 * u); lineTo(bounds.left + 20 * u, bounds.top + 24 * u); lineTo(bounds.left + 32 * u, bounds.top + 10 * u) }, p)
+        val on = state.contains(android.R.attr.state_checked); val l = bounds.left + 2 * u; val r = bounds.right - 2 * u; val y = bounds.exactCenterY(); val h = 14 * u
+        p.shader = brass; c.drawRoundRect(l, y - h, r, y + h, h, h, p); p.shader = null
+        p.color = if (on) 0xFF3F7A2A.toInt() else 0xFF3A2A55.toInt(); c.drawRoundRect(l + 2 * u, y - h + 2 * u, r - 2 * u, y + h - 2 * u, h, h, p)
+        val x = if (on == T.rtl) l + h else r - h
+        if (on) Soft.spot(c, x, y, 20 * u, C.LIME)
+        p.shader = brass; c.drawCircle(x, y, 12 * u, p); p.shader = null; p.color = if (on) 0xFFF3FFC8.toInt() else 0xFFFFF6E3.toInt(); c.drawCircle(x, y, 9 * u, p)
+        // Not by colour alone
+        p.color = C.INK; p.strokeWidth = 2.6f * u; p.strokeCap = Paint.Cap.ROUND
+        if (on) { c.drawLine(x - 4 * u, y, x - u, y + 3.5f * u, p); c.drawLine(x - u, y + 3.5f * u, x + 4.5f * u, y - 3.5f * u, p) } else c.drawLine(x - 3.5f * u, y, x + 3.5f * u, y, p)
     }
-    override fun setAlpha(a: Int) {}
-    override fun setColorFilter(f: ColorFilter?) {}
-    @Deprecated("platform") override fun getOpacity() = PixelFormat.TRANSLUCENT
 }
 
 /** A yes/no rule with a line under it saying what it does. */
 fun Screen.toggle(label: String, note: String, on: Boolean, onChange: (Boolean) -> Unit): View = CheckBox(act).apply {
     val s = SpannableStringBuilder(label).append("\n").append(note)
     s.setSpan(android.text.style.RelativeSizeSpan(1.18f), 0, label.length, 0)
-    text = s; typeface = Fonts.body(act); textSize = 16f; setTextColor(C.INK); isChecked = on; textAlignment = View.TEXT_ALIGNMENT_VIEW_START
-    background = null; buttonDrawable = null; setPadding(0, act.dp(4), 0, act.dp(4)); compoundDrawablePadding = act.dp(14)
+    text = s; typeface = Fonts.body(act); textSize = 16f; setTextColor(C.INK); isChecked = on; gravity = Gravity.CENTER_VERTICAL; textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+    background = Ticket(C.WHITE, act.dp(1).toFloat()); buttonDrawable = null; setPadding(act.dp(16), act.dp(12), act.dp(14), act.dp(16)); compoundDrawablePadding = act.dp(14)
     setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, TickBox(act), null)
-    setOnCheckedChangeListener { _, v -> onChange(v) }
+    setOnCheckedChangeListener { v, now -> v.buzz(); onChange(now) }
 }
 
 fun Screen.slider(max: Int, value: Int, label: String, onChange: (Int) -> Unit): SeekBar = SeekBar(act).apply {
     val u = act.dp(1).toFloat()
     this.max = max; progress = value; contentDescription = label; minimumHeight = act.dp(48); splitTrack = false
-    progressDrawable = object : Drawable() {
-        private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C.INK; strokeWidth = 5 * u; strokeCap = Paint.Cap.ROUND }
-        override fun draw(c: Canvas) = c.drawLine(bounds.left.toFloat(), bounds.exactCenterY(), bounds.right.toFloat(), bounds.exactCenterY(), p)
-        override fun setAlpha(a: Int) {}
-        override fun setColorFilter(f: ColorFilter?) {}
-        @Deprecated("platform") override fun getOpacity() = PixelFormat.TRANSLUCENT
+    progressDrawable = object : Drawn() {
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
+        override fun draw(c: Canvas) {
+            val y = bounds.exactCenterY(); val a = bounds.left.toFloat(); val b = bounds.right.toFloat(); val x = a + (b - a) * (level / 10_000f).let { if (layoutDirection == View.LAYOUT_DIRECTION_RTL) 1 - it else it }
+            p.color = C.INK; p.strokeWidth = 10 * u; c.drawLine(a, y, b, y, p)
+            p.color = C.MUSTARD; p.strokeWidth = 5 * u; c.drawLine(if (layoutDirection == View.LAYOUT_DIRECTION_RTL) b else a, y, x, y, p)
+        }
+        override fun onLevelChange(l: Int): Boolean { invalidateSelf(); return true }
     }
-    thumb = object : Drawable() {
-        private val t = Ticket(C.MUSTARD, u, 2.5f, 5f)
+    thumb = object : Drawn() {
+        private val t = Ticket(C.TOMATO, u, 2.5f, 5f)
         override fun getIntrinsicWidth() = (30 * u).toInt()
         override fun getIntrinsicHeight() = (38 * u).toInt()
         override fun draw(c: Canvas) { t.bounds = bounds; t.draw(c) }
-        override fun setAlpha(a: Int) {}
-        override fun setColorFilter(f: ColorFilter?) {}
-        @Deprecated("platform") override fun getOpacity() = PixelFormat.TRANSLUCENT
     }
     setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
         override fun onProgressChanged(s: SeekBar, v: Int, user: Boolean) { if (user) onChange(v) }
@@ -326,14 +345,14 @@ fun Screen.page(head: View?, body: View, foot: View? = null): LinearLayout = Lin
 
 /** Small ticket stuck on something: a player's name, a rule, a label. */
 fun Screen.tag(s: String, fill: Int = C.WHITE, sp: Int = 16): TextView = text(s, sp, bold = true).apply {
-    background = Ticket(fill, act.dp(1).toFloat(), 2.5f, 5f); setPadding(act.dp(11), act.dp(4), act.dp(14), act.dp(7))
+    background = Ticket(fill, act.dp(1).toFloat(), 2.5f, 5f); setPadding(act.dp(12), act.dp(4), act.dp(12), act.dp(7))
 }
 
 fun Screen.square(glyph: String, label: String, fill: Int = C.WHITE, enabled: Boolean = true, onTap: () -> Unit): Button =
     button(glyph, fill, 22, enabled, onTap).glyph(label).apply { minWidth = 0; minimumWidth = 0; minHeight = act.dp(48); minimumHeight = act.dp(48) }.size(50, 50)
 
 /** Puppet and line of text while something slow happens. */
-fun Screen.busy(s: String, color: Int = C.INK): View = column(PuppetView(act, C.PLAYERS[2], 2, true).size(110, 110).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER },
+fun Screen.busy(s: String, color: Int = 0): View = column(PuppetView(act, C.PLAYERS[2], 2, true).size(130, 130).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER },
     text(s, 18, color, bold = true).apply { textAlignment = View.TEXT_ALIGNMENT_CENTER; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }, pad = 8)
 
 /** A ticket over the page. Tapping outside or going back closes it. */
@@ -341,16 +360,19 @@ fun Screen.sheet(build: (close: () -> Unit) -> LinearLayout) {
     shut()
     // The page below is out of reach for TalkBack too, and the area around the ticket is no nameless button
     act.root.getChildAt(0)?.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-    val shade = FrameLayout(act).apply { tag = "sheet"; setBackgroundColor(0xCC1C1633.toInt()); setOnClickListener { shut() }; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+    val shade = FrameLayout(act).apply { tag = "sheet"; setBackgroundColor(C.NIGHT.alpha(0.82f)); setOnClickListener { shut() }; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
     val box = build { shut() }.apply { isClickable = true }
     val hold = scroll(FrameLayout(act).apply { addView(box, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER)); setOnClickListener { shut() }; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO })
     shade.addView(hold, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { val m = act.dp(22); setMargins(m, m, m, m) })
-    act.root.addView(shade)
+    act.root.addView(shade); box.drop()
+    if (act.moves()) { shade.alpha = 0f; shade.animate().alpha(1f).setDuration(140) }
 }
+/** Falls into place like a sign let down on a rope. */
+fun View.drop() { if (context.moves()) { translationY = -context.dp(70).toFloat(); rotation = -2.5f; animate().translationY(0f).rotation(0f).setDuration(380).setInterpolator(OvershootInterpolator(1.6f)).withLayer() } }
 /** Closes an open sheet; false if there was none. */
 fun Screen.shut(): Boolean {
     val s = act.root.findViewWithTag("sheet") ?: return false
-    act.hideKeyboard(); act.root.removeView(s); act.root.getChildAt(0)?.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+    act.hideKeyboard(); act.root.removeView(s); act.leave(s, 0); act.root.getChildAt(0)?.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
     return true
 }
 
