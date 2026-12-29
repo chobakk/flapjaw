@@ -68,10 +68,10 @@ object Music {
 
     private class Loop(val pcm: ShortArray, val from: Int) : Thread("music") {
         @Volatile var fading = false
+        init { going.incrementAndGet() }
         override fun run() {
             var t: AudioTrack? = null
             try {
-                ringing = true
                 t = track(AudioAttributes.USAGE_GAME, max(2 * FRAME * 4, AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)), AudioTrack.MODE_STREAM); t.play()
                 val piece = ShortArray(FRAME); var i = from % pcm.size; var g = 0f
                 while (!(fading && g <= 0f)) {
@@ -80,9 +80,12 @@ object Music {
                     if (t.write(piece, 0, piece.size) <= 0) { Log.w("flapjaw", "music stopped"); break }
                     at = i
                 }
-            } catch (e: Exception) { Log.w("flapjaw", "music", e) } finally { t?.release(); ended = SystemClock.elapsedRealtime(); ringing = false }
+            } catch (e: Exception) { Log.w("flapjaw", "music", e) } finally { t?.release(); ended = SystemClock.elapsedRealtime(); going.decrementAndGet(); }
         }
-        companion object { @Volatile var ringing = false; @Volatile var ended = -2001L }
+        companion object { private val going = java.util.concurrent.atomic.AtomicInteger()
+            /** Coming back quickly starts the next one while the last still fades: count, or the old one's end hides the new one. */
+            val ringing get() = going.get() > 0
+            @Volatile var ended = -2001L }
     }
 }
 
