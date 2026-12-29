@@ -7,11 +7,13 @@ import java.nio.ByteOrder
 object Lens {
     /** Patterns for sets, besides those in Pattern. GLASS is for props with glass = true: clear in the middle, bright at the rim. BANDS runs in soft layers along y, like a big planet. */
     const val GLASS = 20f; const val BANDS = 21f
+    /** MOON shines by itself, with grey seas, and no fog gets in front of it (build it as a ball of size 1). COBBLES are wet stones on level ground that mirror both lamps of the set. */
+    const val MOON = 22f; const val COBBLES = 23f
 
     private fun String.swap(old: String, new: String): String { check(split(old).size == 2) { "the puppets' shader changed: no longer finds $old" }; return replace(old, new) }
 
     /**
-     * uAir: 0 fog colour + thickness, 1 where fog starts, 2/3 a lamp's place + reach, colour, 4/5 another, 6 how fine the clay is, how far shadows start off the skin.
+     * uAir: 0 fog colour + thickness, 1 where fog starts, height it is thick up to, how fast it thins out above, share that stays (0 0 0 = the same everywhere), 2/3 a lamp's place + reach, colour, 4/5 another, 6 how fine the clay is, how far shadows start off the skin.
      * uBalls: round things that take light away from their neighbours: place, size.
      */
     val film: String by lazy { Shaders.SOLID_F
@@ -20,13 +22,18 @@ void bulb(vec4 at, vec3 tint, vec3 N, float soft, inout vec3 d) { vec3 l = at.xy
         .swap("grain(at*mix(.75, 2.6, felt)", "grain(at*uAir[6].x*mix(.75, 2.6, felt)").swap("grain(at*.19", "grain(at*uAir[6].x*.19")
         .swap("shadow(vPos, normalize(vN))", "shadow(vPos + normalize(vN)*uAir[6].y, normalize(vN))")
         .swap("  base = mix(base, base*vec3(1.15, .52, .5)", """  if (pat == 21) { float y = at.y + (texture(uNoise, vec2(atan(at.x, at.z)*.16, at.y*.5)).g - .5)*.10; float s = sin(y*13.0) + .6*sin(y*29.0 + 1.0); base = mix(base, vB.rgb, smoothstep(-.7, .9, s)); base *= .88 + .24*smoothstep(-.2, .2, sin(y*61.0)); }
+  if (pat == 23) { vec2 g = at.xz*vec2(1.7, 2.1); g += (texture(uNoise, at.xz*.07).rg - .5)*.8; g.x += .5*mod(floor(g.y), 2.0); vec2 id = floor(g), f = fract(g) - .5; float r = fract(sin(dot(id, vec2(12.99, 78.23)))*43758.5), wet = smoothstep(.42, .66, texture(uNoise, at.xz*.045 + .2).g);
+    float k = clamp(1.4 - max(fwidth(g.x), fwidth(g.y))*2.2, 0.0, 1.0); vec2 q = f*f*f*8.0; float m = max(abs(f.x), abs(f.y)), gap = smoothstep(.40, .49, m)*k;
+    N = normalize(N + vec3(q.x, 0.0, q.y)*k*mix(.42, .16, wet) + vec3(r - .5, 0.0, fract(r*7.3) - .5)*.10*k); base *= mix(.72 + .56*r, .30, gap); base = mix(base, base*.55, wet); rough = mix(.55, .10, wet); ao *= 1.0 - .5*gap; }
   for (int i = 0; i < ${Frame.BALLS}; i++) { vec3 b = uBalls[i].xyz - vPos; float r = uBalls[i].w*uBalls[i].w, q = max(dot(b, b), 1e-4); if (q > r*1.02) ao *= 1.0 - .85*max(0.0, dot(N, b*inversesqrt(q)))*min(1.0, r/q); }
   base = mix(base, base*vec3(1.15, .52, .5)""")
-        .swap("  c += vA.rgb*glow*", """  { vec3 d = vec3(0.0); bulb(uAir[2], uAir[3].rgb, N, .25, d); bulb(uAir[4], uAir[5].rgb, N, .25, d); c += base*d*mix(.5, 1.0, ao); }
+        .swap("  c += vA.rgb*glow*", """  { vec3 d = vec3(0.0); bulb(uAir[2], uAir[3].rgb, N, .25, d); bulb(uAir[4], uAir[5].rgb, N, .25, d); c += base*d*mix(.5, 1.0, ao);
+    if (pat == 23) { vec3 R = reflect(-V, normalize(mix(N, vec3(0.0, 1.0, 0.0), .35))); for (int i = 2; i < 5; i += 2) { vec3 l = uAir[i].xyz - vPos; float far = length(l); float s = max(0.0, dot(R, l/far)); c += uAir[i+1].rgb*(pow(s, 90.0)*.9 + pow(s, 12.0)*.07)*(1.2 - rough)/(1.0 + far*far/(uAir[i].w*uAir[i].w*6.0 + 1e-6)); } } }
   float seen = 1.0;
   if (pat == 20) { float e = pow(edge, 2.6), q = dot(N, V), k = dot(normalize(N - V*q), vec3(-.755, .656, 0.0)), s = smoothstep(.42, .47, q)*smoothstep(.66, .61, q)*(smoothstep(.80, .84, k) + smoothstep(.62, .66, k)*smoothstep(.76, .72, k)) + .5*smoothstep(.40, .44, q)*smoothstep(.54, .50, q)*smoothstep(-.93, -.96, k); c = mirror*.55 + base*(e*1.3 + .05) + uL[2].rgb*s*1.4; seen = clamp(.05 + e*.75 + s*.8, 0.0, 1.0); }
   c += vA.rgb*glow*""")
-        .swap("  /* Squeezed so that", """  if (uAir[0].w > 0.0) c = mix(c, uAir[0].rgb, 1.0 - exp(-max(0.0, length(uL[0].xyz - vPos) - uAir[1].x)*uAir[0].w));
+        .swap("  /* Squeezed so that", """  if (pat == 22) { float m = smoothstep(.40, .62, texture(uNoise, at.xy*.13 + .23).r*.7 + texture(uNoise, at.xy*.31).g*.3); c = vA.rgb*glow*(mix(1.0, .62, m) - .10*smoothstep(.55, .75, texture(uNoise, at.xy*.8).b))*mix(.8, 1.0, NV); }
+  else if (uAir[0].w > 0.0) { float far = max(0.0, length(uL[0].xyz - vPos) - uAir[1].x)*uAir[0].w; if (uAir[1].z > 0.0) far *= uAir[1].w + exp(-max(0.0, vPos.y - uAir[1].y)*uAir[1].z)*(.35 + 1.3*texture(uNoise, vPos.xz*.03 + uL[0].w*vec2(.010, .004)).r); c = mix(c, uAir[0].rgb, 1.0 - exp(-far)); }
   /* Squeezed so that""")
         .swap("outColor = vec4(sqrt(c), pat == 5 ?", "outColor = vec4(sqrt(c), pat == 20 ? seen : pat == 5 ?") }
 

@@ -44,6 +44,9 @@ object Puppets {
 
     fun build(kind: Int): Solid = Clay().apply { val f = FACES[kind]; head(f, kind); features(f, kind); body(kind); limbs(kind); gear(f, kind); rest(f, kind) }.fire()
 
+    /** A puppet of this kind without its hat, [fine] times smoother in the face; [more] puts horns, fur and the like on it, on any part. Paints P.GEAR and P.TRIM are free for them. */
+    fun own(kind: Int, fine: Int = 1, more: Clay.() -> Unit): Solid = Clay().apply { val f = FACES[kind]; head(f, kind, fine); features(f, kind, fine); body(kind); limbs(kind); rest(f, kind); more() }.fire()
+
     /** A bald head alone, [fine] times smoother, to be a giant; [dent] touches every corner of its skin, [more] puts things on it. */
     fun giant(kind: Int, fine: Int, dent: (FloatArray) -> Unit, more: Clay.() -> Unit): Solid = Clay().apply { val f = FACES[kind]; head(f, kind, fine, dent); features(f, kind, minOf(2, fine)); rest(f, kind); more() }.fire()
 

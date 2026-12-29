@@ -35,7 +35,7 @@ object Takes {
     private fun shot(r: Recorder, e: Engine, name: String) { e.draw(); r.snap(name) }
 
     // ---- films: name@1.5,3.2,8-9/6 shoots these moments (8-9/6: six between 8 and 9); SIZE=640x480 and VOICE=.7 (how loud, else by the cues) as environment ----
-    val films: Map<String, () -> Play> = mapOf("nobody" to ::Nobody)
+    val films: Map<String, () -> Play> = mapOf("nobody" to ::Nobody, "foglane" to ::FogLane)
     /** The photos of each film for assets/films, see tools/glview/stills.sh: one or more for every line, spread over the whole film. */
     private val photos = mapOf("nobody" to ".6,1.6,2.1,3.1,3.9,4.7,5.8,6.6,7.4,8.3,9.0,9.5,10.6,11.4,12.6,13.6,14.6,15.4,16.6,17.1,17.5,18.3,19.1,20.4,21.06,21.6,22.03,22.5,23.4,24.2,25.2,26.4")
     private fun film(r: Recorder, a: String) { val (name, list) = a.split('@'); val at = if (list == "photos") photos.getValue(name) else list; val marks = FloatArray(16); val lines = StringBuilder(); val p = films.getValue(name)().apply { val t = System.nanoTime(); build(); println("$name built in ${(System.nanoTime() - t) / 1_000_000} ms, corners ${set.sumOf { it.mesh.solid.corners.capacity() / 24 } + cast.indices.sumOf { i -> body(i)?.let { it.solid.corners.capacity() / 24 } ?: 0 }}") }

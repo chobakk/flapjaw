@@ -94,15 +94,16 @@ abstract class Play(vararg val cues: IntArray) {
             for (i in 0 until cast.size) { val a = cast[i]; a.play = this; a.part = i; a.clock = s; if (i < roles) a.open = jaws[i]; if (cut) a.settle() else a.step(1f / BEAT) } }
     }
 
-    private val head = FloatArray(4)
+    private val head = FloatArray(4); private val spot = FloatArray(3)
     /** Where the heads of the roles are in the picture, for the pointer. */
-    fun mark(marks: FloatArray, roles: Int, see: FloatArray) { for (i in 0 until min(roles, marks.size / 2)) { val a = cast[i]; val b = a.bones; val y = crown(i)
-        val px = b.x(B.HEAD, 0f, y, 0f); val py = b.y(B.HEAD, 0f, y, 0f); val pz = b.z(B.HEAD, 0f, y, 0f)
-        for (k in 0..3) head[k] = see[k] * px + see[4 + k] * py + see[8 + k] * pz + see[12 + k]
+    fun mark(marks: FloatArray, roles: Int, see: FloatArray) { for (i in 0 until min(roles, marks.size / 2)) { val a = cast[i]; val b = a.bones; val y = crown(i); spot[0] = b.x(B.HEAD, 0f, y, 0f); spot[1] = b.y(B.HEAD, 0f, y, 0f); spot[2] = b.z(B.HEAD, 0f, y, 0f); point(i, spot)
+        for (k in 0..3) head[k] = see[k] * spot[0] + see[4 + k] * spot[1] + see[8 + k] * spot[2] + see[12 + k]
         val x = head[0] / head[3]; val v = head[1] / head[3]; val out = head[3] <= 0 || a.here.x < .1f || abs(x) > 1.25f || v < -1.1f || v > 3f
         marks[i * 2] = if (out) Float.NaN else x * .5f + .5f; marks[i * 2 + 1] = if (out) Float.NaN else .5f - v * .5f } }
     /** Height over the mouth at which the pointer hangs, in the puppet's own measure. Above the picture it slides down to the edge. */
     open fun crown(i: Int) = 1.75f
+    /** Moves the spot x, y, z that the pointer of role [i] hangs over, where the audience sees something else than the head: its shadow, say. */
+    open fun point(i: Int, o: FloatArray) {}
 }
 private val NONE = FloatArray(0)
 
