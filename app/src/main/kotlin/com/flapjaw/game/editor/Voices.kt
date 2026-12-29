@@ -25,10 +25,13 @@ object Voices {
         return h
     }
 
-    /** One role per person heard, in the order they first speak. Empty when nobody talks. [people] 0 means find out how many. */
-    fun roles(h: Heard, people: Int, lengthMs: Int): List<Role> {
-        val (who, n) = Speakers.sort(h, people)
-        val found = Speakers.turns(h, who, n).mapIndexed { k, t -> Speakers.lines(t, lengthMs) to pitch(h, who, k) }.filter { it.first.isNotEmpty() }.sortedBy { it.first[0].startMs }
+    /** One role per person heard, in the order they first speak. Empty when nobody talks. [people] 0 means find out how many; long lines are parted at [cuts]. */
+    fun roles(h: Heard, people: Int, lengthMs: Int, cuts: List<Int> = emptyList()): List<Role> {
+        val (who, n) = Speakers.sort(h, people); return roles(h, who, n, lengthMs, cuts)
+    }
+    /** The same when it is known whose each piece is. */
+    fun roles(h: Heard, who: IntArray, n: Int, lengthMs: Int, cuts: List<Int>): List<Role> {
+        val found = Speakers.turns(h, who, n).mapIndexed { k, t -> Speakers.lines(t, lengthMs, cuts) to pitch(h, who, k) }.filter { it.first.isNotEmpty() }.sortedBy { it.first[0].startMs }
         // High and low only help when there is a difference
         val pitches = found.map { if (it.second == 0f) 0 else if (it.second < 150) -1 else if (it.second > 180) 1 else 0 }
         val names = ArrayList<String>()

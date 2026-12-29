@@ -26,8 +26,8 @@ data class Draft(
     val premise: String = "",
     val roles: List<Role> = emptyList(),
     val lengthMs: Int = 0,
-    /** How much of the separated voice to take out, 0..1. */
-    val strength: Float = 0.9f,
+    /** How much of the separated voice to take out, 0..1. At 0.9 what is left can still be understood. */
+    val strength: Float = 1f,
     /** Silence the film completely while somebody has a line. */
     val hush: Boolean = false,
     /** Where the clip starts inside video.mp4, which can only be cut at certain frames. */

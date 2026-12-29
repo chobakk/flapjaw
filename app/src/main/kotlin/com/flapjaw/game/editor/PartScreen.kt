@@ -125,8 +125,16 @@ object Importer {
             val offset = MediaKit.picture(act, uri, info, startMs, endMs, File(tmp, "video.mp4")) { step(T("editor.step_picture"), it * 0.3f) }
             if (!ClipStore.canShow(File(tmp, "video.mp4"))) throw IOException("unreadable result")
             val raw = MediaKit.sound(act, uri, startMs, len, { SoundTrack(it, len, true) }) { step(T("editor.step_sound"), 0.3f + it * 0.05f) }
-            val cues = split(tmp, raw, len) { step(T("editor.step_voices"), 0.35f + it * 0.25f) }
-            val roles = (if (info.hasSound) people(act, tmp, len) { step(T("editor.step_who"), 0.6f + it * 0.4f) } else emptyList()).ifEmpty { listOf(Role(T("editor.voice_n", 1), "", C.PLAYERS[0], cues)) }
+            val mix = plain(tmp, raw, len)
+            // A scene that Scout found keeps the people it was shown with
+            val known = Scout.known(uri, startMs, endMs); if (known != null) known.heard.write(File(tmp, "voices.bin"))
+            var roles = if (known != null) Voices.roles(known.heard, known.who, known.count, len, known.cuts) else if (info.hasSound) people(act, tmp, len) { step(T("editor.step_who"), 0.35f + it * 0.4f) } else emptyList()
+            // A very long line is parted where the picture changes
+            val long = if (known != null) emptyList() else roles.flatMap { it.cues }.filter { it.endMs - it.startMs > 8000 }.map { it.startMs + offset..it.endMs + offset }
+            val clip = File(tmp, "video.mp4"); val seen = if (long.isEmpty()) null else MediaKit.probe(clip)
+            if (seen != null) Eye(act, Uri.fromFile(clip), seen).cuts(long, 10_000) { step(T("editor.step_who"), 0.75f) }.let { c -> if (c.isNotEmpty()) roles = people(act, tmp, len, c.map { it - offset }) {} }
+            val cues = split(tmp, mix, len, roles.flatMap { it.cues }.map { it.startMs..it.endMs }) { step(T("editor.step_voices"), 0.75f + it * 0.25f) }
+            if (roles.isEmpty()) roles = listOf(Role(T("editor.voice_n", 1), "", C.PLAYERS[0], cues))
             val draft = Draft(roles = roles, lengthMs = len, offsetMs = offset, author = clean(act.prefs.name, NAME_LEN))
             File(tmp, "draft.json").writeText(ClipJson.write(draft, id))
             if (!tmp.renameTo(File(root, id))) throw IOException("rename")
@@ -135,17 +143,16 @@ object Importer {
     }
 
     /** One role per person heard. Empty when that fails, also for lack of memory: the import goes on without. */
-    fun people(act: MainActivity, dir: File, len: Int, step: (Float) -> Unit): List<Role> =
-        try { Voices.roles(Voices.heard(act, dir, step), 0, len) } catch (e: Cancelled) { throw e } catch (e: Throwable) { android.util.Log.w("flapjaw", "telling voices apart", e); emptyList() }
+    fun people(act: MainActivity, dir: File, len: Int, cuts: List<Int> = emptyList(), step: (Float) -> Unit): List<Role> =
+        try { Voices.roles(Voices.heard(act, dir, step), 0, len, cuts) } catch (e: Cancelled) { throw e } catch (e: Throwable) { android.util.Log.w("flapjaw", "telling voices apart", e); emptyList() }
 
-    /** Writes mix.pcm and voice.pcm and returns where somebody seems to talk. A video without sound gets silence. */
-    fun split(dir: File, raw: SoundTrack?, len: Int, step: (Float) -> Unit): List<Cue> {
-        val size = msToSamples(len)
-        val l = if (raw == null) ShortArray(size) else Pcm.toAppRate(raw.l, raw.rate, size)
-        val r = raw?.r?.let { Pcm.toAppRate(it, raw.rate, size) }
-        val voice = if (raw == null) ShortArray(size) else VoiceSplit.voice(l, r, step)
-        if (r != null) for (i in l.indices) l[i] = ((l[i] + r[i]) / 2).toShort()
-        Pcm.write(File(dir, "mix.pcm"), l); Pcm.write(File(dir, "voice.pcm"), voice)
-        return tidy(SpeechFinder.find(voice, l).map { Cue(it.first, it.last) }, len)
+    /** Writes mix.pcm: left and right together at the app's rate. A video without sound gets silence. */
+    private fun plain(dir: File, raw: SoundTrack?, len: Int): ShortArray {
+        raw?.mono(); val x = if (raw == null) ShortArray(msToSamples(len)) else Pcm.toAppRate(raw.l, raw.rate, msToSamples(len)); Pcm.write(File(dir, "mix.pcm"), x); return x
+    }
+    /** Writes voice.pcm and returns where somebody seems to talk. [talk] is what is known about that, if anything. */
+    private fun split(dir: File, mix: ShortArray, len: Int, talk: List<IntRange>, step: (Float) -> Unit): List<Cue> {
+        val voice = VoiceSplit.voice(mix, talk.ifEmpty { null }, step); Pcm.write(File(dir, "voice.pcm"), voice)
+        return if (talk.isNotEmpty()) emptyList() else tidy(SpeechFinder.find(voice, mix).map { Cue(it.first, it.last) }, len)
     }
 }
