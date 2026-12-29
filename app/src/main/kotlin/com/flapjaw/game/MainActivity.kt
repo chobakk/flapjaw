@@ -10,6 +10,7 @@ import android.widget.FrameLayout
 import com.flapjaw.game.play.Session
 import com.flapjaw.game.ui.HomeScreen
 import com.flapjaw.game.ui.Screen
+import com.flapjaw.game.update.Updater
 
 class MainActivity : Activity() {
     lateinit var prefs: Prefs
@@ -75,6 +76,9 @@ class MainActivity : Activity() {
     }
 
     override fun onActivityResult(c: Int, r: Int, d: Intent?) { results.remove(c)?.invoke(if (r == RESULT_OK) d else null) }
+
+    /** The system installer answers here during an update. */
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); Updater.installerAnswer(this, i) }
 
     override fun onDestroy() { session?.leave(); super.onDestroy() }
 }

@@ -1,0 +1,21 @@
+{
+  "about.title": "About",
+  "about.what": "A dubbing party game. Watch a silent film, give it your worst voice, and vote for the best one.",
+  "about.version": "Version {0}",
+  "about.haveVersion": "You have {0}",
+  "about.newVersion": "Version {0} is out",
+  "about.check": "Check for updates",
+  "about.checking": "Checking…",
+  "about.latest": "You have the newest version.",
+  "about.offline": "Couldn't reach GitHub. Check your internet and try again.",
+  "about.install": "Update now",
+  "about.downloading": "Downloading {0}%",
+  "about.confirm": "Downloaded. Android will ask you to confirm.",
+  "about.stopped": "Update stopped. You still have the old version.",
+  "about.failDownload": "The download didn't finish. Try again.",
+  "about.failInstall": "Android couldn't install the update. Try again, or get it from the downloads page.",
+  "about.madeBy": "Made by",
+  "about.maker": "chobakk",
+  "about.fonts": "Lettering: Lalezar and Vazirmatn, both under the SIL Open Font License.",
+  "about.releases": "All versions on GitHub"
+}

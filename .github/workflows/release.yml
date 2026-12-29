@@ -1,0 +1,62 @@
+name: Release Flapjaw
+run-name: Flapjaw ${{ inputs.version }}${{ inputs.publish && '' || ' (trial)' }}
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: New version, higher than the last one, for example 0.2.0
+        required: true
+      notes:
+        description: What's new, shown to players in the app
+        required: true
+      publish:
+        description: Publish to everyone. Untick for a trial run that only builds and tests.
+        type: boolean
+        default: true
+permissions:
+  contents: write
+concurrency: release
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ inputs.version }}
+      NOTES: ${{ inputs.notes }}
+      GH_TOKEN: ${{ github.token }}
+      FLAPJAW_LIB: ${{ github.workspace }}/../libs
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check the request
+        env:
+          KEY: ${{ secrets.SIGNING_KEY }}
+          PASS: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          [[ $VERSION =~ ^[0-9]{1,3}\.[0-9]{1,2}\.[0-9]{1,2}$ ]] || { echo "::error::Write the version like 0.2.0"; exit 1; }
+          [[ $GITHUB_REF == refs/heads/main ]] || { echo "::error::Only the main branch can be released."; exit 1; }
+          [[ -n $KEY && -n $PASS ]] || { echo "::error::The secrets SIGNING_KEY and SIGNING_PASSWORD are missing in this repository."; exit 1; }
+          last=$(gh release list --limit 1 --json tagName --jq '.[0].tagName // "v0.0.0"')
+          [[ v$VERSION != "$last" && $(printf '%s\nv%s\n' "$last" "$VERSION" | sort -V | tail -1) == "v$VERSION" ]] || { echo "::error::$VERSION is not higher than $last"; exit 1; }
+          echo "$VERSION" > VERSION
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/../libs
+          key: libs-${{ hashFiles('tools/**') }}
+      - run: tools/fetch-libs.sh "$FLAPJAW_LIB"
+      - run: ./build.sh test
+      - name: Build and sign
+        env:
+          KEY: ${{ secrets.SIGNING_KEY }}
+          FLAPJAW_KEYPASS: ${{ secrets.SIGNING_PASSWORD }}
+          FLAPJAW_KEYSTORE: ${{ runner.temp }}/key.jks
+        run: |
+          printf %s "$KEY" | base64 -d > "$FLAPJAW_KEYSTORE"
+          ./build.sh apk
+          rm "$FLAPJAW_KEYSTORE"
+          tools/release-file.sh "$NOTES"
+      - uses: actions/upload-artifact@v4
+        with: { name: flapjaw, path: build/release/ }
+      - name: Publish
+        if: inputs.publish
+        run: gh release create "v$VERSION" build/release/* --target "$GITHUB_SHA" --title "Flapjaw $VERSION" --notes "$NOTES"

@@ -4,6 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"; LIB=${FLAPJAW_LIB:?set FLAPJAW_LIB to the folder with kotlin/ robo/ app/ and the android-all jars}
 unset JAVA_TOOL_OPTIONS _JAVA_OPTIONS
+IFS=. read -r a b c < VERSION; VER="--version-name $a.$b.$c --version-code $((a*10000+b*100+c))"
 SRC=app/src/main; B=build; mkdir -p $B; SDK=/usr/lib/android-sdk/platforms/android-23/android.jar
 APPJARS=$(ls "$LIB"/app/*.jar 2>/dev/null | tr '\n' ':' || true)
 # At most three heavy steps at once on this machine
@@ -14,7 +15,7 @@ case "${1:-check}" in
 check) compile; echo compiled ;;
 test) compile
   CP="$B/main:$LIB/kotlin/kotlin-stdlib-2.1.21.jar:$APPJARS"
-  aapt package -f -M $SRC/AndroidManifest.xml -S $SRC/res -A $SRC/assets -I $SDK -F $B/res.apk
+  aapt package -f $VER -M $SRC/AndroidManifest.xml -S $SRC/res -A $SRC/assets -I $SDK -F $B/res.apk
   if [ ! -d "$LIB/stubs" ]; then mkdir -p "$LIB/stubs"; javac -nowarn -cp "$LIB/aa35.jar" -d "$LIB/stubs" $(find tools/stubs -name '*.java'); fi
   rm -rf $B/test; kc -cp "$B/main:$LIB/aa35.jar:$(ls "$LIB"/robo/*.jar | tr '\n' ':')$LIB/stubs:$LIB/kotlin/kotlin-stdlib-2.1.21.jar:$APPJARS" -d $B/test app/src/test/kotlin
   mkdir -p $B/test/com/android/tools
@@ -25,7 +26,7 @@ test) compile
 apk) compile
   rm -rf $B/deps; mkdir $B/deps; for j in "$LIB/kotlin/kotlin-stdlib-2.1.21.jar" $(ls "$LIB"/app/*.jar 2>/dev/null || true); do unzip -qo "$j" '*.class' -x 'META-INF/*' -d $B/deps; done
   dalvik-exchange --dex --min-sdk-version=26 --multi-dex --output=$B/dex.zip $B/main $B/deps
-  aapt package -f -M $SRC/AndroidManifest.xml -S $SRC/res -A $SRC/assets -I $SDK -F $B/raw.apk
+  aapt package -f $VER -M $SRC/AndroidManifest.xml -S $SRC/res -A $SRC/assets -I $SDK -F $B/raw.apk
   rm -rf $B/dex; mkdir $B/dex; unzip -qo $B/dex.zip 'classes*.dex' -d $B/dex; (cd $B/dex && zip -q ../raw.apk classes*.dex)
   zipalign -f 4 $B/raw.apk $B/aligned.apk
   apksigner sign --ks "${FLAPJAW_KEYSTORE:?}" --ks-pass pass:"${FLAPJAW_KEYPASS:?}" --out $B/flapjaw.apk $B/aligned.apk

@@ -1,2 +1,5 @@
 build/
 *.jks
+*.pass
+password.txt
+signing/
