@@ -1,6 +1,7 @@
 package com.flapjaw.game.ui
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.*
 import android.graphics.drawable.Drawable
 import android.os.SystemClock
@@ -311,7 +312,7 @@ abstract class Screen(val act: MainActivity) {
     fun button(label: String, fill: Int = C.WHITE, sp: Int = 22, enabled: Boolean = true, onTap: () -> Unit): Button = Button(act).apply {
         val main = fill == C.INK; val grand = main && sp >= 24
         text = label; setAllCaps(false); typeface = Fonts.display(act); setTextSize(TypedValue.COMPLEX_UNIT_SP, sp.toFloat()); includeFontPadding = false; setLineSpacing(0f, 0.9f)
-        setTextColor(if (main || bright(fill)) C.INK else C.PAPER); background = Ticket(if (main) C.MUSTARD else fill, act.dp(1).toFloat(), if (grand) 5f else 4f, if (grand) 11f else 8f, grand, act.moves() && enabled); stateListAnimator = null
+        setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()), intArrayOf(0xFFD9CFE8.toInt(), if (main || bright(fill)) C.INK else C.PAPER))); background = Ticket(if (main) C.MUSTARD else fill, act.dp(1).toFloat(), if (grand) 5f else 4f, if (grand) 11f else 8f, grand, act.moves() && enabled); stateListAnimator = null
         val h = act.dp(if (grand) 66 else 56); minHeight = h; minimumHeight = h
         if (grand) setPadding(act.dp(20), act.dp(13), act.dp(20), act.dp(17)) else setPadding(act.dp(18), act.dp(8), act.dp(18), act.dp(12))
         isEnabled = enabled
