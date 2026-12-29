@@ -203,9 +203,10 @@ object Puppets {
         if (kind == 4) blush(B.HAND, P.SKIN) { _, _, _ -> 0f }
     }
 
+    private val LOOSE = intArrayOf(3, 1, 2, 1, 2, 3, 1, 5)
     /** Where loose part [i] is fixed on the head, and how it leans: x, y, z, lean, nod. null = not worn. */
     fun pin(kind: Int, i: Int, o: FloatArray): Boolean { val f = FACES[kind]
-        val n = intArrayOf(3, 1, 2, 1, 2, 3, 1, 5)[kind]; if (i >= n) return false
+        if (i >= LOOSE[kind]) return false
         o.fill(0f)
         when (kind) {
             0 -> { o[0] = (i - 1) * .10f; o[1] = f.top - .03f; o[3] = -(i - 1) * .22f }
