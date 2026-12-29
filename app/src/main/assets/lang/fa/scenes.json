@@ -16,7 +16,16 @@
 "scenes.after.granny":"مامان‌بزرگ","scenes.after.granny.blurb":"بافتنی می‌بافد. حوصلهٔ تعارف ندارد.",
 "scenes.after.granny.1":"کسی نمی‌خواد؟ پس مال من","scenes.after.granny.2":"قشنگ خداحافظی کن",
 
- "scenes.rent.title": "موعد اجاره",
+ "scenes.foglane.title":"هیولای کوچهٔ مه‌گرفته",
+"scenes.foglane.premise":"یک چیز خیلی گنده توی مه است. شامش هم دارد سرد می‌شود.",
+"scenes.foglane.lamplighter":"چراغچی","scenes.foglane.lamplighter.blurb":"از تاریکی نمی‌ترسد. خودش هر شب همین را می‌گوید.",
+"scenes.foglane.lamplighter.1":"به خودت بگو که نمی‌ترسی","scenes.foglane.lamplighter.2":"التماس کن که نخوردت","scenes.foglane.lamplighter.3":"وای، چقدر نازه!","scenes.foglane.lamplighter.4":"بابت کلاه تشکر کن",
+"scenes.foglane.terror":"هیولا","scenes.foglane.terror.blurb":"صدایش گنده، سایه‌اش گنده‌تر. خودش همین‌قدر!",
+"scenes.foglane.terror.1":"کل کوچه را بلرزان","scenes.foglane.terror.2":"بگو چطوری می‌خوری‌اش","scenes.foglane.terror.3":"من ناز نیستم!","scenes.foglane.terror.4":"مامان! آبرویم را بردی!",
+"scenes.foglane.mum":"مامان","scenes.foglane.mum.blurb":"قدش از خانه‌ها بلندتر است و نگران همه.",
+"scenes.foglane.mum.1":"توی تاریکی نعره بزن","scenes.foglane.mum.2":"شامت سرد شد!","scenes.foglane.mum.3":"پس کلاه تو کو؟",
+
+"scenes.rent.title": "موعد اجاره",
  "scenes.rent.premise": "فانوس دریایی مال ماه است. نگهبان اجاره را نداده.",
  "scenes.rent.moon": "ماه",
  "scenes.rent.moon.blurb": "صاحب‌خانه‌ای کم‌حوصله با یک صورت‌حساب بلندبالا.",

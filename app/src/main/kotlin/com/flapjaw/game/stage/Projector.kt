@@ -60,7 +60,8 @@ class Frame {
     fun soft(above: Int, ka: Float, below: Int, kb: Float, x: Float, y: Float, z: Float, fill: Int, kf: Float) { lamps.tint(8, above, ka); lamps.tint(9, below, kb); lamps.aim(10, x, y, z, 0f); lamps.tint(11, fill, kf) }
     /** Lamps that hang in the set, 0 or 1; [reach]: half as bright there. */
     fun lamp(i: Int, x: Float, y: Float, z: Float, reach: Float, color: Int, k: Float) { val o = 8 + i * 8; air[o] = x; air[o + 1] = y; air[o + 2] = z; air[o + 3] = reach; for (c in 0..2) air[o + 4 + c] = light(color, 16 - c * 8) * k }
-    fun fog(color: Int, bright: Float, from: Float, thick: Float) { for (c in 0..2) air[c] = light(color, 16 - c * 8) * bright; air[3] = thick; air[4] = from }
+    /** [thin] > 0: lies on the ground in slow banks, thick up to [top], thinner the faster [thin] is above; [rest] of it hangs everywhere. */
+    fun fog(color: Int, bright: Float, from: Float, thick: Float, top: Float = 0f, thin: Float = 0f, rest: Float = 0f) { for (c in 0..2) air[c] = light(color, 16 - c * 8) * bright; air[3] = thick; air[4] = from; air[5] = top; air[6] = thin; air[7] = rest }
     /** Something round that keeps light away from what is near it, like a body from the floor it stands on. */
     fun ball(x: Float, y: Float, z: Float, r: Float) { if (nb < BALLS) { val o = nb++ * 4; balls[o] = x; balls[o + 1] = y; balls[o + 2] = z; balls[o + 3] = r } }
     /** Paints the sky: 0 zenith + stars, 1 horizon + how high it reaches, 2 below, 5/6 clouds; [a] as each says. */
