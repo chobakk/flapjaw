@@ -15,7 +15,7 @@ object B {
 }
 
 /** Paints of a puppet. */
-private object P {
+internal object P {
     const val SKIN = 0; const val PALE = 1; const val EYE = 2; const val MOUTH = 3; const val TONGUE = 4; const val TOOTH = 5; const val NOSE = 6; const val INK = 7; const val BRASS = 8
     const val GEAR = 9; const val TRIM = 10; const val SUIT = 11; const val COLLAR = 12; const val SHOE = 13
 }
@@ -44,26 +44,30 @@ object Puppets {
 
     fun build(kind: Int): Solid = Clay().apply { val f = FACES[kind]; head(f, kind); features(f, kind); body(kind); limbs(kind); gear(f, kind); rest(f, kind) }.fire()
 
+    /** A bald head alone, [fine] times smoother, to be a giant; [dent] touches every corner of its skin, [more] puts things on it. */
+    fun giant(kind: Int, fine: Int, dent: (FloatArray) -> Unit, more: Clay.() -> Unit): Solid = Clay().apply { val f = FACES[kind]; head(f, kind, fine, dent); features(f, kind, minOf(2, fine)); rest(f, kind); more() }.fire()
+
     /** Half of the head: outer wall, a rounded lip, then the hollow of the mouth, all following the curve of the smile. */
-    private fun Clay.half(f: Face, bone: Int, up: Boolean) {
+    private fun Clay.half(f: Face, bone: Int, up: Boolean, fine: Int) {
         val lip = .055f; val tall = if (up) f.top else -f.chin; val hollow = if (up) .34f else .05f; val s = if (up) 1 else -1
         fun put(k: Float, y: Float, u: Float, o: FloatArray) {
             val a = u * TAU; val c = cos(a); val q = sin(a)
             o[0] = f.w * k * sign(c) * abs(c).pow(2 / f.n); o[1] = y; o[2] = f.d * k * sign(q) * abs(q).pow(2 / f.n)
         }
-        set(); sheet(bone, P.SKIN, 56, 30) { u, v, o ->
+        set(); sheet(bone, P.SKIN, 56 * fine, 30 * fine) { u, v, o ->
             if (v < .8f) { val y = v / .8f; val a = (1 - y.pow(1.15f)) * TAU / 4; val h = abs(tall) - lip; put(cos(a).coerceAtLeast(0f).pow(2 / f.n), s * (lip + h * sin(a).coerceAtLeast(0f).pow(2 / f.n)), u, o) }
             else { val a = (v - .8f) / .2f * TAU / 4; put(1 - lip * (1 - cos(a)) * 1.1f, s * lip * (1 - sin(a)), u, o) }
         }
         // The lining starts under the lip so no light shows between them; it faces out of the mouth
-        sheet(bone, P.MOUTH, 40, 9, round = false) { u, v, o -> val k = (if (up) 1 - v else v) * (1 - lip * 1.05f); put(k, s * (.004f + hollow * (1 - (k / (1 - lip)).pow(3))) * if (up) 1f else .9f, u, o) }
+        sheet(bone, P.MOUTH, 40 * fine, 9, round = false) { u, v, o -> val k = (if (up) 1 - v else v) * (1 - lip * 1.05f); put(k, s * (.004f + hollow * (1 - (k / (1 - lip)).pow(3))) * if (up) 1f else .9f, u, o) }
     }
     private fun sign(x: Float) = if (x < 0) -1f else 1f
 
-    private fun Clay.head(f: Face, kind: Int) {
+    private fun Clay.head(f: Face, kind: Int, fine: Int = 1, dent: ((FloatArray) -> Unit)? = null) {
         // Everything near the mouth bends upwards to the sides
         warp = { o -> o[1] += f.smile * (o[0] / f.w).let { it * it } * exp(-(o[1] / .42f).let { it * it }) - f.smile * .28f * exp(-(o[1] / .42f).let { it * it }) }
-        half(f, B.HEAD, true); half(f, B.JAW, false)
+        val smile = warp!!; if (dent != null) warp = { o -> smile(o); dent(o) }
+        half(f, B.HEAD, true, fine); half(f, B.JAW, false, fine); warp = smile
         set(y = -.02f, z = f.d * .16f); sheet(B.TONGUE, P.TONGUE, 24, 14) { u, v, o ->
             val a = u * TAU; val b = (v - .5f) * TAU / 2; o[0] = f.w * .52f * cos(b) * cos(a); o[1] = .13f * sin(b); o[2] = f.d * .66f * cos(b) * sin(a)
             o[1] -= .05f * exp(-(o[0] / .07f).let { it * it }) * (if (o[1] > 0) 1f else 0f) - .05f * o[2]
@@ -79,20 +83,20 @@ object Puppets {
         }
     }
 
-    private fun Clay.features(f: Face, kind: Int) {
+    private fun Clay.features(f: Face, kind: Int, fine: Int = 1) {
         for (i in 0..1) { val s = i * 2 - 1
-            set(); ball(B.EYE + i, P.EYE, 1f, nu = 32, nv = 20)
+            set(); ball(B.EYE + i, P.EYE, 1f, nu = 32 * fine, nv = 20 * fine)
             // Lids: half a shell each, round at the rim
             val lid = floatArrayOf(0f, 1.09f, .42f, 1.005f, .77f, .77f, 1.0f, .43f, 1.09f, .07f, 1.085f, -.02f, 1.045f, -.05f, 1.0f, -.02f)
-            lathe(B.LID + i, P.SKIN, lid, nu = 30, soft = 2)
-            set(rx = TAU / 2); lathe(B.LOW + i, P.SKIN, lid, nu = 30, soft = 2)
+            lathe(B.LID + i, P.SKIN, lid, nu = 30 * fine, soft = 2 * fine)
+            set(rx = TAU / 2); lathe(B.LOW + i, P.SKIN, lid, nu = 30 * fine, soft = 2 * fine)
             if (kind == 3) for (k in 0..2) { val a = s * (.35f + k * .36f); set()
                 tube(B.LID + i, P.INK, floatArrayOf(sin(a) * 1.06f, 0f, cos(a) * 1.06f, sin(a) * 1.28f, .07f, cos(a) * 1.25f, sin(a * 1.12f) * 1.46f, .30f, cos(a) * 1.36f), 7, 12) { t -> .065f * (1 - t * .8f) } }
             // Brows are felt strips; a girl's thin arch, a tough one's bar
             val thick = floatArrayOf(.062f, .085f, .05f, .042f, .055f, .06f, .058f, .105f)[kind]; val arch = floatArrayOf(.10f, .07f, .11f, .12f, .09f, .10f, .13f, .02f)[kind]; val l = if (kind == 7) .27f else .23f
             set(); tube(B.BROW + i, P.INK, floatArrayOf(-l, -arch * .5f, 0f, -l * .4f, arch * .6f, .035f, l * .4f, arch * .6f, .035f, l, -arch * .5f, 0f), 10, 16) { t -> thick * (.62f + .5f * sin(t * 3.1f)) }
         }
-        set(0f, f.noseY, f.front(0f, f.noseY) + f.nose * .45f); ball(B.HEAD, P.NOSE, f.nose * 1.12f, f.nose, f.nose, 26, 16)
+        set(0f, f.noseY, f.front(0f, f.noseY) + f.nose * .45f); ball(B.HEAD, P.NOSE, f.nose * 1.12f, f.nose, f.nose, 26 * fine, 16 * fine)
         if (kind == 5) { // Round brass spectacles
             for (s in intArrayOf(-1, 1)) { set(s * f.eyeX, f.eyeY - .02f, f.eyeZ + f.eye * .80f)
                 sheet(B.HEAD, P.BRASS, 36, 8) { u, v, o -> val a = u * TAU; val b = v * TAU; val r = f.eye * 1.05f + .026f * cos(b); o[0] = r * cos(a); o[1] = r * sin(a); o[2] = .026f * sin(b) } }

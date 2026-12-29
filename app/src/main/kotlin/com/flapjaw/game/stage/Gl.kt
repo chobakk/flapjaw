@@ -48,6 +48,9 @@ interface Gl {
     fun deleteFramebuffer(f: Int)
     fun drawBuffer(b: IntArray)
     fun viewport(x: Int, y: Int, w: Int, h: Int)
+    fun scissor(x: Int, y: Int, w: Int, h: Int)
+    /** What was drawn last, from the lower left corner, into the texture bound now. */
+    fun copyTexSubImage2D(type: Int, w: Int, h: Int)
     fun clearColor(r: Float, g: Float, b: Float, a: Float)
     fun clear(mask: Int)
     fun enable(c: Int)
@@ -107,6 +110,8 @@ class PhoneGl : Gl {
     override fun deleteFramebuffer(f: Int) { one[0] = f; G.glDeleteFramebuffers(1, one, 0) }
     override fun drawBuffer(b: IntArray) = G.glDrawBuffers(b.size, b, 0)
     override fun viewport(x: Int, y: Int, w: Int, h: Int) = G.glViewport(x, y, w, h)
+    override fun scissor(x: Int, y: Int, w: Int, h: Int) = G.glScissor(x, y, w, h)
+    override fun copyTexSubImage2D(type: Int, w: Int, h: Int) = G.glCopyTexSubImage2D(type, 0, 0, 0, 0, 0, w, h)
     override fun clearColor(r: Float, g: Float, b: Float, a: Float) = G.glClearColor(r, g, b, a)
     override fun clear(mask: Int) = G.glClear(mask)
     override fun enable(c: Int) = G.glEnable(c)

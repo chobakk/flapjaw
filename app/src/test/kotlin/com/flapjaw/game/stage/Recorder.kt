@@ -66,6 +66,8 @@ class Recorder(f: File) : Gl {
     override fun deleteFramebuffer(f: Int) = log("deleteFramebuffer", f)
     override fun drawBuffer(b: IntArray) = log("drawBuffer", b)
     override fun viewport(x: Int, y: Int, w: Int, h: Int) = log("viewport", x, y, w, h)
+    override fun scissor(x: Int, y: Int, w: Int, h: Int) = log("scissor", x, y, w, h)
+    override fun copyTexSubImage2D(type: Int, w: Int, h: Int) = log("copyTexSubImage2D", type, w, h)
     override fun clearColor(r: Float, g: Float, b: Float, a: Float) = log("clearColor", r, g, b, a)
     override fun clear(mask: Int) = log("clear", mask)
     override fun enable(c: Int) = log("enable", c)

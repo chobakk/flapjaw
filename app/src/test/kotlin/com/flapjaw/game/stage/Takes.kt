@@ -31,5 +31,15 @@ object Takes {
     private fun run(e: Engine, s: Float) { for (i in 0 until (s * 60).toInt()) e.step(1 / 60f, null) }
     private fun shot(r: Recorder, e: Engine, name: String) { e.draw(); r.snap(name) }
 
-    @JvmStatic fun main(a: Array<String>) { val r = Recorder(File(a[0])); for ((n, f) in list) if (n in a.drop(1) || a.size == 1 && n != "faces") f(r, n); r.close(); println("${r.calls} calls, corners " + shapes.map { (it?.corners?.capacity() ?: 0) / 24 }) }
+    // ---- films: name@1.5,3.2,8-9/6 shoots these moments (8-9/6: six between 8 and 9); SIZE=640x480 and VOICE=.7 (how loud, else by the cues) as environment ----
+    val films: Map<String, () -> Play> = mapOf("nobody" to ::Nobody)
+    private fun film(r: Recorder, a: String) { val (name, at) = a.split('@'); val p = films.getValue(name)().apply { val t = System.nanoTime(); build(); println("$name built in ${(System.nanoTime() - t) / 1_000_000} ms, corners ${set.sumOf { it.mesh.solid.corners.capacity() / 24 } + cast.indices.sumOf { i -> body(i)?.let { it.solid.corners.capacity() / 24 } ?: 0 }}") }
+        val (w, h) = (System.getenv("SIZE") ?: "640x480").split('x').map { it.toInt() }; r.canvas(w, h); val e = Projector(r, ::shape)
+        val times = at.split(',').flatMap { x -> if ('/' in x) { val (u, n) = x.split('/'); val (b, c) = u.split('-').map { it.toFloat() }; List(n.toInt()) { b + (c - b) * it / (n.toInt() - 1) } } else listOf(x.toFloat()) }
+        for ((i, t) in times.withIndex()) { val j = FloatArray(8); val v = System.getenv("VOICE")?.toFloat() ?: .7f
+            // The voices so far, so that heads and hands are where they would be
+            var s = maxOf(0f, t - 1.5f); while (s < t) { for (k in 0 until p.roles) j[k] = v * p.said(k, s); p.reach(s, j); s += 1 / 60f }
+            for (k in 0 until p.roles) j[k] = v * p.said(k, t); e.still(p, t, j, w, h); r.snap("$name-%02d".format(i)) } }
+
+    @JvmStatic fun main(a: Array<String>) { val r = Recorder(File(a[0])); for (x in a.drop(1)) if ('@' in x) film(r, x); for ((n, f) in list) if (n in a.drop(1) || a.size == 1 && n != "faces") f(r, n); r.close(); println("${r.calls} calls, corners " + shapes.map { (it?.corners?.capacity() ?: 0) / 24 }) }
 }

@@ -2,6 +2,7 @@ package com.flapjaw.game.stage
 
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.max
@@ -10,9 +11,10 @@ import kotlin.math.sqrt
 
 /** Follows [to] like something on a spring: [w] how fast (radians a second), [z] how soon it settles; below 1 it overshoots. */
 class Spring(var x: Float, private val w: Float, private val z: Float) {
-    var v = 0f; var to = x
+    var v = 0f; var to = x; private val home = x
     fun step(dt: Float) { v += (w * w * (to - x) - 2 * z * w * v) * dt; x += v * dt }
     fun jump(a: Float) { x = a; to = a; v = 0f }
+    fun rewind() = jump(home)
 }
 
 /** One puppet acting. GL thread only. [step] moves time on, [pose] fills [bones]. */
@@ -26,21 +28,33 @@ class Actor(val color: Int, val kind: Int, private val seed: Int) {
     var turned = 0f
     private var t = seed * 1.37f; private var since = 0f
 
+    // ---- for films (Director.kt): on every beat [play] has the last word on where all springs go
+    var play: Play? = null; var part = 0; var clock = 0f
+    /** Stands on part [onBone] of something else instead of the boards. */
+    var on: Bones? = null; var onBone = 0
+    var scale = 1f; var headOnly = false
+    /** Pressed against something in front: 1 = not at all, .3 = flat as a pancake. */
+    var flat = 1f
+    /** Falling and rolling: turned about the belly. */
+    var tipX = 0f; var tipZ = 0f
+    /** Walking: where in the step it is, in radians, and how big the steps are. */
+    var pace = 0f; var gait = 0f
+
     /** Alone on stage: arms may reach out further. */
     var alone = false
     private val all = ArrayList<Spring>(); private val springs by lazy { all.toTypedArray() }
     private fun s(x: Float, w: Float, z: Float) = Spring(x, w, z).also { all.add(it) }
-    private val squash = s(0f, 21f, .30f); private val lean = s(0f, 9f, .55f); private val bow = s(0f, 9f, .6f); private val twist = s(0f, 8f, .6f)
-    private val yaw = s(0f, 11f, .55f); private val nod = s(0f, 12f, .5f); private val roll = s(0f, 9f, .5f); private val puff = s(0f, 24f, .35f)
-    private val jaw = s(0f, 42f, .62f); private val tongue = s(0f, 26f, .4f)
-    private val gazeX = s(0f, 38f, .85f); private val gazeY = s(0f, 38f, .85f)
-    private val lid = Array(2) { s(f.lid, 40f, .9f) }; private val low = Array(2) { s(0f, 26f, .8f) }; private val tilt = s(0f, 18f, .8f); private val big = s(1f, 24f, .45f)
-    private val browY = Array(2) { s(0f, 20f, .5f) }; private val browA = s(0f, 18f, .55f)
+    val squash = s(0f, 21f, .30f); val lean = s(0f, 9f, .55f); val bow = s(0f, 9f, .6f); val twist = s(0f, 8f, .6f)
+    val yaw = s(0f, 11f, .55f); val nod = s(0f, 12f, .5f); val roll = s(0f, 9f, .5f); val puff = s(0f, 24f, .35f)
+    val jaw = s(0f, 42f, .62f); private val tongue = s(0f, 26f, .4f)
+    val gazeX = s(0f, 38f, .85f); val gazeY = s(0f, 38f, .85f)
+    val lid = Array(2) { s(f.lid, 40f, .9f) }; val low = Array(2) { s(0f, 26f, .8f) }; private val tilt = s(0f, 18f, .8f); val big = s(1f, 24f, .45f)
+    val browY = Array(2) { s(0f, 20f, .5f) }; val browA = s(0f, 18f, .55f)
     /** x (outwards), y, z of each hand, where its fingers point (0 up, a quarter turn outwards, half a turn down) and its nod. */
-    private val hand = Array(2) { i -> arrayOf(s(.92f, 10f, .5f), s(.55f, 10f, .5f), s(.25f, 10f, .6f), s(2.85f, 13f, .5f), s(0f, 13f, .6f)) }
-    private val foot = Array(2) { s(0f, 20f, .5f) }
+    val hand = Array(2) { i -> arrayOf(s(.92f, 10f, .5f), s(.55f, 10f, .5f), s(.25f, 10f, .6f), s(2.85f, 13f, .5f), s(0f, 13f, .6f)) }
+    val foot = Array(2) { s(0f, 20f, .5f) }
     /** Loose things lag behind the head: sideways, back and forth, up and down. */
-    private val lagX = s(0f, 15f, .20f); private val lagZ = s(0f, 13f, .22f); private val lagY = s(0f, 17f, .22f); private val droop = s(0f, 7f, .5f)
+    private val lagX = s(0f, 15f, .20f); private val lagZ = s(0f, 13f, .22f); private val lagY = s(0f, 17f, .22f); val droop = s(0f, 7f, .5f)
 
     private var hop = 0f; private var hopV = 0f; private var crouch = 0f; private var power = 0f
     private var nextHop = 0f; private var nextBlink = 1f + seed * .4f; private var blink = 0f; private var nextLook = 0f; private var lookX = 0f; private var lookY = 0f
@@ -57,6 +71,11 @@ class Actor(val color: Int, val kind: Int, private val seed: Int) {
     /** Someone prodded it: a jump, eyes shut tight, a yelp. */
     fun poke() { poked = 1f; leap(4.4f); squash.v -= 5f; puff.v += 3f; roll.v += if (seed % 2 == 0) 5f else -5f }
 
+    /** Back to before the first beat of a film. */
+    fun rewind() { for (q in springs) q.rewind(); x.rewind(); floor.rewind(); z.rewind(); here.jump(1f); t = seed * 1.37f; since = 0f; hop = 0f; hopV = 0f; crouch = 0f; power = 0f; nextHop = 0f; nextBlink = 1f + seed * .4f; blink = 0f; nextLook = 0f; lookX = 0f; lookY = 0f; poked = 0f; tipX = 0f; tipZ = 0f; flat = 1f; gait = 0f; pace = 0f }
+    /** After a cut: is where it should be, without swinging there. */
+    fun settle() { for (n in 0..1) { tick(1 / 120f, false); for (q in springs) q.jump(q.to) } }
+
     /** Settles at once in the pose that says most, for phones with motion off and pages that need the power. */
     fun freeze() { here.jump(1f); x.jump(x.to); floor.jump(floor.to); z.jump(z.to); t = 2.05f + seed * .13f; since = 9f; hop = 0f; crouch = 0f; poked = 0f; blink = 0f; lookX = 0f; lookY = 0f; bust = false
         // Twice: first what the mood wants, then what that does to the loose things
@@ -68,7 +87,7 @@ class Actor(val color: Int, val kind: Int, private val seed: Int) {
     fun face(jawOpen: Float, look: Float, shut: Float) { bust = true; mood = Mood.IDLE; here.jump(1f); x.jump(0f); z.jump(0f); floor.jump(-1.24f - f.chin * .93f); for (q in springs) q.jump(0f)
         jaw.jump(jawOpen); tongue.jump(jawOpen); big.jump(1f); gazeX.jump(look); yaw.jump(.16f); roll.jump(-.03f); for (i in 0..1) { lid[i].jump(mix(f.lid, -.55f, shut)); low[i].jump(mix(.14f, .52f, shut)); browY[i].jump(.03f) }; browA.jump(f.brow) }
 
-    fun step(dt: Float) { bust = false; var left = dt.coerceIn(0f, .06f); while (left > 1e-4f) { val d = minOf(left, 1 / 120f); tick(d, false); left -= d } }
+    fun step(dt: Float) { bust = headOnly; var left = dt.coerceIn(0f, .06f); while (left > 1e-4f) { val d = minOf(left, 1 / 120f); tick(d, false); left -= d } }
 
     private fun talk(): Float { // Bursts with rests, like the flat puppets
         val on = sin(t * 1.1f) + sin(t * 2.7f) > -.5f
@@ -103,7 +122,7 @@ class Actor(val color: Int, val kind: Int, private val seed: Int) {
         // ---- glancing and blinking ----
         if (!still) {
             nextLook -= d
-            if (nextLook < 0) { val r = rnd(t); nextLook = .5f + 2.3f * rnd(t + 1); if (r < .45f) { lookX = 0f; lookY = 0f } else { lookX = (rnd(t + 2) - .5f) * 1.7f; lookY = (rnd(t + 3) - .4f) * .7f } ; if (abs(lookX - gazeX.x) > .5f && blink <= 0 && rnd(t + 4) > .4f) blink = .13f }
+            if (nextLook < 0 && play == null) { val r = rnd(t); nextLook = .5f + 2.3f * rnd(t + 1); if (r < .45f) { lookX = 0f; lookY = 0f } else { lookX = (rnd(t + 2) - .5f) * 1.7f; lookY = (rnd(t + 3) - .4f) * .7f } ; if (abs(lookX - gazeX.x) > .5f && blink <= 0 && rnd(t + 4) > .4f) blink = .13f }
             nextBlink -= d; if (nextBlink < 0) { blink = .15f; nextBlink = if (rnd(t + 5) > .8f) .28f else 1.4f + 3.4f * rnd(t + 6) }
             if (blink > 0) blink -= d
             if (poked > 0) poked = max(0f, poked - d * 1.15f)
@@ -117,6 +136,7 @@ class Actor(val color: Int, val kind: Int, private val seed: Int) {
         val shut = if (blink > 0) 1f else 0f
         for (i in 0..1) { lid[i].to = lids * (1 - shut) - shut * .55f - yelp * .9f; low[i].to = max(smile, mouth * .25f).coerceAtMost(.62f) * .75f + yelp * .5f + shut * .5f; browY[i].to = brow + if (kind == 7 && i == 1 && mood != Mood.SULK) .07f else 0f }
         browA.to = angle; big.to = eyes; gazeX.to = gx; gazeY.to = gy; jaw.to = mouth; tongue.to = mouth
+        play?.act(part, this, clock)
         for (q in springs) q.step(d)
         jaw.x = jaw.x.coerceIn(-.02f, 1.12f)
         // ---- what the head's movement does to what hangs on it ----
@@ -128,7 +148,8 @@ class Actor(val color: Int, val kind: Int, private val seed: Int) {
 
     fun pose() { val b = bones; b.bend.fill(0f)
         val sy = 1 + squash.x; val sx = 1 / sqrt(max(.4f, sy)); val k = max(.001f, here.x)
-        b.reset(root); b.move(root, x.x, floor.x + hop, z.x); b.size(root, k); b.turnY(root, twist.x + turned); b.turnZ(root, lean.x)
+        b.reset(root); on?.let { System.arraycopy(it.m, onBone * 12, b.m, root * 12, 12) }; b.move(root, x.x, floor.x + hop, z.x); val w = k * scale / sqrt(flat); b.size(root, w, w, k * scale * flat); b.turnY(root, twist.x + turned); b.turnZ(root, lean.x)
+        if (tipX != 0f || tipZ != 0f) { b.move(root, 0f, 1.5f, 0f); b.turnX(root, tipX); b.turnZ(root, tipZ); b.move(root, 0f, -1.5f, 0f) }
         b.copy(root, B.BODY); b.turnX(B.BODY, bow.x); b.size(B.BODY, sx, sy, sx)
         // The head sits on the body's bent back but keeps its own shape
         b.copy(root, neck); b.turnX(neck, bow.x); b.move(neck, 0f, 1.24f * sy, .02f); b.copy(neck, B.TIE); b.move(B.TIE, 0f, -1.24f, -.02f); b.turnZ(B.TIE, hx * .08f)
@@ -151,7 +172,7 @@ class Actor(val color: Int, val kind: Int, private val seed: Int) {
             val dx = px - ax; val dy = py - ay; val dz = pz - az; val far = sqrt(dx * dx + dy * dy + dz * dz); val slack = max(0f, 1.02f - far) * .42f + .05f
             b.bend[a * 4 + 2] = slack * s * mix(-.6f, 1f, ease(-.5f, .1f, dy)); b.bend[a * 4 + 3] = -slack * .6f
             val g = B.HAND + i; b.move(g, px, py, pz); b.turnZ(g, -s * h[3].x); b.turnY(g, s * -.75f * ease(2.1f, 2.75f, h[3].x) * ease(3.9f, 3.2f, h[3].x)); b.turnX(g, h[4].x)
-            val q = B.FOOT + i; b.copy(root, q); b.move(q, s * .33f, .125f, .16f); b.turnX(q, foot[i].x); b.turnY(q, s * .16f) }
+            val q = B.FOOT + i; b.copy(root, q); val step = pace + i * PI.toFloat(); b.move(q, s * .33f, .125f + gait * .17f * max(0f, cos(step)), .16f + gait * .26f * sin(step)); b.turnX(q, foot[i].x); b.turnY(q, s * .16f) }
         for (i in 0..5) { val g = B.GEAR + i; if (!Puppets.pin(kind, i, o)) { b.copy(B.HEAD, g); continue }
             b.copy(B.HEAD, g); b.move(g, o[0], o[1], o[2]); b.turnZ(g, o[3]); b.turnX(g, o[4])
             val s = if (o[0] < 0) -1f else 1f; val m = b.bend; val c = g * 4

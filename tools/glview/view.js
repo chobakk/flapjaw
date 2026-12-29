@@ -20,6 +20,7 @@ function replay(text) {
     attachShader(p, s) { g.attachShader(o[p], o[s]) },
     uniform1i(at, v) { g.uniform1i(o[at], v) }, uniform4fv(at, n, v) { g.uniform4fv(o[at], v.slice(0, n * 4)) }, uniformMatrix4fv(at, v) { g.uniformMatrix4fv(o[at], false, v) },
     bufferData(t, b, use) { g.bufferData(t, bytes(b), use) }, texSubImage2D(t, w, h, f, k, b) { g.texSubImage2D(t, 0, 0, 0, w, h, f, k, bytes(b)) },
+    copyTexSubImage2D(t, w, h) { g.copyTexSubImage2D(t, 0, 0, 0, 0, 0, w, h) },
     framebufferTexture2D(t, slot, kind, x) { g.framebufferTexture2D(t, slot, kind, o[x], 0) }
   }
   const first = new Set(['shaderSource', 'compileShader', 'deleteShader', 'linkProgram', 'useProgram', 'bindVertexArray', 'deleteBuffer', 'deleteVertexArray', 'deleteTexture', 'deleteFramebuffer']), second = new Set(['bindBuffer', 'bindTexture', 'bindFramebuffer'])
