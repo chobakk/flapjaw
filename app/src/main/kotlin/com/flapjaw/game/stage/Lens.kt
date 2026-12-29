@@ -24,7 +24,7 @@ void bulb(vec4 at, vec3 tint, vec3 N, float soft, inout vec3 d) { vec3 l = at.xy
   base = mix(base, base*vec3(1.15, .52, .5)""")
         .swap("  c += vA.rgb*glow*", """  { vec3 d = vec3(0.0); bulb(uAir[2], uAir[3].rgb, N, .25, d); bulb(uAir[4], uAir[5].rgb, N, .25, d); c += base*d*mix(.5, 1.0, ao); }
   float seen = 1.0;
-  if (pat == 20) { float e = pow(edge, 2.6), s = smoothstep(.90, .97, dot(R, normalize(L + vec3(-.2, .35, .25)))) + .6*smoothstep(.975, .985, dot(R, normalize(vec3(.62, -.30, .72)))); c = mirror*.55 + base*(e*1.3 + .05) + uL[2].rgb*s*1.4; seen = clamp(.05 + e*.75 + s*.8, 0.0, 1.0); }
+  if (pat == 20) { float e = pow(edge, 2.6), q = dot(N, V), k = dot(normalize(N - V*q), vec3(-.755, .656, 0.0)), s = smoothstep(.42, .47, q)*smoothstep(.66, .61, q)*(smoothstep(.80, .84, k) + smoothstep(.62, .66, k)*smoothstep(.76, .72, k)) + .5*smoothstep(.40, .44, q)*smoothstep(.54, .50, q)*smoothstep(-.93, -.96, k); c = mirror*.55 + base*(e*1.3 + .05) + uL[2].rgb*s*1.4; seen = clamp(.05 + e*.75 + s*.8, 0.0, 1.0); }
   c += vA.rgb*glow*""")
         .swap("  /* Squeezed so that", """  if (uAir[0].w > 0.0) c = mix(c, uAir[0].rgb, 1.0 - exp(-max(0.0, length(uL[0].xyz - vPos) - uAir[1].x)*uAir[0].w));
   /* Squeezed so that""")
@@ -68,8 +68,8 @@ in vec2 vAt; flat in vec4 vC; flat in vec4 vK; uniform vec4 uAxis[3]; uniform ve
 void main() {
   float r = length(vAt), a; vec3 c = vC.rgb;
   if (vK.x == 0.0) { /* cotton wool: lumpy, lit from the side of the main lamp */
-    vec4 n = texture(uNoise, vAt*.24 + vK.z*3.7), m = texture(uNoise, vAt*.62 + vK.z*5.1); float e = r + (n.r - .5)*.62 + (m.g - .5)*.26; a = smoothstep(.86, mix(.76, .0, vK.y), e); if (a <= .003) discard;
-    float t = vK.z*6.283 + uAxis[2].w*.25*(fract(vK.z*7.3) - .5); vec2 q = mat2(cos(t), sin(t), -sin(t), cos(t))*(vAt + (n.gb - .5)*.9 + (m.rb - .5)*.35); vec3 N = normalize(vec3(q, .75)); N = normalize(uAxis[0].xyz*N.x + uAxis[1].xyz*N.y + cross(uAxis[0].xyz, uAxis[1].xyz)*N.z);
+    vec4 n = texture(uNoise, vAt*.24 + vK.z*3.7), m = texture(uNoise, vAt*.62 + vK.z*5.1); float e = r + (n.r - .5)*.42 + (m.g - .5)*.10; a = smoothstep(.86, mix(.76, .0, vK.y), e); if (a <= .003) discard;
+    float t = vK.z*6.283 + uAxis[2].w*.25*(fract(vK.z*7.3) - .5); vec2 q = mat2(cos(t), sin(t), -sin(t), cos(t))*(vAt + (n.gb - .5)*.55 + (m.rb - .5)*.12); vec3 N = normalize(vec3(q, .75)); N = normalize(uAxis[0].xyz*N.x + uAxis[1].xyz*N.y + cross(uAxis[0].xyz, uAxis[1].xyz)*N.z);
     float l = max(0.0, dot(N, normalize(uSun[0].xyz - uAxis[2].xyz))*.65 + .35); c *= uSun[1].rgb*l*l*.8 + mix(uSun[3].rgb, uSun[2].rgb, N.y*.5 + .5)*1.6; a *= vC.a; }
   else if (vK.x == 1.0) { float g = max(0.0, 1.0 - r); a = (g*g*.55 + smoothstep(.30, .10, r)*(1.0 - vK.y))*vC.a; }
   else if (vK.x == 2.0) { float w = mix(.04, .5, vK.y), n = texture(uNoise, vec2(atan(vAt.y, vAt.x)*.48, r*.4)).r; a = smoothstep(1.0, 1.0 - w*.35, r)*smoothstep(1.0 - w*1.6, 1.0 - w*.35, r)*(.55 + .9*n)*vC.a; }
