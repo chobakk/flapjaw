@@ -100,5 +100,7 @@ object Sfx {
             val t = track(AudioAttributes.USAGE_GAME, 2 * pcm.size, AudioTrack.MODE_STATIC); t.write(pcm, 0, pcm.size); t.setVolume(k.volume); tracks[k] = t
         } catch (e: Exception) { Log.w("flapjaw", "sound $k", e) } }
     }
+    /** The app leaves the front. A button sound that still counts as playing would pass for another app's music on the way back. */
+    fun hush() { for (t in tracks.values) try { t.stop() } catch (e: IllegalStateException) { Log.w("flapjaw", "sound", e) } }
     fun play(k: Kind) { val t = tracks[k]; if (on && t != null) try { t.stop(); t.reloadStaticData(); t.play() } catch (e: IllegalStateException) { Log.w("flapjaw", "sound $k", e) } }
 }

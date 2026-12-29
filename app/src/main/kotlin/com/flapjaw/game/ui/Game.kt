@@ -17,7 +17,10 @@ import java.io.File
 class Take(val pcm: ShortArray, var fx: List<FxSlot> = emptyList())
 
 /** A finished film kept for watching again: sound as a small AAC file, plus the mouths. */
-class Reel(val key: String, val film: Film, val clip: Clip, val cast: Map<Int, Player>, val mouths: List<FloatArray>, val file: File)
+class Reel(val key: String, val film: Film, val clip: Clip, val cast: Map<Int, Player>, val mouths: List<FloatArray>, val file: File) {
+    /** The video in the gallery, once saved, and how far the saving is: 0..1, below 0 when it isn't running. */
+    @Volatile var video: android.net.Uri? = null; @Volatile var saving = -1f
+}
 
 /** Runs one session on screen: shows the page for the current phase and moves on whenever the state does. */
 class Game(val act: MainActivity, val session: Session, val shared: Boolean) : Application.ActivityLifecycleCallbacks {

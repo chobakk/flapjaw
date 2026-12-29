@@ -109,7 +109,7 @@ class ResultsScreen(g: Game) : GameScreen(g) {
         }
         revealed = true
         val mine = g.reels.filter { it.key.startsWith("${st.round}-") }
-        return page(head(T("results.title", maxOf(1, st.round))), column(*cards.toTypedArray(), more, *(if (mine.isEmpty()) emptyArray() else arrayOf<View>(button(T("results.watch"), sp = 19) { reels(mine) })), pad = 0, gap = 12),
+        return page(head(T("results.title", maxOf(1, st.round))), column(*cards.toTypedArray(), more, *(if (mine.isEmpty()) emptyArray() else arrayOf<View>(button(T("results.watch"), sp = 19) { reels(mine) }, saves(mine)!!)), pad = 0, gap = 12),
             slot({ session.isHost to hostName }) { hostButton(T(if (st.round >= st.rules.rounds) "results.final" else "results.next"), "results.wait") { session.advance() } })
     }
 
@@ -136,7 +136,7 @@ class FinalScreen(g: Game) : GameScreen(g) {
         val crowd = Flow(act, 0, center = true).set(stars.map { face(it, chatter = true, spot = stars.size == 1).apply { layoutParams = android.view.ViewGroup.LayoutParams(act.dp(size), act.dp(size)) } })
         val head = when { winners.size == 1 -> T("final.one", winners[0].name); winners.size > 1 -> T("final.many", winners.joinToString(" + ") { it.name }); else -> T("final.none") }
         val page = page(head(""), column(crowd, Poster(act, head, 74, C.WHITE, 3, true), panel(scores(st.players)),
-            *(if (g.reels.isEmpty()) emptyArray() else arrayOf<View>(button(T("final.watch"), C.SKY, 20) { reels(g.reels) })), button(T("final.leave"), sp = 20) { leave() }, pad = 0, gap = 10),
+            *(if (g.reels.isEmpty()) emptyArray() else arrayOf<View>(button(T("final.watch"), C.SKY, 20) { reels(g.reels) }, saves(g.reels)!!)), button(T("final.leave"), sp = 20) { leave() }, pad = 0, gap = 10),
             slot({ session.isHost to hostName }) { hostButton(T("final.again"), "final.wait") { session.advance() } })
         return FrameLayout(act).apply { addView(Confetti(act)); addView(page) }
     }

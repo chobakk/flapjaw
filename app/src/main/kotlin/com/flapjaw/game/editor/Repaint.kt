@@ -13,11 +13,11 @@ import java.util.concurrent.TimeUnit
  * Paints decoded pictures onto an encoder's [out] surface with OpenGL. A decoder that draws there by itself gave a film
  * that never moves on Android 8. Use it on one thread, and not the main one: that one says when a picture has arrived.
  */
-internal class Repaint(out: Surface) {
+internal class Repaint(out: Surface, w: Int = 0, h: Int = 0) {
     private val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
     private var context = EGL14.EGL_NO_CONTEXT; private var window = EGL14.EGL_NO_SURFACE
     private val arrived = Semaphore(0); private var picture: SurfaceTexture? = null; private val turn = FloatArray(16); private var turnAt = 0
-    /** Where the decoder draws. */
+    /** Where the decoder draws, or a canvas; a canvas needs the size said beforehand. */
     val input: Surface
 
     init {
@@ -38,7 +38,7 @@ internal class Repaint(out: Surface) {
             GLES20.glGenTextures(1, v, 0); GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, v[0])
             for (k in intArrayOf(GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_TEXTURE_MAG_FILTER)) GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, k, GLES20.GL_LINEAR)
             for (k in intArrayOf(GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_TEXTURE_WRAP_T)) GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, k, GLES20.GL_CLAMP_TO_EDGE)
-            val t = SurfaceTexture(v[0]); picture = t; t.setOnFrameAvailableListener { arrived.release() }; input = Surface(t)
+            val t = SurfaceTexture(v[0]); picture = t; if (w > 0) t.setDefaultBufferSize(w, h); t.setOnFrameAvailableListener { arrived.release() }; input = Surface(t)
         } catch (e: Throwable) { release(); throw e }
     }
 

@@ -54,7 +54,7 @@ class DeviceTests : Instrumentation() {
         check("importTurned") { import("turned.mp4", 2500, 9000) }
         check("importHevc") { import("hevc.mp4", 1000, 6000) }
         check("importSmall") { import("small.mp4", 0, 7000) }
-        check("video", ::video); check("pack", ::pack); check("sessions", ::sessions)
+        check("video", ::video); check("movie", ::movie); check("pack", ::pack); check("sessions", ::sessions)
         check("frames.plain") { frames(null) }
         for (id in SceneBook.scenes.map { it.clip.id }) check("frames.$id") { frames(id) }
         check("importLong", ::importLong); check("memory", ::memory); check("voices", ::voices)
@@ -303,6 +303,28 @@ class DeviceTests : Instrumentation() {
             say("  video $name running: in step after $seen ms, then off by ${late.first()}..${late.last()} ms, median ${late[late.size / 2]} (read from ${off.size} pictures, each in at most $slow ms)")
             // An emulator decodes large video on the processor and can't keep up
             must(late.isNotEmpty() && (name != "small.mp4" || abs(late[late.size / 2]) < 120)) { "$name: out of step by ${late.getOrNull(late.size / 2)} ms" }
+        }
+    }
+
+    /** Films saved to the gallery: the right picture at the right time, and the sound in step with it. */
+    private fun movie() {
+        if (Build.VERSION.SDK_INT < 29) uiAutomation.executeShellCommand("pm grant ${app.packageName} android.permission.WRITE_EXTERNAL_STORAGE").let { android.os.ParcelFileDescriptor.AutoCloseInputStream(it).use { i -> i.readBytes() } }
+        for ((name, clip) in listOf("drawn" to SceneBook.scenes[0].clip) + made.toList()) {
+            val pcm = speech(clip.lengthMs); val mouths = clip.roles.map { Mixer.mouth(pcm) }
+            val (uri, t) = timed { Movie.save(app, clip, mouths, Codec.encode(pcm)) {} }
+            val info = MediaKit.probe(app, uri) ?: throw AssertionError("$name: what was saved is no video"); say("  movie $name: ${clip.lengthMs} ms film saved in $t ms, ${info.width}x${info.height} turned ${info.rotation}, ${info.durationMs} ms, sound ${info.hasSound}, $uri")
+            must(info.hasSound) { "$name: no sound" }; near("$name: length", info.durationMs, clip.lengthMs, 150)
+            val heard = MediaSound.load(app, uri, clip.lengthMs) ?: throw AssertionError("$name: its sound can't be read"); val (off, like) = lag(pcm, heard, 4800)
+            say("  movie $name: sound off by ${off * 1000 / RATE} ms, likeness ${"%.2f".format(like)}"); must(abs(off) * 1000 / RATE <= 45 && like > 0.6) { "$name: sound is off" }
+            var seen = 0; val from = when (name) { "turned.mp4" -> 2500; "hevc.mp4" -> 1000; else -> 0 }
+            MediaKit.frames(app, uri, listOf(500, 1500, 3200), 240, true) { i, b -> seen++; val at = listOf(500, 1500, 3200)[i]
+                if (name == "drawn") {
+                    val want = Bitmap.createBitmap(240, 180, Bitmap.Config.ARGB_8888); android.graphics.Canvas(want).let { c -> c.scale(0.3f, 0.3f); SceneBook.scenes[0].draw(c, at, FloatArray(clip.roles.size) { k -> mouths[k].getOrElse(at / 20) { 0f } }, -1) }
+                    var d = 0L; for (y in 0 until 180 step 3) for (x in 0 until 240 step 3) { val p = b.getPixel(x, y); val q = want.getPixel(x, y); for (s in intArrayOf(0, 8, 16)) d += abs((p shr s and 255) - (q shr s and 255)) }
+                    say("  movie drawn at $at: differs by ${d / 14400} of 255"); must(d / 14400 < 20) { "drawn: another picture at $at" }
+                } else { val got = tenths(b); say("  movie $name at $at: shows ${got * 100 - from}"); must(abs(got - (from + at) / 100) <= 1) { "$name: another picture at $at" } }
+            }
+            near("$name: pictures", seen, 3, 0); app.contentResolver.delete(uri, null, null)
         }
     }
 

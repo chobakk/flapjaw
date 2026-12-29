@@ -78,7 +78,7 @@ class MainActivity : Activity() {
 
     @Deprecated("platform") override fun onBackPressed() { if (top?.backPressed() != true) back() }
     override fun onResume() { super.onResume(); front = true; Music.arrive(this); tune(); Updater.resumed(this) }
-    override fun onPause() { front = false; tune(); Updater.paused(); top?.paused(); super.onPause() }
+    override fun onPause() { front = false; tune(); Sfx.hush(); Updater.paused(); top?.paused(); super.onPause() }
 
     private var size = 0f
     override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); val now = c.fontScale * c.densityDpi; if (now != size) { size = now; top?.refresh() } }

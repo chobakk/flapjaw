@@ -304,10 +304,22 @@ def play(p, who, tag=''):
         p.shot(tag + 'film')
         if first and not tag: p.see(lambda n: n.text in (T('premiere.vote'), T('premiere.next')), 60, 'the end of the film')
         else: p.press(T('cinema.skip'))
-        p.see(lambda n: n.text in (T('premiere.vote'), T('premiere.next')), 20, 'what comes after the film'); p.shot(tag + 'credits'); first = False
+        p.see(lambda n: n.text in (T('premiere.vote'), T('premiere.next')), 20, 'what comes after the film'); p.shot(tag + 'credits')
+        if first and not tag: save(p)
+        first = False
         if not p.has(T('premiere.next')): break
     p.press(T('premiere.vote')); vote(p, who, tag)
     p.see(T('results.final'), 20); time.sleep(4); p.shot(tag + 'results'); p.press(T('results.final')); p.see(T('final.again'), 20); time.sleep(1); p.shot(tag + 'final')
+
+
+def save(p):
+    """The finished film goes to the gallery, and can be sent on from there."""
+    p.press(T('save.do'), scroll=True)
+    if p.api < 29: p.allow()
+    p.see(T('save.share'), 400, scroll=True); p.shot('saved'); files = p.sh('ls -l /sdcard/Movies/Ververoo/'); p.say('gallery: ' + files)
+    if '.mp4' not in files: raise Broken('no video in the gallery')
+    p.press(T('save.share'), scroll=True); p.see(lambda n: APP not in n.pkg and n.text, 30, 'the share sheet'); time.sleep(1); p.shot('save-share'); p.back()
+    if not p.has(T('save.share')): p.back()
 
 
 def record(p, who, tag):

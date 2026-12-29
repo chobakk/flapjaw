@@ -53,9 +53,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { api: 34, phone: pixel_5, heap: 512, part: inside }
           - { api: 34, phone: pixel_5, heap: 512, part: screen }
           - { api: 34, phone: pixel_5, heap: 512, part: bazaar }
           # An old, small phone with little memory
+          - { api: 26, phone: Nexus 4, heap: 256, part: inside }
           - { api: 26, phone: Nexus 4, heap: 256, part: screen }
     steps:
       - uses: actions/checkout@v5
@@ -94,11 +96,11 @@ jobs:
       - name: Through the screen
         if: matrix.part == 'screen'
         run: |
-          python3 tools/phone_test.py --apk build/flapjaw.apk --only home,sound --fresh --video build/videos/turned.mp4
+          python3 tools/phone_test.py --apk build/flapjaw.apk --fresh --video build/videos/turned.mp4
       - name: The store's version, through the screen
         if: matrix.part == 'bazaar'
         run: |
-          python3 tools/phone_test.py --apk build/bazaar/flapjaw.apk --bazaar --only home,sound --fresh --video build/videos/turned.mp4
+          python3 tools/phone_test.py --apk build/bazaar/flapjaw.apk --bazaar --fresh --video build/videos/turned.mp4
       - name: Pictures as text, for readers who only get this log
         if: always()
         run: |
