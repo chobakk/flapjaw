@@ -180,7 +180,8 @@ object MediaKit {
             open(ex)
             val t = track(ex, "audio/"); if (t < 0) return null
             val startUs = startMs * 1000L; val endUs = startUs + lengthMs * 1000L
-            ex.selectTrack(t); ex.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+            // A little earlier, because the first piece of sound after a jump comes out empty; a jump to 0 would skip one as well
+            ex.selectTrack(t); if (startUs > 100_000) ex.seekTo(startUs - 100_000, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             val fmt = ex.getTrackFormat(t)
             dec = MediaCodec.createDecoderByType(fmt.getString(MediaFormat.KEY_MIME)!!); dec.configure(fmt, null, null, 0); dec.start()
             var res: SoundTrack? = null; val b = MediaCodec.BufferInfo(); var fed = false; var alive = SystemClock.elapsedRealtime()

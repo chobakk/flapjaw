@@ -1,0 +1,111 @@
+name: Test on Android
+# Runs the real app on emulators: app/src/device inside the app, then tools/phone_test.py through the screen.
+on:
+  push:
+    branches: [device]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: device-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      FLAPJAW_LIB: /home/runner/flapjaw-libs
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - uses: actions/cache@v4
+        with:
+          path: /home/runner/flapjaw-libs # the cache silently skips paths with ..
+          key: libs-${{ hashFiles('tools/fetch-libs.sh', 'tools/pom-*.xml') }}
+          restore-keys: libs-
+      - run: tools/fetch-libs.sh "$FLAPJAW_LIB"
+      - run: sudo apt-get install -y -qq ffmpeg > /dev/null
+      - name: Build, signed with a key made for this run only
+        env:
+          FLAPJAW_KEYSTORE: ${{ runner.temp }}/throwaway.jks
+          FLAPJAW_KEYPASS: throwaway
+        run: |
+          keytool -genkeypair -keystore "$FLAPJAW_KEYSTORE" -storepass throwaway -keypass throwaway -alias test -keyalg RSA -keysize 2048 -validity 7 -dname CN=test
+          ./build.sh apk
+          ./build.sh devicetest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apks
+          path: |
+            build/flapjaw.apk
+            build/devicetest.apk
+            build/videos/turned.mp4
+          retention-days: 3
+  android:
+    needs: build
+    runs-on: ubuntu-24.04
+    name: ${{ matrix.part }} ${{ matrix.api }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 34, phone: pixel_5, heap: 512, part: inside }
+          - { api: 34, phone: pixel_5, heap: 512, part: screen }
+          # An old, small phone with little memory
+          - { api: 26, phone: Nexus 4, heap: 256, part: inside }
+          - { api: 26, phone: Nexus 4, heap: 256, part: screen }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: apks, path: build }
+      - name: Start the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          # A pretend sound card whose output is also its microphone, so the phone hears itself
+          sudo apt-get update -qq; sudo apt-get install -y -qq pulseaudio pulseaudio-utils > /dev/null
+          pulseaudio --start --exit-idle-time=-1; pactl load-module module-null-sink sink_name=room; pactl set-default-sink room; pactl set-default-source room.monitor
+          export PULSE_SERVER=$(pactl info | sed -n 's/^Server String: //p'); echo "sound at $PULSE_SERVER"
+          S=$ANDROID_HOME/cmdline-tools/latest/bin; I="system-images;android-${{ matrix.api }};google_apis;x86_64"
+          (yes || true) | $S/sdkmanager --install platform-tools emulator "$I" > /dev/null
+          # The two tools look in different places by themselves
+          export ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p "$ANDROID_AVD_HOME"
+          echo no | $S/avdmanager create avd -n t -k "$I" -d '${{ matrix.phone }}'
+          $ANDROID_HOME/emulator/emulator -version | head -1
+          nohup $ANDROID_HOME/emulator/emulator -avd t -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -allow-host-audio -memory 3072 -cores 3 > emulator.log 2>&1 &
+          export PATH=$ANDROID_HOME/platform-tools:$PATH; echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          sleep 10; pgrep -f 'qemu-system' > /dev/null || { cat emulator.log; exit 1; }
+          up() { timeout 300 adb wait-for-device && timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done' || { tail -50 emulator.log; exit 1; }; }
+          up
+          # The emulator picks this by itself; Android has to start over to take another
+          adb root; sleep 3; adb wait-for-device; adb shell setprop dalvik.vm.heapsize ${{ matrix.heap }}m; adb shell setprop sys.boot_completed 0; adb shell stop; sleep 3; adb shell start; up
+          adb unroot || true; sleep 3; adb wait-for-device
+          adb shell settings put global hide_error_dialogs 1; adb shell settings put system screen_off_timeout 1800000
+          adb emu avd hostmicon || true
+          adb shell getprop | grep -E 'dalvik.vm.heap|ro.build.fingerprint'; sleep 20
+      - name: Inside the app
+        if: matrix.part == 'inside'
+        run: |
+          adb install -r -g build/flapjaw.apk; adb install -r -g build/devicetest.apk; adb logcat -c || true
+          timeout 1500 adb shell am instrument -w com.flapjaw.game.devicetest/com.flapjaw.game.device.DeviceTests | tee inside.txt || true
+          mkdir -p build/phone; adb logcat -d -v time > build/phone/logcat-inside.txt; cp inside.txt build/phone/
+          grep -i 'audio\|pulse' emulator.log | head; pactl list short clients; pactl list short source-outputs
+          echo 'What happened to the page'; adb logcat -b events -d | grep -i 'flapjaw' | grep -v 'fjtest\|binder\|sysui' | cut -c1-260 | tail -40
+          grep -i 'relaunch\|config.*chang\|am_kill\|overlay' build/phone/logcat-inside.txt | cut -c1-260 | tail -30
+          grep -q 'RESULT passed .* failed 0' inside.txt || { grep -n -A40 'FATAL EXCEPTION\|ANR in\|Fatal signal' build/phone/logcat-inside.txt | head -120; exit 1; }
+      - name: Through the screen
+        if: matrix.part == 'screen'
+        run: |
+          python3 tools/phone_test.py --apk build/flapjaw.apk --fresh --video build/videos/turned.mp4
+      - name: Pictures as text, for readers who only get this log
+        if: always()
+        run: |
+          sudo apt-get install -y -qq imagemagick > /dev/null; mkdir -p build/phone; cd build/phone
+          ls ./*.png > /dev/null 2>&1 || exit 0
+          montage -label '%t' ./*.png -resize 300x -tile 7x3 -geometry +4+4 -background white sheet-%02d.jpg
+          for f in sheet-*.jpg; do mogrify -quality 60 "$f"; echo "BEGIN $f"; base64 -w 4000 "$f"; echo "END $f"; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "phone-${{ matrix.api }}-${{ matrix.part }}", path: "build/phone/\nemulator.log" }

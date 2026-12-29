@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds without the Android SDK: ./build.sh check | test [Filter] | apk
+# Builds without the Android SDK: ./build.sh check | test [Filter] | apk | devicetest
 # LIB holds the downloaded jars; every checkout builds into its own ./build
 set -euo pipefail
 cd "$(dirname "$0")"; LIB=${FLAPJAW_LIB:?set FLAPJAW_LIB to the folder with kotlin/ robo/ app/ and the android-all jars}
@@ -11,6 +11,12 @@ APPJARS=$(ls "$LIB"/app/*.jar 2>/dev/null | tr '\n' ':' || true)
 slot() { local i; while :; do for i in 1 2 3; do exec 9>"/tmp/flapjaw-slot-$i"; if flock -n 9; then "$@"; local r=$?; exec 9>&-; return $r; fi; done; sleep 1; done; }
 kc() { slot java -Xmx1400m -XX:+UseSerialGC -cp "$LIB/kotlin/*" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -jvm-target 1.8 -Xlambdas=class -Xsam-conversions=class -Xstring-concat=inline -Xsuppress-deprecated-jvm-target-warning -nowarn "$@"; }
 compile() { rm -rf $B/main; kc -cp "$SDK:$LIB/kotlin/kotlin-stdlib-2.1.21.jar:$APPJARS" -d $B/main $SRC/kotlin; }
+addDex() { rm -rf $B/dex; mkdir $B/dex; unzip -qo $B/dex.zip 'classes*.dex' -d $B/dex; (cd $B/dex && zip -q ../raw.apk classes*.dex); }
+finish() {
+  zipalign -f 4 $B/raw.apk $B/aligned.apk
+  apksigner sign --ks "${FLAPJAW_KEYSTORE:?}" --ks-pass pass:"${FLAPJAW_KEYPASS:?}" --out $B/$1.apk $B/aligned.apk
+  apksigner verify $B/$1.apk && ls -la $B/$1.apk
+}
 case "${1:-check}" in
 check) compile; echo compiled ;;
 test) compile
@@ -30,10 +36,15 @@ test) compile
   grep -hE '^OK|^Tests run|^[0-9]+\) |^(java|kotlin|org\.junit).*(Error|Exception)|com\.flapjaw.*\.kt:' $B/test-?.log | head -60; exit $bad ;;
 apk) compile
   rm -rf $B/deps; mkdir $B/deps; for j in "$LIB/kotlin/kotlin-stdlib-2.1.21.jar" $(ls "$LIB"/app/*.jar 2>/dev/null || true); do unzip -qo "$j" '*.class' -x 'META-INF/*' -d $B/deps; done
+  java -cp "$(ls "$LIB"/robo/asm-*.jar | tr '\n' ':')" tools/Unlambda.java $B/main $B/deps
   dalvik-exchange --dex --min-sdk-version=26 --multi-dex --output=$B/dex.zip $B/main $B/deps
   aapt package -f $VER -M $SRC/AndroidManifest.xml -S $SRC/res -A $SRC/assets -I $SDK -F $B/raw.apk
-  rm -rf $B/dex; mkdir $B/dex; unzip -qo $B/dex.zip 'classes*.dex' -d $B/dex; (cd $B/dex && zip -q ../raw.apk classes*.dex)
-  zipalign -f 4 $B/raw.apk $B/aligned.apk
-  apksigner sign --ks "${FLAPJAW_KEYSTORE:?}" --ks-pass pass:"${FLAPJAW_KEYPASS:?}" --out $B/flapjaw.apk $B/aligned.apk
-  apksigner verify $B/flapjaw.apk && ls -la $B/flapjaw.apk ;;
+  addDex
+  finish flapjaw ;;
+devicetest) # The checks in app/src/device, which run inside the installed app; needs ./build.sh apk first
+  [ -d $B/videos ] || tools/test-videos.sh $B/videos
+  rm -rf $B/device; kc -cp "$B/main:$LIB/aa35.jar:$LIB/kotlin/kotlin-stdlib-2.1.21.jar:$APPJARS" -d $B/device app/src/device/kotlin
+  dalvik-exchange --dex --min-sdk-version=26 --output=$B/dex.zip $B/device
+  aapt package -f -M app/src/device/AndroidManifest.xml -A $B/videos -I $SDK -F $B/raw.apk
+  addDex; finish devicetest ;;
 esac

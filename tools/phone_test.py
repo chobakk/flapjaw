@@ -1,0 +1,342 @@
+#!/usr/bin/env python3
+"""Plays Flapjaw on a real phone or emulator through adb and fails on a crash, a freeze or a missing screen.
+
+Needs only Python 3 and adb. Turn on USB debugging, plug the phone in, unlock it, then for example:
+    python tools/phone_test.py --apk flapjaw.apk
+Pictures and the phone's log go to build/phone. Extra options:
+    --fresh         wipe the app's data first (this deletes the clips and settings on that phone!)
+    --video a.mp4   also make a clip from this video through the phone's file picker
+    --only game     run just some parts: home,settings,films,video,room,game,versus
+"""
+import argparse, json, os, re, subprocess, sys, time
+import xml.etree.ElementTree as ET
+
+APP = 'com.flapjaw.game'
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LANG = os.path.join(ROOT, 'app/src/main/assets/lang/en')
+TEXTS = {}
+for name in os.listdir(LANG):
+    with open(os.path.join(LANG, name), encoding='utf-8') as f: TEXTS.update(json.load(f))
+
+
+def T(key, *args):
+    s = TEXTS[key]
+    for i, a in enumerate(args): s = s.replace('{%d}' % i, str(a))
+    return s
+
+
+class Broken(Exception): pass
+
+
+class Node:
+    def __init__(self, e):
+        self.text, self.desc, self.kind = e.get('text', ''), e.get('content-desc', ''), e.get('class', '')
+        self.pkg, self.on, self.checked = e.get('package', ''), e.get('enabled') == 'true', e.get('checked') == 'true'
+        self.id = e.get('resource-id', '')
+        self.l, self.t, self.r, self.b = map(int, re.findall(r'-?\d+', e.get('bounds', '[0,0][0,0]')))
+        self.x, self.y = (self.l + self.r) // 2, (self.t + self.b) // 2
+
+
+class Phone:
+    def __init__(self, serial, out):
+        self.base = ['adb'] + (['-s', serial] if serial else [])
+        self.out, self.n, self.began = out, 0, time.time()
+        os.makedirs(out, exist_ok=True)
+        self.api = int(self.sh('getprop ro.build.version.sdk'))
+        self.w, self.h = map(int, re.findall(r'(\d+)x(\d+)', self.sh('wm size'))[-1])
+
+    def adb(self, *a, timeout=120, check=True):
+        p = subprocess.run(self.base + list(a), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout)
+        if check and p.returncode: raise Broken('adb %s: %s' % (' '.join(a), p.stdout.decode('utf-8', 'replace')[-400:]))
+        return p.stdout
+
+    def sh(self, cmd, check=False, timeout=120): return self.adb('shell', cmd, check=check, timeout=timeout).decode('utf-8', 'replace').strip()
+
+    def say(self, s): print('%6.1f  %s' % (time.time() - self.began, s), flush=True)
+
+    def nodes(self, tries=6):
+        """What is on screen. uiautomator waits for a calm moment, which a screen with a running clock never has."""
+        last = ''
+        for _ in range(tries):
+            last = self.sh('rm -f /data/local/tmp/ui.xml; uiautomator dump /data/local/tmp/ui.xml')
+            xml = self.sh('cat /data/local/tmp/ui.xml')
+            if xml.startswith('<?xml'):
+                try: return [Node(e) for e in ET.fromstring(xml).iter('node')]
+                except ET.ParseError as e: last = str(e)
+            time.sleep(0.5)
+        self.health()
+        raise Broken('screen could not be read: ' + last)
+
+    def health(self):
+        log = self.adb('logcat', '-d', '-v', 'time', '-b', 'main,system,crash', check=False, timeout=60).decode('utf-8', 'replace')
+        lines = log.splitlines()
+        for i, l in enumerate(lines):
+            if ('FATAL EXCEPTION' in l and any(APP in x for x in lines[i:i + 4])) or ('ANR in ' + APP) in l or ('Fatal signal' in l and 'flapjaw' in l):
+                raise Broken('the app broke:\n' + '\n'.join(lines[i:i + 45]))
+        if not self.sh('pidof ' + APP): raise Broken('the app is not running')
+
+    def shot(self, name):
+        self.n += 1
+        path = os.path.join(self.out, '%02d-%s.png' % (self.n, name))
+        png = self.adb('exec-out', 'screencap', '-p')
+        with open(path, 'wb') as f: f.write(png)
+        self.say('shot ' + os.path.basename(path)); self.health()
+        return int.from_bytes(png[16:20], 'big'), int.from_bytes(png[20:24], 'big')
+
+    def tap(self, x, y): self.sh('input tap %d %d' % (x, y)); time.sleep(0.35)
+    def back(self): self.sh('input keyevent 4'); time.sleep(0.5)
+    def swipe(self, down=True):
+        # Near the edge, where no slider can catch it
+        a, b, x = self.h * 7 // 10, self.h * 3 // 10, self.w // 30
+        self.sh('input swipe %d %d %d %d 400' % (x, a if down else b, x, b if down else a)); time.sleep(0.6)
+
+    @staticmethod
+    def find(nodes, want):
+        """want: a text, or a function on a node."""
+        test = want if callable(want) else lambda n: want in (n.text, n.desc)
+        return [n for n in nodes if n.r > n.l and n.b > n.t and test(n)]
+
+    def see(self, want, seconds=20, what=None, scroll=False):
+        end = time.time() + seconds; turn = 0
+        while True:
+            hits = self.find(self.nodes(), want)
+            if hits: return hits[-1]
+            if time.time() > end:
+                self.shot('missing'); self.health()
+                raise Broken('not on screen: %s. There is: %s' % (what or want, [n.text or n.desc for n in self.nodes() if n.text or n.desc]))
+            if scroll: self.swipe(down=turn % 8 < 4); turn += 1
+            else: time.sleep(0.4)
+
+    def press(self, want, seconds=20, what=None, scroll=False):
+        n = self.see(want, seconds, what, scroll)
+        if not n.on: raise Broken('greyed out: %s' % (what or want))
+        # Something half under the bottom button would send the tap to that button
+        if scroll and n.y > self.h * 82 // 100: self.swipe(); n = self.see(want, seconds, what, True)
+        self.tap(n.x, n.y); return n
+
+    def has(self, want): return bool(self.find(self.nodes(), want))
+
+    def write(self, s): self.sh("input text '%s'" % s.replace(' ', '%s')); time.sleep(0.4)
+    def keyboard(self): return 'mInputShown=true' in self.sh('dumpsys input_method')
+    def hide_keyboard(self):
+        if self.keyboard(): self.back()
+
+    def start(self): self.sh('am start -W -n %s/.MainActivity' % APP); self.see(T('home.play'), 40)
+
+    def allow(self):
+        """The system's own permission question."""
+        n = self.see(lambda n: 'permission' in n.pkg or 'packageinstaller' in n.pkg, 10, 'permission question'); time.sleep(0.5)
+        self.press(lambda n: re.search(r'permission_allow(_foreground_only)?_button$', n.id), 10, 'the button that allows it')
+
+    def home(self):
+        for _ in range(8):
+            nodes = self.nodes()
+            if self.find(nodes, T('home.play')): return
+            leave = self.find(nodes, T('leave.yes'))
+            if leave: self.tap(leave[-1].x, leave[-1].y)
+            else: self.back()
+        raise Broken('the way back to the first screen is gone')
+
+
+# ---- parts ----
+
+def home(p):
+    p.start(); p.shot('home')
+    p.press(T('home.how')); p.see(T('how.ok')); p.shot('how-to'); p.press(T('how.ok')); p.see(T('home.play'))
+
+
+def settings(p):
+    p.press(T('home.settings')); p.see(T('set.mic.open')); p.shot('settings')
+    p.press(lambda n: n.text == 'English'); p.see(T('lang.save')); p.shot('language')
+    p.press(T('lang.save')); p.see(T('lang.which')); p.shot('translate'); p.back(); p.see(T('lang.save'))
+    p.back(); p.press(T('set.mic.open')); p.see(T('mic.clap')); p.shot('mic')
+    p.press(T('mic.clap')); time.sleep(1)
+    if p.has(T('mic.allow')): p.shot('mic-ask'); p.press(T('mic.allow')); p.allow()
+    time.sleep(2); p.shot('mic-clapping')
+    p.see(lambda n: n.text in (T('mic.again'), T('rec.fail')), 25, 'the end of the clapping'); p.shot('mic-done')
+    if p.has(T('rec.fail')): raise Broken('the microphone does not work')
+    p.press(T('mic.play'), scroll=True); time.sleep(2); p.shot('mic-playback'); p.see(T('mic.again'), 20, scroll=True); p.back()
+    p.press(T('about.title')); p.see(T('about.check')); p.shot('about')
+    p.press(T('about.check')); p.see(lambda n: n.text in (T('about.latest'), T('about.offline')) or n.text == T('about.install'), 30, 'the answer about updates'); p.shot('about-checked')
+    p.press(T('set.fonts'), scroll=True); p.see('Lalezar'); p.shot('licences'); p.home()
+
+
+def films(p):
+    p.press(T('home.clips')); p.see(T('editor.new')); p.shot('films')
+    p.press(lambda n: n.desc.startswith(T('scenes.lift.title')), scroll=True, what='the film with the lift'); p.see(T('editor.watch')); p.shot('film')
+    p.press(T('editor.watch')); p.see(T('editor.stop'), 40); time.sleep(3); p.shot('film-running')
+    p.press(T('editor.stop')); p.see(T('editor.watch')); p.home()
+
+
+def video(p, path):
+    """A clip from a video: file picker, part, editor, save, share, delete."""
+    name = 'flapjawtest.mp4'
+    p.adb('push', path, '/sdcard/Download/' + name)
+    if p.api >= 29: p.sh('content call --method scan_volume --uri content://media --arg external_primary')
+    else: p.sh('am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/' + name)
+    p.press(T('home.clips')); p.press(T('editor.new'))
+    p.see(lambda n: 'documentsui' in n.pkg, 20, 'the file picker'); time.sleep(1); p.shot('picker')
+    it = lambda n: name in n.text
+    if not p.has(it):
+        p.press(lambda n: n.desc in ('Show roots',), what='the menu of the picker'); time.sleep(1)
+        p.press(lambda n: n.text in ('Downloads', 'Videos') and 'documentsui' in n.pkg, what='Downloads'); time.sleep(1)
+    p.press(it, what='the test video')
+    p.see(T('editor.use_part'), 30, scroll=True); time.sleep(4); p.shot('part')
+    p.press(T('editor.end_less'), scroll=True); p.press(T('editor.play'), scroll=True); time.sleep(2); p.shot('part-playing')
+    p.press(T('editor.use_part'), 30, scroll=True); time.sleep(2); p.shot('importing')
+    p.see(T('editor.edit_clip'), 400); time.sleep(2); p.shot('editor-lines')
+    p.press(T('editor.play')); time.sleep(2); p.shot('editor-playing')
+    if p.has(T('editor.pause')): p.press(T('editor.pause'))
+    p.press(T('editor.add_line')); time.sleep(1); p.shot('editor-line-added')
+    if p.has(lambda n: n.text == T('editor.edit_line') and n.on): p.press(T('editor.edit_line')); p.see(T('editor.done'), scroll=True); p.shot('editor-line'); p.press(T('editor.done'), scroll=True)
+    p.press(T('editor.voices')); p.see(T('editor.add_voice'), scroll=True); p.shot('editor-voices')
+    p.press(T('editor.sound')); p.see(T('editor.hear')); p.shot('editor-sound')
+    p.press(T('editor.preview')); p.see(T('editor.stop'), 60); time.sleep(1); p.shot('editor-preview')
+    p.press(T('editor.story')); f = p.press(lambda n: n.kind.endswith('EditText'), what='a text field'); p.shot('editor-story')
+    title = p.find(p.nodes(), lambda n: n.kind.endswith('EditText'))[0]; p.tap(title.x, title.y); p.write('Test film'); p.hide_keyboard()
+    p.press(T('editor.save')); p.see(T('editor.share'), 120, scroll=True); p.shot('clip')
+    p.press(T('editor.share'), scroll=True); p.press(T('editor.rights_yes')); p.see(lambda n: APP not in n.pkg and n.text, 30, 'the share sheet'); time.sleep(1); p.shot('share'); p.back()
+    if not p.has(T('editor.share')): p.back()
+    p.see('Test film', 20, scroll=True)
+    p.press(T('editor.watch'), scroll=True); p.see(T('editor.stop'), 60); time.sleep(3); p.shot('clip-running'); p.home()
+
+
+def room(p):
+    """Opening a room, and everything in the waiting room that one phone can show."""
+    p.press(T('home.join')); p.see(T('join.go')); p.shot('join'); p.home()
+    p.press(T('home.open')); p.press(lambda n: n.kind.endswith('EditText'), what='the name field')
+    p.sh('input keyevent 123' + ' 67' * 12); p.write('Hana'); p.shot('open-room'); p.hide_keyboard()
+    p.press(T('open.go')); p.see(T('lobby.room'), 30); p.see('Hana'); p.shot('waiting-room')
+    p.press(T('lobby.chat'), scroll=True); p.press(lambda n: n.kind.endswith('EditText'), what='the chat field'); p.write('hello'); p.press(T('chat.send')); p.hide_keyboard(); p.see('hello'); p.shot('chat'); p.back()
+    p.press(T('lobby.tables'), scroll=True); p.see(T('mini.title')); p.shot('small-games')
+    for g in ('cards', 'wheel', 'dice', 'feed', 'pairs'):
+        p.press(lambda n: n.desc.startswith(T('mini.%s.name' % g) + '.') or n.text == T('mini.%s.name' % g), scroll=True, what=g); p.see(T('mini.help')); time.sleep(0.5)
+        for step in (T('mini.join'), T('mini.start'), T('mini.wheel.0'), T('mini.wheel.spin'), T('mini.dice.roll')):
+            hit = p.find(p.nodes(), lambda n: step in (n.text, n.desc) and n.on)
+            if hit: p.tap(hit[-1].x, hit[-1].y); time.sleep(0.8)
+        p.shot('small-' + g); p.back(); p.see(T('mini.title'))
+    p.home()
+
+
+def names(p, who):
+    p.press(T('home.play')); p.see(T('lobby.who'))
+    there = [w for w in who if p.has(w)]
+    for w in who:
+        if w in there: continue
+        p.press(lambda n: n.kind.endswith('EditText'), what='the name field'); p.write(w); p.press(T('lobby.add')); time.sleep(0.4)
+    p.shot('names'); p.hide_keyboard(); [p.see(w) for w in who]
+
+
+def rules(p, film, versus=False):
+    p.press(T('rules.change'), scroll=True); p.see(T('rules.title')); p.shot('rules')
+    for _ in range(8):
+        n = p.see(T('rules.fewer'))
+        if not n.on: break
+        p.tap(n.x, n.y)
+    p.press(T('rules.versus' if versus else 'rules.party'))
+    p.press(film, scroll=True); p.shot('rules-films')
+    p.press(T('ok')); p.see(T('lobby.start'))
+
+
+def play(p, who, tag=''):
+    p.press(T('lobby.start')); p.see(T('cast.go'), 20); p.shot(tag + 'cast'); p.press(T('cast.go'))
+    record(p, who, tag)
+    p.shot(tag + 'premiere'); first = True
+    while True:
+        p.press(T('premiere.go') if first else T('premiere.next')); time.sleep(1); p.shot(tag + 'title-card')
+        n = p.see(T('cinema.full'), 90)
+        if first and not tag:
+            # Without a look in between: reading a moving screen can take as long as the film
+            p.tap(n.x, n.y); time.sleep(2); wide = p.shot('full-screen')
+            if wide[0] < wide[1]: raise Broken('full screen is still upright')
+            out = p.find(p.nodes(), T('cinema.exit'))
+            if out: p.tap(out[0].x, out[0].y); time.sleep(1)
+        p.shot(tag + 'film')
+        if first and not tag: p.see(lambda n: n.text in (T('premiere.vote'), T('premiere.next')), 60, 'the end of the film')
+        else: p.press(T('cinema.skip'))
+        p.see(lambda n: n.text in (T('premiere.vote'), T('premiere.next')), 20, 'what comes after the film'); p.shot(tag + 'credits'); first = False
+        if not p.has(T('premiere.next')): break
+    p.press(T('premiere.vote')); vote(p, who, tag)
+    p.see(T('results.final'), 20); time.sleep(4); p.shot(tag + 'results'); p.press(T('results.final')); p.see(T('final.again'), 20); time.sleep(1); p.shot(tag + 'final')
+
+
+def record(p, who, tag):
+    turn = 0
+    while True:
+        nodes = p.nodes(); go = [w for w in who if p.find(nodes, T('gate.go', w))]
+        if go: p.shot(tag + 'gate') if turn == 0 else None; p.press(T('gate.go', go[0]))
+        elif p.find(nodes, T('premiere.go')): return p.say('%d parts recorded' % turn)
+        p.see(T('card.watch'), 20)
+        if turn == 0: p.shot(tag + 'role')
+        if turn == 0 and not tag:
+            p.press(T('card.watch')); time.sleep(3); p.shot('watch'); p.press(T('tape.skip'))
+        else: p.press(T('card.record.now'))
+        time.sleep(1)
+        if turn == 0 and p.sh('dumpsys package %s | grep "RECORD_AUDIO: granted=true"' % APP) == '': p.press(T('mic.allow')); p.allow()
+        if turn == 0: p.shot(tag + 'count')
+        time.sleep(5)
+        if turn == 0: p.shot(tag + 'tape')
+        p.see(T('review.send'), 90)
+        if turn == 0: p.shot(tag + 'review')
+        if turn == 1 and not tag:
+            p.press(T('review.fx'), scroll=True); p.see(T('booth.try')); p.press(T('fx.giant'), scroll=True); p.swipe(False); p.press(T('fx.echo'), scroll=True); p.swipe(False); p.shot('booth')
+            p.press(T('booth.try'), scroll=True); time.sleep(3); p.shot('booth-hear'); p.press(T('booth.done')); p.see(T('review.fx.n', 2), scroll=True); p.shot('review-with-effects')
+        p.press(T('review.send')); turn += 1; time.sleep(0.5)
+
+
+def vote(p, who, tag):
+    for i in range(len(who)):
+        p.see(lambda n: n.text in [T('gate.go', w) for w in who] + [T('vote.pick'), T('results.final')], 20, 'the vote')
+        nodes = p.nodes(); go = [w for w in who if p.find(nodes, T('gate.go', w))]
+        if not go: return
+        if i == 0: p.shot(tag + 'vote-gate')
+        p.press(T('gate.go', go[0])); p.see(T('vote.pick'))
+        own = p.find(p.nodes(), T('vote.you'))
+        cards = [n for n in p.find(p.nodes(), lambda n: n.text in who) if all(abs(n.y - o.y) > (o.b - o.t) * 2 for o in own)]
+        if i == 0 and p.has(T('vote.hear')): p.press(T('vote.hear')); time.sleep(1.5); p.shot(tag + 'vote-hear')
+        p.tap(cards[0].x, cards[0].y); n = p.see(T('vote.go', cards[0].text))
+        if i == 0: p.shot(tag + 'vote')
+        p.tap(n.x, n.y); time.sleep(0.5)
+
+
+def game(p):
+    who = ['Mira', 'Jonas', 'Tilly']
+    names(p, who); rules(p, T('scenes.lift.title')); play(p, who)
+    p.press(T('final.watch'), scroll=True); time.sleep(6); p.shot('replay'); p.press(T('cinema.skip'), 30); p.see(T('premiere.again')); p.back(); p.see(T('final.again')); p.home()
+
+
+def versus(p):
+    who = ['Mira', 'Jonas', 'Tilly']
+    names(p, who); rules(p, T('scenes.portrait.title'), True); play(p, who, 'versus-'); p.press(T('final.again')); p.see(T('lobby.start')); p.home()
+
+
+def main():
+    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    a.add_argument('--serial'); a.add_argument('--apk'); a.add_argument('--fresh', action='store_true'); a.add_argument('--video'); a.add_argument('--only', default='')
+    a.add_argument('--out', default=os.path.join(ROOT, 'build', 'phone')); o = a.parse_args()
+    p = Phone(o.serial, o.out); p.say('%s, API %d, %dx%d' % (p.sh('getprop ro.product.model'), p.api, p.w, p.h))
+    if o.apk: p.adb('install', '-r', o.apk, timeout=300)
+    if o.fresh: p.sh('pm clear ' + APP)
+    p.sh('input keyevent 224'); p.sh('wm dismiss-keyguard'); p.adb('logcat', '-c', check=False)
+    p.sh('am force-stop ' + APP)
+    parts = [('home', home), ('settings', settings), ('films', films), ('room', room), ('game', game), ('versus', versus)]
+    if o.video: parts.insert(3, ('video', lambda q: video(q, o.video)))
+    bad = []
+    for name, part in parts:
+        if o.only and name not in o.only.split(','): continue
+        p.say('== ' + name)
+        try: p.start(); part(p); p.health(); p.say('PASS ' + name)
+        except (Broken, subprocess.TimeoutExpired, IndexError) as e:
+            bad.append(name); p.say('FAIL %s: %s' % (name, e))
+            try: p.shot('failed-' + name)
+            except Exception as e2: p.say(str(e2)[:300])
+            keep_log(p, name); p.adb('logcat', '-c', check=False); p.sh('am force-stop ' + APP)
+    keep_log(p, 'end')
+    p.say('RESULT ' + ('all parts passed' if not bad else 'failed: ' + ', '.join(bad))); sys.exit(1 if bad else 0)
+
+
+def keep_log(p, name):
+    with open(os.path.join(p.out, 'logcat-%s.txt' % name), 'wb') as f: f.write(p.adb('logcat', '-d', '-v', 'time', check=False))
+
+
+if __name__ == '__main__': main()
