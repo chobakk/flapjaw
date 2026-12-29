@@ -13,6 +13,6 @@ interface Scene {
 }
 
 object SceneBook {
-    val scenes: List<Scene> = listOf(NobodyLivesHere, AfterYouPlease, TerrorOfFogLane, LastCrispyPiece, Rent, Driving, Hug, HighNote, RightOfWay, Lift, Sofa, Viewing, Cookies, Portrait)
+    val scenes: List<Scene> = listOf(LastCrispyPiece, ThePenalty, NobodyLivesHere, AfterYouPlease, TerrorOfFogLane, Rent, Driving, Hug, HighNote, RightOfWay, Lift, Sofa, Viewing, Cookies, Portrait)
     fun scene(id: String): Scene = scenes.first { it.clip.id == id }
 }
