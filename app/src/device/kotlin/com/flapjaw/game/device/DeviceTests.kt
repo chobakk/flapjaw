@@ -234,7 +234,7 @@ class DeviceTests : Instrumentation() {
 
     /** The short way: scenes, then a film that can be played as it is. The test videos only beep, so everyone takes turns. */
     private fun own() {
-        for (name in listOf("turned.mp4", "hevc.mp4", "small.mp4", "long.mp4")) {
+        for (name in listOf("talk.mp4", "turned.mp4", "hevc.mp4", "small.mp4", "long.mp4")) {
             val (uri, info) = OwnVideo.open(app, Uri.fromFile(asset(name))) {}; val steps = LinkedHashSet<Int>()
             val (r, t) = timed { peak { OwnVideo.scenes(app, uri, info) { k, f -> must(k in 0..2 && f in -0.01f..1.01f) { "step $k, $f" }; steps += k } } }; val (found, heap) = r
             say("  own $name: ${found.size} scenes of ${info.durationMs} ms in $t ms, steps $steps, peak heap $heap MB: ${found.map { "${it.fromMs}..${it.toMs} ${it.people} people" }}")
@@ -242,6 +242,7 @@ class DeviceTests : Instrumentation() {
             var far = 0f; val (made, u) = timed { peak { OwnVideo.make(act, uri, info, s.fromMs..s.toMs, name) { must(it >= far - 0.01f) { "progress goes back from $far to $it" }; far = it } } }; val c = made.first
             say("  own $name: film '${c.title}' in $u ms, peak heap ${made.second} MB, ${c.roles.map { "${it.name}: ${it.cues.size}" }}")
             must(c.title.isNotEmpty() && c.roles.isNotEmpty() && c.roles.all { it.name.isNotEmpty() && it.cues.isNotEmpty() }) { "$name: can't be played" }; near("$name: length", c.lengthMs, s.toMs - s.fromMs, 0); near("$name: sound", Bed.of(app, c).size, msToSamples(c.lengthMs), 0)
+            if (name == "talk.mp4") { must(s.people == 2 && c.roles.size == 2) { "$name: ${s.people} people, ${c.roles.size} roles" }; near("$name: start on the cut", s.fromMs, 10_000, 40) }
             must(ClipStore.unfinished(app).isEmpty()) { "$name: leftovers" }; ClipStore.delete(app, c.id)
         }
         // Stopped halfway, nothing stays behind
