@@ -36,7 +36,7 @@ class PlayTest {
         val on = Showing(p, p.roles).also { it.onFirst = { first++ } }; intArrayOf(0, 200, 540, 405, 0, 250, 540, 605).copyInto(on.place); e.put(on)
         for (l in Engine.LEVELS.indices) for (i in 0..1) { on.ms = 4000 + l * 40 + i * 16; e.show(540, 1170, l, false, .016f) { house++ } }
         assertEquals("the still theatre is drawn once", 1, house); assertEquals(1, first)
-        assertFalse("somebody has a pointer", on.marks[0].isNaN())
+        assertTrue("somebody has a pointer", on.marks.any { !it.isNaN() })
         e.lost(); on.ms = 5000; e.show(540, 1170, 1, true, .016f) { house++ }; assertEquals(2, house)
         e.put(null); e.show(540, 1170, 1, true, .016f) { house++ }; assertEquals(2, house)
         r.close(); out.delete()

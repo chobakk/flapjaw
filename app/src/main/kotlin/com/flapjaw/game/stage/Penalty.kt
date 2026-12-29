@@ -159,7 +159,7 @@ class Penalty : Play(*CUES) {
         a.here.jump(if (t in KICK..27.8f) 0f else 1f); a.scale = 1f
         when {
             t < 4.4f -> { a.stand(-2.1f, 0f, .7f, .45f); a.arm(0, 1.1f, 2.15f + .12f * sin(t * 7f), .4f, .3f + .3f * sin(t * 7f)); a.arm(1, .72f, .62f, .25f, 1.9f); a.face(.04f, -.1f, .62f, .9f); a.yaw.to = .5f * sin(t * 1.9f); a.nod.to = -.14f }
-            t < 8.5f -> { a.stand(-1.30f, 0f, -.35f, .40f); val say = during(t, 4.6f, 6.3f, .15f); val c = sin(t * 5.2f); a.arm(0, .78f, .62f, .2f, 1.9f); a.arm(1, .55f + .16f * c, 2.75f + .10f * cos(t * 5.2f), .95f, -.35f + .2f * c, .2f); a.face(.05f, -.12f, .52f, .95f); a.nod.to = -.16f; a.bow.to = -.08f; a.yaw.to = -.38f + .28f * sin(t * 1.7f + 1f); a.gazeX.to = .3f * sin(t * 2.3f); a.roll.to = .10f * sin(t * 2.1f)
+            t < 8.5f -> { a.stand(-1.30f, 0f, -.35f, .40f); val say = during(t, 4.6f, 6.3f, .15f); val c = sin(t * 5.2f); a.arm(0, .78f, .62f, .2f, 1.9f); a.arm(1, 1.0f + .14f * c, 2.75f + .10f * cos(t * 5.2f), .95f, -.35f + .2f * c, .2f); a.face(.05f, -.12f, .52f, .95f); a.nod.to = -.16f; a.bow.to = -.08f; a.yaw.to = -.38f + .28f * sin(t * 1.7f + 1f); a.gazeX.to = .3f * sin(t * 2.3f); a.roll.to = .10f * sin(t * 2.1f)
                 val wink = during(t, 5.75f, 6.05f, .06f); a.lid[1].to = mix(a.lid[1].to, -.5f, wink); a.browY[0].to += .10f * wink; a.roll.to += .10f * wink; a.squash.to = .04f * say * sin(t * 6f); if (t > 6.5f) { a.watch(-.05f, .5f, .8f, .8f); a.face(-.08f, -.4f, .7f, .7f) } }
             t < 14.3f -> { a.stand(.15f * sin(t * 1.3f) + if (t > 12.65f) -1.4f else .35f, 0f, runUp(t), PI1); a.march(-runUp(t), 1f, 1.1f); val s = sin(a.pace); a.nod.to = -.10f; a.face(.06f, -.15f, .68f, .9f); a.watch(0f, 1.6f, -8f, .5f)
                 a.arm(0, .95f, 1.25f + .2f * s, .75f, .5f); a.arm(1, .95f, 1.75f + .12f * sin(t * 12f), .75f, .1f, .3f * sin(t * 12f)); a.bow.to = -.06f }
@@ -299,11 +299,11 @@ class Penalty : Play(*CUES) {
     private fun lights(f: Frame, t: Float, n: Int) {
         // From the subject to the camera, and what is right in the picture
         val dx = if (n == 12) -1f else 0f; val dz = if (n == 12) 0f else if (turned(n)) -1f else 1f; val rx = dz; val rz = -dx
-        var x = f.at[0]; var y = 1f; var z = f.at[2]; var reach = 5.2f; var high = 9f; var side = 5f; var cone = 3.2f
-        when (n) { 0 -> { x = 0f; z = -1.5f; reach = 9f; cone = 16f }; 1 -> { x = 2.3f; z = -1f; reach = 4f }; 2, 3 -> { x = -.5f; z = .2f; reach = 3.2f; high = 7f }; 5 -> { x = 0f; z = runUp(t) - 1f; reach = 5f; high = 6f }; 6 -> { x = .7f; z = .5f }; 7 -> { y = TOPY; z = TOPZ; reach = 6f; high = 5f; cone = 16f }; 8 -> { x = 0f; z = .6f; reach = 3f }; 10 -> { x = 0f; z = charge(t); reach = 4.5f; high = 5f }; 12 -> { x = 0f; z = 1.6f; reach = 4f; high = 6f }
+        var x = f.at[0]; var y = 1f; var z = f.at[2]; var reach = 5.2f; var high = 9f; var side = 5f; var cone = 3.2f; var away = 10f
+        when (n) { 0 -> { x = 0f; z = -1.5f; reach = 9f; cone = 9f; away = 50f; high = 45f }; 1 -> { x = 2.3f; z = -1f; reach = 4f }; 2, 3 -> { x = -.5f; z = .2f; reach = 3.2f; high = 7f }; 5 -> { x = 0f; z = runUp(t) - 1f; reach = 5f; high = 6f }; 6 -> { x = .7f; z = .5f }; 7 -> { y = TOPY; z = TOPZ; reach = 6f; high = 16f; away = 24f; cone = 16f }; 8 -> { x = 0f; z = .6f; reach = 3f }; 10 -> { x = 0f; z = charge(t); reach = 4.5f; high = 5f }; 12 -> { x = 0f; z = 1.6f; reach = 4f; high = 6f }
             // Up there the lamps are beside the ball, and its shadow falls on nothing
             13 -> { x = 0f; y = height(t); z = along(t); reach = 2.5f; high = 4f; side = 12f; cone = 9f }; 14 -> { x = 0f; y = height(t); z = along(t); reach = 2.5f; high = 3f; side = 8f; cone = 9f }; 16, 17 -> { x = .2f; z = -6.8f; reach = 7f }; 19 -> { x = -.2f; z = -6.5f; reach = 6f } }
-        f.key(x + dx * 10f + rx * side, y + high, z + dz * 10f + rz * side, x, y, z, reach, 0xFFFFF1DC.toInt(), 1.75f, cone); if (n == 13 || n == 14) f.lamps.v[7] = 0f
+        f.key(x + dx * away + rx * side, y + high, z + dz * away + rz * side, x, y, z, reach, 0xFFFFF1DC.toInt(), 1.75f, cone); if (n == 13 || n == 14) f.lamps.v[7] = 0f
         f.rim(4, -.8f * rx - .6f * dx, .28f, -.6f * dz - .8f * rz, 0xFF66CCFF.toInt(), 2.4f, 2f); f.rim(6, .8f * rx - .6f * dx, .30f, -.6f * dz + .8f * rz, 0xFFFFA86A.toInt(), 2.0f, 2f)
         f.soft(0xFF5E7CF0.toInt(), .24f, 0xFF3C9A48.toInt(), .20f, -.5f * rx + .7f * dx, .35f, .7f * dz - .5f * rz, 0xFFA8BAFF.toInt(), .24f)
         if (n == 8) f.lamp(0, 3.2f, TOPY + 3.2f, TOPZ - 4.5f, 5f, 0xFFFFE2B0.toInt(), 2.4f)
