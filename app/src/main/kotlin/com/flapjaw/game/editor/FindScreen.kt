@@ -111,7 +111,7 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
 
     private fun working(): View {
         val making = step == Step.MAKE
-        val todo = Todo(this, (if (making) listOf("own.make_cut", "own.make_hush", "own.make_who", "own.make_save") else listOf("own.step_look", "own.step_cuts", "own.step_people")).map { T(it) }); list = todo
+        val todo = Todo(this, (if (making) listOf("own.make_cut", "own.make_who", "own.make_hush", "own.make_save") else listOf("own.step_look", "own.step_cuts", "own.step_people")).map { T(it) }); list = todo
         val pic = still(if (making) shown else early.firstOrNull()); window = pic
         // Somebody to keep you company in front of the screen
         val screen = FrameLayout(act).apply { addView(pic, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)); addView(PuppetView(act, C.TOMATO, 1, chatter = true, spot = true), FrameLayout.LayoutParams(act.dp(92), act.dp(92), Gravity.BOTTOM or Gravity.END)) }
@@ -173,7 +173,7 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
     override fun onHide() = closeSheet()
     override fun closed() { super.closed(); turn++; uri?.let { if (it.scheme == "file") File(it.path!!).delete() } } // our copy, see MediaKit.local
 
-    private companion object { /** Where the four steps of making begin, see [OwnVideo.make] and [Importer.run]. */ val PARTS = floatArrayOf(0f, 0.27f, 0.54f, 0.9f, 1.01f) }
+    private companion object { /** Where the four steps of making begin, see [OwnVideo.make] and [Importer.run]. */ val PARTS = floatArrayOf(0f, 0.27f, 0.675f, 0.9f, 1.01f) }
 }
 
 fun Screen.people(n: Int) = if (n == 0) T("own.quiet") else if (n == 1) T("own.people_1") else T("own.people_n", n)

@@ -24,7 +24,7 @@ interface Source {
 /**
  * Finds the scenes of a video that are fun to dub: two to four people taking turns, with pauses, from cut to cut.
  *
- * What is looked at: up to 600 pictures spread over the whole video. Up to 30 minutes are listened to from start to end.
+ * What is looked at: up to 600 pictures spread over the whole video. Up to 36 minutes are listened to from start to end.
  * Of longer videos, and on slow phones, 10 seconds are heard every now and then (every 40 s in a two-hour film), and a
  * minute around each of the six liveliest places. Exact cuts are only looked for where a scene could begin or end.
  */
@@ -99,7 +99,7 @@ object Scout {
         val t = System.nanoTime(); val first = at(0, 6) { step(0f) }; val each = (System.nanoTime() - t) / 6e6f
         val can = min(180f, 45_000 / max(1f, each)).toInt().coerceAtLeast(24); val all = (total + LISTEN - 1) / LISTEN
         if (all <= 6) return listOfNotNull(first)
-        if (all <= can) {
+        if (all <= can + 6 * PLACES) { // the places below cost as much
             val l = arrayListOf(first); for (f in 6 * LISTEN until total step 6 * LISTEN) { step(f.toFloat() / total); l += at(f, 6) { step(f.toFloat() / total) } }
             // Put together again; a part that couldn't be read is silence
             val c = total / CELL; val who = ByteArray(c); val loud = FloatArray(c) { -90f }
@@ -143,7 +143,7 @@ object Scout {
                 val cells = r[j].to - r[i].from; val len = max(cells * CELL + 1200, MIN_MS) / 1000f
                 val share = (talk[r[j].to] - talk[r[i].from]) * CELL / 1000f / len; val turns = changes(s.who, r, r[i].from, r[j].to) * 10 / len; val over = both[r[j].to] - both[r[i].from]
                 val rest = (i until j).maxOfOrNull { gap(it + 1) } ?: 0; val alone = (i..j).maxOf { r[it].to - r[it].from } * CELL
-                val score = 1.2f * hill(share, 0.25f, 0.5f, 0.85f, 1f) + min(1f, turns / 3) + 0.3f * hill(len, 6f, 14f, 32f, 44f) - 2f * over / cells - 0.5f * ((rest - 4000) / 6000f).coerceIn(0f, 1f) -
+                val score = 1.2f * hill(share, 0.25f, 0.5f, 0.85f, 1f) + min(1f, turns / 3) + 0.7f * hill(len, 6f, 20f, 36f, 46f) - 2f * over / cells - 0.5f * ((rest - 4000) / 6000f).coerceIn(0f, 1f) -
                     0.3f * ((alone - 9000) / 10_000f).coerceIn(0f, 1f) - 0.4f * noisy(s, r, r[i].from, r[j].to) + (if (known.any { it in lo..a }) 0.1f else 0f) + (if (known.any { it in b..hi }) 0.1f else 0f)
                 out += Spot(max(lo, a - 4000)..max(lo, a - 50), min(hi, b + 50)..min(hi, b + 4000), a, b, score)
             }
@@ -181,7 +181,7 @@ object Scout {
         val talk = Speakers.turns(k.heard, k.who, k.count).map { Speakers.lines(it, b - a, k.cuts) }.filter { it.isNotEmpty() }.sortedBy { it[0].startMs }; if (talk.isEmpty()) return null
         val all = talk.flatMapIndexed { i, l -> l.map { i to it } }.sortedBy { it.second.startMs }; val turns = all.zipWithNext().count { (p, q) -> p.first != q.first } * 10_000f / (b - a)
         val fit = when (talk.size) { 1 -> 0.45f; 2, 3 -> 1f; 4 -> 0.95f; else -> 0.8f }
-        return Scene(a, b, talk.size, talk, still(pics, a, b, all.map { it.second }), (fit * (0.6f * (p.score / 2.5f).coerceIn(0f, 1f) + 0.4f * min(1f, turns / 3))).coerceIn(0.01f, 1f))
+        return Scene(a, b, talk.size, talk, still(pics, a, b, all.map { it.second }), (fit * (0.6f * (p.score / 2.9f).coerceIn(0f, 1f) + 0.4f * min(1f, turns / 3))).coerceIn(0.01f, 1f))
     }
 
     // ---- by the picture ----
