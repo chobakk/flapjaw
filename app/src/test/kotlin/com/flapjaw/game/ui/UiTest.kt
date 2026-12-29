@@ -268,7 +268,7 @@ class UiTest {
         start("w-"); val pic = DrawnPicture(act, com.flapjaw.game.scenes.SceneBook.scenes[0].clip); pic.show(5000, false, null, -1); pic.view.layout(0, 0, 400, 300)
         fun shot(chip: Boolean): IntArray { val b = android.graphics.Bitmap.createBitmap(400, 300, android.graphics.Bitmap.Config.ARGB_8888); pic.view.draw(object : android.graphics.Canvas(b) { override fun isHardwareAccelerated() = chip }); return IntArray(400 * 300).also { b.getPixels(it, 0, 400, 0, 0, 400, 300) } }
         val want = shot(false); assertEquals("a plain card at first", 1, shot(true).toSet().size)
-        var got = shot(true); for (i in 0..600) { if (got.contentEquals(want)) break; Thread.sleep(50); ShadowLooper.idleMainLooper(); got = shot(true) }
+        var got = shot(true); for (i in 0..600) { if (got.contentEquals(want)) break; Thread.sleep(50); ShadowLooper.idleMainLooper(45, TimeUnit.MILLISECONDS); got = shot(true) }
         assertArrayEquals(want, got)
     }
 
