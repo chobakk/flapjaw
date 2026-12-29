@@ -271,8 +271,8 @@ class RecordScreen(g: Game) : GameScreen(g) {
 }
 
 /** On a shared phone nothing secret shows until the right person says they hold it. */
-fun GameScreen.handOver(p: Player, more: String, onTap: () -> Unit): View = column(head(""), Poster(act, T("gate.title", p.name), 64, C.WHITE, 3, true), face(p, chatter = true, spot = true).fill(),
-    text(more, 18, bold = true).centered(), button(T("gate.go", p.name), C.INK, 28, onTap = onTap))
+fun GameScreen.handOver(p: Player, more: String, onTap: () -> Unit): View = page(head(""), column(Poster(act, T("gate.title", p.name), 64, C.WHITE, 3, true), face(p, chatter = true, spot = true).fill(),
+    text(more, 18, bold = true).centered(), pad = 0), button(T("gate.go", p.name), C.INK, 28, onTap = onTap))
 
 fun T.count(i: Int): String = "%d".format(locale, i)
 fun android.widget.TextView.centered() = apply { textAlignment = View.TEXT_ALIGNMENT_CENTER }

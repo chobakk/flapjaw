@@ -330,7 +330,7 @@ fun Screen.tag(s: String, fill: Int = C.WHITE, sp: Int = 16): TextView = text(s,
 }
 
 fun Screen.square(glyph: String, label: String, fill: Int = C.WHITE, enabled: Boolean = true, onTap: () -> Unit): Button =
-    button(glyph, fill, 22, enabled, onTap).apply { contentDescription = label; setPadding(0, 0, act.dp(3), act.dp(3)); minWidth = 0; minimumWidth = 0; minHeight = act.dp(48); minimumHeight = act.dp(48) }.size(50, 50)
+    button(glyph, fill, 22, enabled, onTap).glyph(label).apply { minWidth = 0; minimumWidth = 0; minHeight = act.dp(48); minimumHeight = act.dp(48) }.size(50, 50)
 
 /** Puppet and line of text while something slow happens. */
 fun Screen.busy(s: String, color: Int = C.INK): View = column(PuppetView(act, C.PLAYERS[2], 2, true).size(110, 110).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER },
@@ -339,14 +339,20 @@ fun Screen.busy(s: String, color: Int = C.INK): View = column(PuppetView(act, C.
 /** A ticket over the page. Tapping outside or going back closes it. */
 fun Screen.sheet(build: (close: () -> Unit) -> LinearLayout) {
     shut()
-    val shade = FrameLayout(act).apply { tag = "sheet"; setBackgroundColor(0xCC1C1633.toInt()); setOnClickListener { act.root.removeView(this) } }
-    val box = build { act.root.removeView(shade) }.apply { isClickable = true }
-    val hold = scroll(FrameLayout(act).apply { addView(box, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER)); setOnClickListener { act.root.removeView(shade) } })
+    // The page below is out of reach for TalkBack too, and the area around the ticket is no nameless button
+    act.root.getChildAt(0)?.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+    val shade = FrameLayout(act).apply { tag = "sheet"; setBackgroundColor(0xCC1C1633.toInt()); setOnClickListener { shut() }; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+    val box = build { shut() }.apply { isClickable = true }
+    val hold = scroll(FrameLayout(act).apply { addView(box, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER)); setOnClickListener { shut() }; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO })
     shade.addView(hold, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { val m = act.dp(22); setMargins(m, m, m, m) })
     act.root.addView(shade)
 }
 /** Closes an open sheet; false if there was none. */
-fun Screen.shut(): Boolean = act.root.findViewWithTag("sheet")?.let { act.root.removeView(it); true } ?: false
+fun Screen.shut(): Boolean {
+    val s = act.root.findViewWithTag("sheet") ?: return false
+    act.hideKeyboard(); act.root.removeView(s); act.root.getChildAt(0)?.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+    return true
+}
 
 fun Screen.ask(question: String, note: String, yes: String, onYes: () -> Unit) = sheet { close ->
     panel(title(question, 30), text(note), button(yes, C.INK) { close(); onYes() }, button(T("app.cancel")) { close() }, gap = 14)

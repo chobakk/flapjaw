@@ -33,11 +33,23 @@ object MediaKit {
     fun probe(f: File): VideoInfo? = probe { it.setDataSource(f.path) }
     fun probe(ctx: Context, uri: Uri): VideoInfo? = probe { it.setDataSource(ctx, uri, null) }
 
+    /** [uri], or a copy of it when the app it comes from only streams it (cloud storage): a pipe can't be read twice or jumped around in. */
+    fun local(ctx: Context, uri: Uri, step: () -> Unit): Uri {
+        val copy = File(ctx.cacheDir, "picked"); copy.delete()
+        val fd = ctx.contentResolver.openAssetFileDescriptor(uri, "r") ?: throw IOException("no file")
+        if (fd.parcelFileDescriptor.statSize >= 0) { fd.close(); return uri }
+        val from = object : java.io.FilterInputStream(fd.createInputStream()) { override fun read(b: ByteArray, at: Int, n: Int): Int { step(); return super.read(b, at, n) } }
+        var ok = false
+        try { ok = from.use { ClipStore.copy(it, copy, ctx.cacheDir.usableSpace - MAX_VIDEO_BYTES) } } finally { if (!ok) copy.delete() }
+        if (!ok) throw IOException("empty or too long")
+        return Uri.fromFile(copy)
+    }
+
     private fun probe(open: (MediaExtractor) -> Unit): VideoInfo? {
         val ex = MediaExtractor()
         try {
             open(ex)
-            val f = ex.getTrackFormat(track(ex, "video/").also { if (it < 0) return null })
+            val f = pictures(ex, track(ex, "video/").also { if (it < 0) return null })
             val w = f.getInteger(MediaFormat.KEY_WIDTH); val h = f.getInteger(MediaFormat.KEY_HEIGHT)
             if (min(w, h) < 32 || max(w, h) > 4096) return null
             val ms = if (f.containsKey(MediaFormat.KEY_DURATION)) f.getLong(MediaFormat.KEY_DURATION) / 1000 else return null
@@ -47,6 +59,10 @@ object MediaKit {
     }
 
     private fun track(ex: MediaExtractor, kind: String) = (0 until ex.trackCount).firstOrNull { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME).orEmpty().startsWith(kind) } ?: -1
+    /** Few phones decode Dolby Vision, but what iPhones and others film is HEVC with extras, which plays as plain HEVC. */
+    private fun pictures(ex: MediaExtractor, t: Int) = ex.getTrackFormat(t).apply { if (getString(MediaFormat.KEY_MIME) == "video/dolby-vision") setString(MediaFormat.KEY_MIME, "video/hevc") }
+    /** Halves 50 and 60 pictures a second, which would double the file for nothing; leaves 30 and less alone. */
+    fun keep(atUs: Long, lastUs: Long) = atUs - lastUs >= 25_000
     private fun int(f: MediaFormat, key: String, other: Int) = if (f.containsKey(key)) f.getInteger(key) else other
 
     /**
@@ -69,7 +85,7 @@ object MediaKit {
         val ex = MediaExtractor(); var mux: MediaMuxer? = null
         try {
             ex.setDataSource(ctx, uri, null)
-            val t = track(ex, "video/"); val fmt = ex.getTrackFormat(t)
+            val t = track(ex, "video/"); val fmt = pictures(ex, t)
             ex.selectTrack(t); ex.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             val first = ex.sampleTime; if (first < 0) throw IOException("no frames")
             val base = min(first, startUs)
@@ -104,7 +120,7 @@ object MediaKit {
         val ex = MediaExtractor(); var dec: MediaCodec? = null; var enc: MediaCodec? = null; var mux: MediaMuxer? = null; var surface: Surface? = null
         try {
             ex.setDataSource(ctx, uri, null)
-            val t = track(ex, "video/"); val fmt = ex.getTrackFormat(t)
+            val t = track(ex, "video/"); val fmt = pictures(ex, t)
             ex.selectTrack(t); ex.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             enc = MediaCodec.createEncoderByType("video/avc")
             enc.configure(MediaFormat.createVideoFormat("video/avc", info.width, info.height).apply {
@@ -119,7 +135,7 @@ object MediaKit {
             fmt.setInteger("color-transfer-request", 3) // API 31, ignored before: turn HDR into ordinary colour
             dec = MediaCodec.createDecoderByType(info.mime); dec.configure(fmt, surface, null, 0); dec.start()
             mux = MediaMuxer(out.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4); if (info.rotation != 0) mux.setOrientationHint(info.rotation)
-            val b = MediaCodec.BufferInfo(); var to = -1; var fed = false; var drawn = false; var bytes = 0L; var done = 0f; var alive = SystemClock.elapsedRealtime()
+            val b = MediaCodec.BufferInfo(); var to = -1; var fed = false; var drawn = false; var shownUs = -1_000_000L; var bytes = 0L; var done = 0f; var alive = SystemClock.elapsedRealtime()
             while (true) {
                 if (!fed) { val i = dec.dequeueInputBuffer(0); if (i >= 0) {
                     alive = SystemClock.elapsedRealtime()
@@ -130,7 +146,8 @@ object MediaKit {
                 if (!drawn) { val o = dec.dequeueOutputBuffer(b, 5_000); if (o >= 0) {
                     alive = SystemClock.elapsedRealtime()
                     val last = b.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0 || b.presentationTimeUs >= endUs
-                    if (b.size > 0 && b.presentationTimeUs in startUs until endUs) dec.releaseOutputBuffer(o, (b.presentationTimeUs - startUs) * 1000) else dec.releaseOutputBuffer(o, false)
+                    val at = b.presentationTimeUs - startUs
+                    if (b.size > 0 && at in 0 until endUs - startUs && keep(at, shownUs)) { shownUs = at; dec.releaseOutputBuffer(o, at * 1000) } else dec.releaseOutputBuffer(o, false)
                     if (last) { enc.signalEndOfInputStream(); drawn = true }
                 } }
                 while (true) {

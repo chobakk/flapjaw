@@ -31,6 +31,7 @@ class LobbyScreen(g: Game) : GameScreen(g) {
         val rules = slot({ st.rules to session.isHost }) { rulesTicket() }
         val foot = slot({ Triple(session.isHost, st.players.isEmpty(), hostName) }) {
             hostButton(T("lobby.start"), "lobby.wait", enabled = st.players.isNotEmpty()) {
+                if (g.shared && field.text.isNotBlank()) add() // typed but not added yet
                 if (g.shared) memory.edit().putString("names", st.players.joinToString("\n") { it.name }).apply()
                 session.advance()
             }
@@ -87,7 +88,7 @@ class LobbyScreen(g: Game) : GameScreen(g) {
     private fun <V : View> V.centred(): V = apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER }
 
     private fun focus() { field.requestFocus(); act.getSystemService(android.view.inputmethod.InputMethodManager::class.java).showSoftInput(field, 0) }
-    private fun add() { val n = field.text.toString().trim(); if (n.isEmpty()) return focus(); field.setText(""); session.addPlayer(n) }
+    private fun add() { val n = field.text.toString().trim(); if (n.isEmpty()) return focus(); field.setText(""); if (st.players.size == MAX_PLAYERS - 1) act.hideKeyboard(); session.addPlayer(n) }
 
     private fun edit(p: Player) = naming(p.name, T("lobby.rename"), remove = { session.removePlayer(p.id) }.takeIf { st.players.size > 1 && (g.shared || session.localPlayers.size > 1) }) { session.renamePlayer(p.id, it) }
 

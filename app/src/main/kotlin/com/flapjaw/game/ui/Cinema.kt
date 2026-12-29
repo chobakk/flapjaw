@@ -11,6 +11,7 @@ import com.flapjaw.game.T
 import com.flapjaw.game.audio.*
 import com.flapjaw.game.model.*
 import com.flapjaw.game.play.loading
+import com.flapjaw.game.play.votesFor
 import java.io.File
 
 /** The screen, with the cast below it moving their jaws to their own voices. */
@@ -166,7 +167,7 @@ class PremiereScreen(g: Game) : GameScreen(g) {
             Step.FILM -> if (c == null || f == null) View(act) else Cinema(this, c, f, cast(f)) { finished() }.also { cinema = it }.view
             Step.CREDITS -> page(head(""), column(*(if (note.isEmpty()) emptyArray() else arrayOf<View>(tag(note, C.PINK))), if (c != null && f != null) credits(c, f, cast(f)) else View(act), pad = 0),
                 slot({ listOf(session.isHost, hostName, st.films.size, called) }) { control(listOfNotNull(
-                    if (index + 1 < st.films.size) button(T("premiere.next"), C.MUSTARD, 28) { show(index + 1) } else button(T("premiere.vote"), C.MUSTARD, 28) { session.openVoting() },
+                    if (index + 1 < st.films.size) button(T("premiere.next"), C.MUSTARD, 28) { show(index + 1) } else button(T(if (st.players.any { st.votesFor(it.id).isNotEmpty() }) "premiere.vote" else "premiere.on"), C.MUSTARD, 28) { session.openVoting() },
                     if (st.films.size > 1) row(*st.films.filter { it.index <= index }.map { x -> button(T("premiere.again.n", x.index + 1), sp = 18) { show(x.index) } }.toTypedArray(), gap = 8, even = true)
                     else button(T("premiere.again"), sp = 19) { show(index) })) })
         }

@@ -1,12 +1,17 @@
 package com.flapjaw.game
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.View
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
 import android.widget.FrameLayout
+import com.flapjaw.game.editor.ClipsScreen
 import com.flapjaw.game.play.Session
 import com.flapjaw.game.ui.HomeScreen
 import com.flapjaw.game.ui.Screen
@@ -26,7 +31,11 @@ class MainActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         root = FrameLayout(this)
         setContentView(root)
+        textSize = resources.configuration.fontScale
+        Updater.recall(this)
         go(HomeScreen(this))
+        // Not when Android brings back what it closed, or from the list of recent apps: that file was opened the first time
+        if (b == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) received(intent)
     }
 
     /** Open a screen on top; back returns here. */
@@ -48,16 +57,24 @@ class MainActivity : Activity() {
     }
 
     private fun show(s: Screen) {
+        hideKeyboard()
         root.layoutDirection = if (T.rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         root.removeAllViews()
         root.addView(s.build())
         s.shown()
     }
 
+    /** Call before a text field goes away: Android would leave the keyboard up. */
+    fun hideKeyboard() { (root.findFocus() as? EditText)?.let { getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(it.windowToken, 0) } }
+
     private fun <E> ArrayList<E>.removeLastOrNull(): E? = if (isEmpty()) null else removeAt(size - 1)
 
     @Deprecated("platform") override fun onBackPressed() { if (top?.backPressed() != true) back() }
-    override fun onPause() { top?.paused(); super.onPause() }
+    override fun onResume() { super.onResume(); Updater.resumed(this) }
+    override fun onPause() { Updater.paused(); top?.paused(); super.onPause() }
+
+    private var textSize = 1f
+    override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); if (c.fontScale != textSize) { textSize = c.fontScale; top?.refresh() } }
 
     // Permissions and pickers without androidx
     private val waiting = HashMap<Int, (Boolean) -> Unit>()
@@ -69,16 +86,33 @@ class MainActivity : Activity() {
         val c = nextCode++; waiting[c] = then; requestPermissions(arrayOf(permission), c)
     }
 
-    fun launch(i: Intent, then: (Intent?) -> Unit) { val c = nextCode++; results[c] = then; startActivityForResult(i, c) }
+    fun launch(i: Intent, then: (Intent?) -> Unit) { val c = nextCode++; results[c] = then
+        try { startActivityForResult(i, c) } catch (e: ActivityNotFoundException) { results.remove(c); then(null) } }
 
     override fun onRequestPermissionsResult(c: Int, p: Array<out String>, r: IntArray) {
         waiting.remove(c)?.invoke(r.isNotEmpty() && r[0] == PackageManager.PERMISSION_GRANTED)
     }
 
-    override fun onActivityResult(c: Int, r: Int, d: Intent?) { results.remove(c)?.invoke(if (r == RESULT_OK) d else null) }
+    override fun onActivityResult(c: Int, r: Int, d: Intent?) {
+        val ok = if (r == RESULT_OK) d else null
+        results.remove(c)?.let { return it(ok) }
+        // A picker can push the game out of a small phone's memory, and whoever asked is gone. A picked video tells what it was for.
+        val uri = ok?.data ?: return
+        if (contentResolver.getType(uri).orEmpty().startsWith("video/")) ClipsScreen(this).let { go(it); it.cut(uri) }
+    }
 
-    /** The system installer answers here during an update. */
-    override fun onNewIntent(i: Intent) { super.onNewIntent(i); Updater.installerAnswer(this, i) }
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); received(i) }
 
-    override fun onDestroy() { session?.leave(); super.onDestroy() }
+    /** A film file opened from another app, like a chat. */
+    private fun received(i: Intent) {
+        val uri = i.data ?: return; if (i.action != Intent.ACTION_VIEW) return
+        // Films must not change under a running game
+        if (session != null) { top?.toast(T("editor.game_on")); return }
+        home(); ClipsScreen(this).let { go(it); it.open(uri) }
+    }
+
+    override fun onDestroy() {
+        while (stack.isNotEmpty()) stack.removeAt(stack.size - 1).let { it.hide(); it.closed() }
+        session?.leave(); super.onDestroy()
+    }
 }

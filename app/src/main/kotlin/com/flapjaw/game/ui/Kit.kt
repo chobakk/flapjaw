@@ -79,7 +79,7 @@ abstract class Screen(val act: MainActivity) {
     private var frame: FrameLayout? = null
     var visible = false; private set
     fun build(): View = FrameLayout(act).also { frame = it; it.setBackgroundColor(color); it.addView(content(), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
-    fun refresh() { val f = frame ?: return; if (visible) { f.removeAllViews(); f.setBackgroundColor(color); f.addView(content(), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) } }
+    fun refresh() { val f = frame ?: return; if (visible) { act.hideKeyboard(); f.removeAllViews(); f.setBackgroundColor(color); f.addView(content(), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) } }
     fun shown() { visible = true; onShow() }
     fun hide() { if (visible) { visible = false; onHide() } }
     open fun onShow() {}
@@ -107,7 +107,20 @@ abstract class Screen(val act: MainActivity) {
     fun <V : View> V.stretch(): V = apply { layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f) }
     fun gap(): View = View(act).fill()
 
-    fun title(s: String, sp: Int = 44, color: Int = C.INK): TextView = TextView(act).apply {
+    /** A long name or a large text setting would break words in two; smaller letters read better. [size] is the wanted size in pixels. */
+    private fun TextView.wholeWords(size: Float, room: Int) {
+        val p = Paint(paint).apply { textSize = size }; val widest = text.split(' ').maxOf { p.measureText(it) }
+        val fit = if (widest > room) maxOf(size * room / widest * 0.98f, minOf(size, act.dp(12).toFloat())) else size
+        if (kotlin.math.abs(fit - textSize) > 0.5f) setTextSize(TypedValue.COMPLEX_UNIT_PX, fit)
+    }
+    fun title(s: String, sp: Int = 44, color: Int = C.INK): TextView = object : TextView(act) {
+        private var size = 0f
+        override fun onMeasure(w: Int, h: Int) {
+            if (size == 0f) size = textSize
+            if (MeasureSpec.getMode(w) != MeasureSpec.UNSPECIFIED) wholeWords(size, MeasureSpec.getSize(w) - paddingLeft - paddingRight)
+            super.onMeasure(w, h)
+        }
+    }.apply {
         text = s; typeface = Fonts.display(act); setTextColor(color); setTextSize(TypedValue.COMPLEX_UNIT_SP, sp.toFloat()); setLineSpacing(0f, 0.82f); includeFontPadding = false
         textAlignment = View.TEXT_ALIGNMENT_VIEW_START
     }
@@ -137,16 +150,14 @@ abstract class Screen(val act: MainActivity) {
     fun panel(vararg v: View, fill: Int = C.WHITE, gap: Int = 8): LinearLayout = column(*v, gap = gap, pad = 16).apply { background = Ticket(fill, act.dp(1).toFloat()) }
     /** Pick one of a few options; the chosen one is ink. */
     fun choice(labels: List<String>, selected: Int, onPick: (Int) -> Unit): LinearLayout =
-        row(*labels.mapIndexed { i, l -> button(l, if (i == selected) C.INK else C.WHITE, 17) { onPick(i) }.apply { isSelected = i == selected } }.toTypedArray(), gap = 6, even = true)
+        row(*labels.mapIndexed { i, l -> button(l, if (i == selected) C.INK else C.WHITE, 17) { onPick(i) }.apply {
+            isSelected = i == selected; setPadding(act.dp(6), act.dp(8), act.dp(9), act.dp(10))
+            wholeWords(textSize, (act.resources.displayMetrics.widthPixels - act.dp(40)) / labels.size - act.dp(21))
+        } }.toTypedArray(), gap = 6, even = true)
+    /** A sign instead of words, in a box of fixed size; so it doesn't grow with the text size. */
+    fun Button.glyph(label: String, size: Int = 22): Button = apply { contentDescription = label; setTextSize(TypedValue.COMPLEX_UNIT_DIP, size.toFloat()); setPadding(0, 0, act.dp(3), act.dp(4)) }
+    fun back(): View = button(if (T.rtl) "→" else "←") { act.onBackPressed() }.glyph(T("app.back")).size(56, 56)
     /** Back arrow plus title. */
-    fun bar(s: String): View = row(button(if (T.rtl) "→" else "←", sp = 22) { act.onBackPressed() }.apply { contentDescription = T("app.back") }.size(56, 56), title(s, 34).stretch(), gap = 14)
-    /** Yes/no question over the current screen. */
-    fun confirm(question: String, yes: String, no: String = T("app.cancel"), onYes: () -> Unit) {
-        val f = frame ?: return
-        val shade = FrameLayout(act).apply { setBackgroundColor(0xCC1C1633.toInt()); isClickable = true }
-        val box = panel(title(question, 28), button(yes, C.INK) { f.removeView(shade); onYes() }, button(no) { f.removeView(shade) }, gap = 14)
-        shade.addView(box, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER).apply { val m = act.dp(24); setMargins(m, m, m, m) })
-        f.addView(shade)
-    }
+    fun bar(s: String): View = row(back(), title(s, 34).stretch(), gap = 14)
     fun toast(s: String) = Toast.makeText(act, s, Toast.LENGTH_LONG).show()
 }

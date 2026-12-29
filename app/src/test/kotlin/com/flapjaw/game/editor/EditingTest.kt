@@ -54,4 +54,8 @@ class EditingTest {
         for (bad in listOf("", "[]", "{}", """{"lengthMs":-5,"roles":[]}""", """{"lengthMs":5000,"roles":[{"name":"a"}]}""", """{"lengthMs":5000,"roles":{}}""")) assertTrue(bad, runCatching { ClipJson.read(bad) }.isFailure)
         assertTrue(clean("abc😀", 4) == "abc")
     }
+    @Test fun fastVideosLoseEverySecondPicture() {
+        fun left(fps: Int): Int { var last = -1_000_000L; var n = 0; for (i in 0 until fps) { val t = i * 1_000_000L / fps; if (MediaKit.keep(t, last)) { last = t; n++ } }; return n }
+        assertEquals(listOf(24, 25, 30, 25, 30), listOf(24, 25, 30, 50, 60).map { left(it) })
+    }
 }

@@ -34,8 +34,9 @@ class Game(val act: MainActivity, val session: Session, val shared: Boolean) : A
     private fun key() = session.state.let { if (it.phase == Phase.LOBBY) it.phase else it.phase to it.round }
 
     fun open() {
-        act.session = session; act.volumeControlStream = android.media.AudioManager.STREAM_MUSIC; session.listen(listener); act.application.registerActivityLifecycleCallbacks(this)
+        act.session = session; act.volumeControlStream = android.media.AudioManager.STREAM_MUSIC; act.application.registerActivityLifecycleCallbacks(this)
         act.home(); showing = key(); screen = make(); act.go(screen)
+        session.listen(listener) // last: the lobby adds the names from last time while it is being made
     }
 
     private fun make(): GameScreen = when (session.state.phase) {
