@@ -93,13 +93,13 @@ void main() {
   int pat = int(vB.w + .5); float rough = vA.a, felt = vC.x, metal = vC.y, glow = vC.w; vec3 base = vA.rgb; float ao = vSkin.x;
   vec3 w = abs(N); w = w*w; w /= w.x + w.y + w.z;
   float unit = vAt.w*.173; vec3 at = vAt.xyz;
-  vec4 fine = grain(at*mix(.75, 2.6, felt) + unit, w), wide = grain(at*.19 + unit, w);
+  vec4 fine = vec4(.5), wide = fine; if (pat != 5) { fine = grain(at*mix(.75, 2.6, felt) + unit, w); if (pat != 6) wide = grain(at*.19 + unit, w); }
 
   if (pat == 1) base = mix(base, vB.rgb, smoothstep(-.12, .12, sin(at.y*24.0)));
   else if (pat == 2) { vec2 g = vec2(atan(at.x, at.z)*2.55 + floor(at.y*4.6)*.5, at.y*4.6); g = fract(g) - .5; base = mix(base, vB.rgb, smoothstep(.27, .22, length(g))); }
   else if (pat == 3) {
     vec3 e = normalize(at); float a = acos(clamp(e.z, -1.0, 1.0));
-    float ray = texture(uNoise, vec2(atan(e.y, e.x)*.32, a*.12)).a;
+    float ray = texture(uNoise, vec2(atan(e.y, e.x + 1e-5)*.32, a*.12)).a;
     vec3 iris = vB.rgb*mix(.35, 1.75, smoothstep(.30, .60, a))*(.75 + .5*ray)*(1.0 + .7*smoothstep(.25, -.55, e.y));
     base = mix(vec3(.93, .90, .87), vec3(.86, .60, .54), smoothstep(.9, 1.7, a)*.6);
     base = mix(iris, base, smoothstep(.645, .685, a)); base = mix(base, base*.25, smoothstep(.055, .0, abs(a - .655)));
@@ -136,19 +136,19 @@ void main() {
   c += base*uL[11].rgb*pow(clamp(dot(N, uL[10].xyz)*.5 + .5, 0.0, 1.0), 2.0)*mix(.45, 1.0, ao);
   c += base*mix(uL[9].rgb, uL[8].rgb, N.y*.5 + .5)*ao*ao*1.15;
   float r1 = pow(clamp(dot(N, uL[4].xyz)*.72 + .28, 0.0, 1.0), 2.0)*pow(edge, uL[4].w), r2 = pow(clamp(dot(N, uL[6].xyz)*.72 + .28, 0.0, 1.0), 2.0)*pow(edge, uL[6].w);
-  if (pat != 6 && pat != 5) c += (uL[5].rgb*r1 + uL[7].rgb*r2)*(base*.7 + .3)*mix(1.25, 1.5, felt)*mix(.5, 1.0, ao);
+  if (pat < 4 || pat > 6) c += (uL[5].rgb*r1 + uL[7].rgb*r2)*(base*.7 + .3)*mix(1.25, 1.5, felt)*mix(.5, 1.0, ao);
   if (pat == 6) { float e = edge*edge; c = c*(.35 + .35*NV) + vB.rgb*(uL[2].rgb*lit*1.2 + uL[8].rgb*.6)*(e*e*1.5 + e*.25)*(.7 + .6*fine.a); }
   else c += base*felt*(uL[2].rgb*lit*.55 + uL[8].rgb*.5)*pow(edge, 2.2)*(.6 + .8*fine.a);
 
   float f0 = mix(.045, 1.0, metal), F = f0 + (1.0 - f0)*pow(edge, 5.0)*(1.0 - rough*.75);
-  vec3 R = reflect(-V, N); vec3 mirror = hall(R, L, rough)*(pat == 3 ? .45 : 1.0);
+  vec3 R = reflect(-V, N); vec3 mirror = pat == 6 ? vec3(0.0) : hall(R, L, rough)*(pat == 3 ? .45 : 1.0);
   float open = mix(ao*ao, 1.0, .12)*mix(1.0, .35 + .65*dark*smoothstep(-.4, .3, NL), .75)*mix(.35, 1.0, cone);
   c = mix(c, c*.12, metal);
   c += mirror*F*open*mix(vec3(1.0), base*1.5, metal)*(1.0 - felt*.85)*(pat == 5 ? 1.0 : 2.6);
   if (pat == 3) { float s = smoothstep(.958, .970, dot(R, normalize(L + vec3(-.06, .08, .30)))); c = mix(c, vec3(5.0, 4.8, 4.4), s*open); c += vec3(.32, .36, .5)*smoothstep(.95, .985, dot(R, normalize(vec3(.42, -.42, .8))))*.8; }
   c += vA.rgb*glow*(pat == 10 ? .35 + .65*NV*NV : 1.0);
   /* Squeezed so that 10 bits hold bright lamps and dark corners; the last pass undoes it */
-  c = max(c, 0.0); c /= 1.0 + max(c.r, max(c.g, c.b));
+  c = min(max(c, 0.0), 60.0); c /= 1.0 + max(c.r, max(c.g, c.b));
   /* The boards are varnished: Engine draws the cast upside down below them first */
   outColor = vec4(sqrt(c), pat == 5 ? 1.0 - mix(.10, .62, pow(edge, 2.2))*(1.0 - rough*.8)*(1.15 - .5*fine.a) : 1.0);
 }"""

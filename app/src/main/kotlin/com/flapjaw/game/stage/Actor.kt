@@ -26,7 +26,9 @@ class Actor(val color: Int, val kind: Int, private val seed: Int) {
     var turned = 0f
     private var t = seed * 1.37f; private var since = 0f
 
-    private val all = ArrayList<Spring>()
+    /** Alone on stage: arms may reach out further. */
+    var alone = false
+    private val all = ArrayList<Spring>(); private val springs by lazy { all.toTypedArray() }
     private fun s(x: Float, w: Float, z: Float) = Spring(x, w, z).also { all.add(it) }
     private val squash = s(0f, 21f, .30f); private val lean = s(0f, 9f, .55f); private val bow = s(0f, 9f, .6f); private val twist = s(0f, 8f, .6f)
     private val yaw = s(0f, 11f, .55f); private val nod = s(0f, 12f, .5f); private val roll = s(0f, 9f, .5f); private val puff = s(0f, 24f, .35f)
@@ -42,22 +44,31 @@ class Actor(val color: Int, val kind: Int, private val seed: Int) {
 
     private var hop = 0f; private var hopV = 0f; private var crouch = 0f; private var power = 0f
     private var nextHop = 0f; private var nextBlink = 1f + seed * .4f; private var blink = 0f; private var nextLook = 0f; private var lookX = 0f; private var lookY = 0f
-    private var poked = 0f; private var hx = 0f; private var hy = 0f; private var hz = 0f; private var calm = false
+    private var poked = 0f; private var hx = 0f; private var hy = 0f; private var hz = 0f
     private val o = FloatArray(5)
     val height get() = hop
 
     private fun rnd(k: Float): Float { val a = sin(k * 12.9898f + seed * 78.233f) * 43758.547f; return a - floor(a) }
     private fun wave(hz: Float, more: Float = 0f) = sin((t * hz + more) * 2 * PI.toFloat())
 
+    /** Comes on: falls from the flies. */
+    fun drop(high: Float) { hop = high; hopV = 0f; here.x = .7f; here.to = 1f }
     fun leap(p: Float) { if (hop <= 0f && crouch <= 0f) { crouch = .11f; power = p } }
     /** Someone prodded it: a jump, eyes shut tight, a yelp. */
     fun poke() { poked = 1f; leap(4.4f); squash.v -= 5f; puff.v += 3f; roll.v += if (seed % 2 == 0) 5f else -5f }
 
     /** Settles at once in the pose that says most, for phones with motion off and pages that need the power. */
-    fun freeze() { calm = true; here.jump(here.to); x.jump(x.to); floor.jump(floor.to); z.jump(z.to); t = 2.05f + seed * .13f; since = 9f; hop = 0f; crouch = 0f; poked = 0f
-        for (i in 0 until 240) tick(1 / 120f, still = true); for (q in all) { q.x = q.to; q.v = 0f }; if (mood == Mood.CHEER) hop = .22f + .12f * (seed % 3); hx = lagX.x; calm = true }
+    fun freeze() { here.jump(1f); x.jump(x.to); floor.jump(floor.to); z.jump(z.to); t = 2.05f + seed * .13f; since = 9f; hop = 0f; crouch = 0f; poked = 0f; blink = 0f; lookX = 0f; lookY = 0f; bust = false
+        // Twice: first what the mood wants, then what that does to the loose things
+        for (n in 0..1) { tick(0f, still = true); for (q in springs) { q.x = q.to; q.v = 0f } }
+        if (mood == Mood.CHEER) hop = .22f + .12f * (seed % 3) }
 
-    fun step(dt: Float) { calm = false; var left = dt.coerceIn(0f, .06f); while (left > 1e-4f) { val d = minOf(left, 1 / 120f); tick(d, false); left -= d } }
+    private var bust = false
+    /** Only the head, holding still, mouth at height 0: for the sprites. The crown stays put so that eyes and jaw can be put together freely. */
+    fun face(jawOpen: Float, look: Float, shut: Float) { bust = true; mood = Mood.IDLE; here.jump(1f); x.jump(0f); z.jump(0f); floor.jump(-1.24f - f.chin * .93f); for (q in springs) q.jump(0f)
+        jaw.jump(jawOpen); tongue.jump(jawOpen); big.jump(1f); gazeX.jump(look); yaw.jump(.16f); roll.jump(-.03f); for (i in 0..1) { lid[i].jump(mix(f.lid, -.55f, shut)); low[i].jump(mix(.14f, .52f, shut)); browY[i].jump(.03f) }; browA.jump(f.brow) }
+
+    fun step(dt: Float) { bust = false; var left = dt.coerceIn(0f, .06f); while (left > 1e-4f) { val d = minOf(left, 1 / 120f); tick(d, false); left -= d } }
 
     private fun talk(): Float { // Bursts with rests, like the flat puppets
         val on = sin(t * 1.1f) + sin(t * 2.7f) > -.5f
@@ -79,13 +90,13 @@ class Actor(val color: Int, val kind: Int, private val seed: Int) {
             Mood.TALK -> { if (open < 0) mouth = if (still) .72f else talk(); val g = sin(t * 2.3f); val k = sin(t * 1.37f)
                 put(main, 1.12f + .10f * g, 1.02f + .24f * k, .72f, .75f + .3f * g, .1f); put(other, .98f, .62f + .12f * g, .55f, 1.9f, -.1f)
                 nod.to += -mouth * .10f + .05f * g; roll.to += .07f * k; twist.to += .10f * g; brow = .05f + mouth * .07f; bow.to += .05f }
-            Mood.WAVE -> { val s = if (still) .4f else sin(t * 9.5f); put(main, 1.52f + .10f * s, 1.92f, .55f, -.10f + .55f * s, .1f); smile = .55f; roll.to = -side * .13f; lean.to += side * -.04f; brow = .08f; if (open < 0) mouth = .46f + .1f * wave(.5f); squash.to = 0f }
+            Mood.WAVE -> { val s = if (still) .4f else sin(t * 9.5f); put(main, (if (alone) 1.52f else 1.32f) + .08f * s, 2.16f, .55f, -.10f + .55f * s, .1f); smile = .55f; roll.to = -side * .13f; lean.to += side * -.04f; brow = .08f; if (open < 0) mouth = .46f + .1f * wave(.5f); squash.to = 0f }
             Mood.CHEER -> { val s = if (still) 0f else sin(t * 11f + seed); put(0, 1.30f + .07f * s, 2.18f, .35f, .15f + .2f * s, 0f); put(1, 1.30f - .07f * s, 2.18f, .35f, .15f - .2f * s, 0f); smile = .8f; lids = 1.05f; brow = .13f; eyes = 1.05f; if (open < 0) mouth = .80f + .16f * wave(1.4f); nod.to = -.10f; gy = .2f
                 if (!still && since > nextHop) { nextHop = since + .62f + .16f * rnd(floor(since * 3)); leap(3.3f + 1.7f * rnd(floor(since * 5))); twist.v += (rnd(since) - .5f) * 7 } }
             Mood.SULK -> { put(0, .30f, .74f, .80f, 4.3f, .2f); put(1, .27f, .60f, .84f, 4.3f, .2f); smile = 0f; lids = .40f; brow = -.05f; angle = -.36f; nod.to = .24f; bow.to = .13f; yaw.to = side * .32f; gx = -side * .75f; gy = -.12f; roll.to = side * .05f; droop.to = .55f; squash.to = -.045f + breath * .012f; if (open < 0) mouth = 0f }
             Mood.NERVOUS -> { val j = if (still) 0f else sin(t * 47f) * .010f; val q = if (still) 0f else sin(t * 6.1f) * .05f; put(0, .19f + q * .4f, 1.12f + q, 1.02f, -.5f, .25f); put(1, .19f - q * .4f, 1.12f - q, 1.02f, -.5f, .25f)
                 x.x += j * .25f; roll.to = j * 2; lids = 1.06f; smile = 0f; angle = .42f; brow = .09f; eyes = 1.06f; if (open < 0) mouth = if (still) .16f else .10f + .07f * abs(sin(t * 24f)); bow.to = .06f; squash.to = -.035f; if (!still) gx = if (sin(t * 3.7f) + sin(t * 1.9f) > 0) .85f else -.85f; yaw.to = gx * .12f }
-            Mood.LISTEN -> { put(main, 1.34f, 1.72f, .50f, -.40f, 0f); roll.to = -side * .19f; yaw.to = -side * .16f; bow.to = .05f; gx = -side * .5f; gy = .08f; brow = .09f; smile = .25f; lids = 1f; nod.to = .03f + .05f * sin(t * 1.7f).let { it * it * it }; if (open < 0) mouth = 0f; twist.to = side * .14f }
+            Mood.LISTEN -> { put(main, 1.25f, 1.76f, .50f, -.40f, 0f); roll.to = -side * .19f; yaw.to = -side * .16f; bow.to = .05f; gx = -side * .5f; gy = .08f; brow = .09f; smile = .25f; lids = 1f; nod.to = .03f + .05f * sin(t * 1.7f).let { it * it * it }; if (open < 0) mouth = 0f; twist.to = side * .14f }
         }
         if (mood != Mood.SULK && mood != Mood.NERVOUS) squash.to = breath * .010f
         if (open > .05f && mood != Mood.CHEER) { brow += open * .06f; nod.to -= open * .06f }
@@ -106,7 +117,7 @@ class Actor(val color: Int, val kind: Int, private val seed: Int) {
         val shut = if (blink > 0) 1f else 0f
         for (i in 0..1) { lid[i].to = lids * (1 - shut) - shut * .55f - yelp * .9f; low[i].to = max(smile, mouth * .25f).coerceAtMost(.62f) * .75f + yelp * .5f + shut * .5f; browY[i].to = brow + if (kind == 7 && i == 1 && mood != Mood.SULK) .07f else 0f }
         browA.to = angle; big.to = eyes; gazeX.to = gx; gazeY.to = gy; jaw.to = mouth; tongue.to = mouth
-        for (q in all) q.step(d)
+        for (q in springs) q.step(d)
         jaw.x = jaw.x.coerceIn(-.02f, 1.12f)
         // ---- what the head's movement does to what hangs on it ----
         val nx = x.x * .8f - roll.x * 1.5f - lean.x * 2.4f + yaw.x * .25f; val ny = hop + squash.x * 1.3f; val nz = nod.x * 1.4f + bow.x * 2f - jaw.x * .10f
@@ -125,7 +136,7 @@ class Actor(val color: Int, val kind: Int, private val seed: Int) {
         val hs = 1 + squash.x * .55f + puff.x * .05f; val hw = 1 / sqrt(max(.4f, hs)); b.size(neck, hw, hs, hw); b.move(neck, 0f, f.chin * .93f, .06f)
         // The mouth opens both ways around the screws
         val gape = max(0f, jaw.x)
-        b.copy(neck, B.HEAD); hinge(B.HEAD, -gape * .24f); b.copy(neck, B.JAW); hinge(B.JAW, jaw.x * .46f)
+        b.copy(neck, B.HEAD); if (!bust) hinge(B.HEAD, -gape * .24f); b.copy(neck, B.JAW); hinge(B.JAW, jaw.x * if (bust) .55f else .46f)
         b.copy(B.JAW, B.TONGUE); b.turnX(B.TONGUE, -(tongue.x - jaw.x) * .5f - gape * .10f); b.move(B.TONGUE, 0f, gape * .02f, gape * .05f)
         for (i in 0..1) { val s = i * 2 - 1f; val e = B.EYE + i; val r = f.eye * big.x
             b.copy(B.HEAD, e); b.move(e, s * f.eyeX, f.eyeY, f.eyeZ); b.turnY(e, s * .10f); b.size(e, r)
@@ -154,6 +165,7 @@ class Actor(val color: Int, val kind: Int, private val seed: Int) {
                 else -> { m[c] = hx * 1.7f + droop.x * (i - .5f) * .8f; m[c + 1] = hz * 1.6f + droop.x * .8f; b.size(g, 1f, 1 + hy * .5f, 1f) }
             }
         }
+        if (bust) { b.size(B.BODY, 0f); b.size(B.TIE, 0f); for (i in 0..1) { b.size(B.ARM + i, 0f); b.size(B.HAND + i, 0f); b.size(B.FOOT + i, 0f) }; if (kind == 4) for (i in 0..1) b.size(B.GEAR + i, .95f, .86f, .95f) }
     }
     private fun hinge(b: Int, a: Float) { bones.move(b, 0f, 0f, Puppets.HINGE); bones.turnX(b, a); bones.move(b, 0f, 0f, -Puppets.HINGE) }
 }

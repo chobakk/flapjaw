@@ -37,7 +37,7 @@ class World(private val act: MainActivity) {
     var view: View? = null; private set
     private val gl get() = view as Stage?
     private val prefs = act.getSharedPreferences("stage", 0); private val moves = act.moves()
-    private var now: Show? = null; private var at: View? = null; private val place = IntArray(4); private val seen = IntArray(4)
+    @Volatile private var now: Show? = null; private var at: View? = null; private val place = IntArray(4); private val seen = IntArray(4)
     /** Written by the main thread every frame, read by the GL thread. */
     private val jaws = FloatArray(8) { -1f }
 
@@ -100,7 +100,16 @@ class World(private val act: MainActivity) {
 
         init {
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-            setEGLConfigChooser(8, 8, 8, 0, 0, 0); preserveEGLContextOnPause = true
+            preserveEGLContextOnPause = true; holder.setFormat(android.graphics.PixelFormat.RGBX_8888)
+            // Eight bits a colour and as little else as there is; the ready-made choosers don't ask for GLES 3
+            setEGLConfigChooser(object : EGLConfigChooser {
+                override fun chooseConfig(e: EGL10, d: EGLDisplay): EGLConfig {
+                    val list = arrayOfNulls<EGLConfig>(64); val n = IntArray(1); val v = IntArray(1)
+                    for (kind in intArrayOf(0x40, 4)) if (e.eglChooseConfig(d, intArrayOf(EGL10.EGL_RED_SIZE, 8, EGL10.EGL_GREEN_SIZE, 8, EGL10.EGL_BLUE_SIZE, 8, 0x3040, kind, EGL10.EGL_NONE), list, 64, n) && n[0] > 0)
+                        return list.take(n[0]).filterNotNull().minByOrNull { c -> intArrayOf(EGL10.EGL_RED_SIZE, EGL10.EGL_ALPHA_SIZE, EGL10.EGL_DEPTH_SIZE, EGL10.EGL_STENCIL_SIZE, EGL10.EGL_SAMPLES).sumOf { e.eglGetConfigAttrib(d, c, it, v); v[0] } }!!
+                    error("no way to draw")
+                }
+            })
             // GLSurfaceView would throw on its own thread without a context; an old one fails at our shaders, where we can catch it
             setEGLContextFactory(object : EGLContextFactory {
                 override fun createContext(e: EGL10, d: EGLDisplay, c: EGLConfig): EGLContext? {
@@ -124,7 +133,7 @@ class World(private val act: MainActivity) {
             // The sharpest screens get a slightly smaller picture that the display chip enlarges for free
             val s = minOf(w, h); if (s > 1080) post { holder.setFixedSize((w * 1080L / s).toInt(), (h * 1080L / s).toInt()) } else if (s > 0) post { holder.setSizeFromLayout() } }
 
-        private fun safe(job: () -> Unit) { if (!dead) try { job() } catch (e: Throwable) { dead = true; fail(e) } }
+        private inline fun safe(job: () -> Unit) { if (!dead) try { job() } catch (e: Throwable) { dead = true; fail(e) } }
         override fun onSurfaceCreated(g: GL10?, c: EGLConfig?) = safe { frames = 0; engine.start() }
         override fun onSurfaceChanged(g: GL10?, w: Int, h: Int) = safe { engine.level = pace.level; engine.resize(w, h); pace.rest() }
         override fun onDrawFrame(g: GL10?) = safe {

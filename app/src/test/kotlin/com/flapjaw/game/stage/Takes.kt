@@ -5,6 +5,7 @@ import java.io.File
 
 /** Shoots the theatre for tools/glview/see.sh: arguments are the output file, then takes by name (none = all). */
 object Takes {
+    private const val CELL = 900
     private val shapes = arrayOfNulls<Solid>(8)
     fun shape(k: Int) = shapes[k] ?: Puppets.build(k).also { shapes[k] = it }
     fun doll(k: Int, m: Mood = Mood.IDLE, step: Int = 0, jaw: (() -> Float)? = null) = Doll(C.PLAYERS[k], k, m, step, jaw)
@@ -17,10 +18,18 @@ object Takes {
         "eight" to { r, n -> r.canvas(540, 1170); val e = engine(r); e.level = 1; e.resize(540, 1170); e.aim(0f, -.05f, .96f, .62f); val s = Show(Place.JURY, C.LILAC, List(8) { doll(it, Mood.values()[it % 7]) }); e.show(s); run(e, 2f); shot(r, e, n) },
         "podium" to { r, n -> r.canvas(540, 1170); val e = engine(r); e.level = 1; e.resize(540, 1170); e.aim(0f, -.15f, .95f, .45f); e.show(Show(Place.PODIUM, C.TOMATO, listOf(doll(6, Mood.CHEER, 2), doll(3, Mood.CHEER, 3), doll(7, Mood.SULK, 1)))); run(e, 2f); shot(r, e, n) },
         "close" to { r, n -> r.canvas(1000, 1000); val e = engine(r); e.level = 0; e.resize(1000, 1000); for (k in 0..7) { e.aim(0f, -.35f, 1.4f, 1.15f); e.show(Show(Place.DRESSING, C.PLAYERS[(k + 4) % 8], listOf(doll(k)))); run(e, 1.7f); shot(r, e, "$n$k") } },
+        // Heads for assets/puppets: six openings of the jaw, then the eyes looking left to right and shut. view.js packs them
+        "faces" to { r, _ -> r.canvas(CELL, CELL); val e = engine(r); e.cutout = true; e.level = 0; e.resize(CELL, CELL)
+            for (k in 0..8) { val a = Actor(if (k == 8) C.TOMATO else C.PLAYERS[k], if (k == 8) 1 else k, 0)
+                for (j in 0..5) { a.face(j * .19f, 0f, 0f); e.portrait(a); shot(r, e, "face$k-$j") }
+                for ((i, g) in listOf(-1f, -.5f, .5f, 1f, 0f).withIndex()) { a.face(0f, g, if (i == 4) 1f else 0f); e.portrait(a); shot(r, e, "face$k-e$i") } } },
+        "enter" to { r, n -> r.canvas(540, 900); val e = engine(r); e.resize(540, 900); e.aim(0f, -.1f, .95f, .6f); e.show(Show(Place.DRESSING, C.LIME, List(3) { doll(it + 4, if (it == 1) Mood.CHEER else Mood.WAVE) })); for (i in 0..5) { run(e, .12f); shot(r, e, "$n$i") } },
+        "calm" to { r, n -> r.canvas(1500, 700); val e = engine(r); e.level = 0; e.resize(1500, 700); e.aim(0f, 0f, .98f, .9f); for (h in 0..1) { e.show(Show(Place.STUDIO, C.TEAL, List(if (h == 0) 4 else 3) { doll((it * 3 + h) % 8, Mood.values()[it + h * 4]) }, calm = true)); e.step(.016f, null); shot(r, e, "$n$h") } },
+        "slow" to { r, n -> r.canvas(540, 1170); val e = engine(r); e.resize(540, 1170); e.aim(0f, -.15f, .95f, .45f); e.show(Show(Place.JURY, C.SKY, List(4) { doll(it) })); run(e, 1.5f); for (l in listOf(3, 5)) { e.level = l; shot(r, e, "$n$l") } },
         "poke" to { r, n -> r.canvas(600, 800); val e = engine(r); e.level = 0; e.resize(600, 800); e.aim(0f, 0f, .9f, .8f); e.show(Show(Place.FOYER, C.PINK, listOf(doll(4)))); run(e, 1.5f); e.poke(0f, 0f); for (i in 0..5) { run(e, .11f); shot(r, e, "$n$i") } })
 
     private fun run(e: Engine, s: Float) { for (i in 0 until (s * 60).toInt()) e.step(1 / 60f, null) }
     private fun shot(r: Recorder, e: Engine, name: String) { e.draw(); r.snap(name) }
 
-    @JvmStatic fun main(a: Array<String>) { val r = Recorder(File(a[0])); for ((n, f) in list) if (a.size == 1 || n in a.drop(1)) f(r, n); r.close(); println("${r.calls} calls, corners " + shapes.map { (it?.corners?.capacity() ?: 0) / 24 }) }
+    @JvmStatic fun main(a: Array<String>) { val r = Recorder(File(a[0])); for ((n, f) in list) if (n in a.drop(1) || a.size == 1 && n != "faces") f(r, n); r.close(); println("${r.calls} calls, corners " + shapes.map { (it?.corners?.capacity() ?: 0) / 24 }) }
 }

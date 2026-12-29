@@ -134,7 +134,7 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
         now = s
         val old = ArrayList(cast); cast.clear()
         for ((i, d) in s.cast.take(8).withIndex()) {
-            val a = old.firstOrNull { it.color == d.color && it.kind == d.kind }?.also { old.remove(it) } ?: Actor(d.color, d.kind, d.kind + i * 3).apply { here.x = 0f; here.to = 1f; x.x = 99f }
+            val a = old.firstOrNull { it.color == d.color && it.kind == d.kind }?.also { old.remove(it) } ?: Actor(d.color, d.kind, d.kind + i * 3).apply { drop(1.4f + i * .55f); x.x = 99f }
             a.mood = d.mood; cast.add(a)
         }
         for (a in old) { a.here.to = 0f; leaving.add(a) }
@@ -149,7 +149,7 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
         rows = if (podium) 1 else (1..3).maxByOrNull { r -> val c = ceil(n / r.toFloat()); minOf(aspect / (c * GAP + .5f), 1 / (TALL + (r - 1) * RISE)) }!!.let { if (it > 1 && n <= 3 && aspect > n * .5f) 1 else it }
         val per = ceil(n / rows.toFloat()).toInt(); var i = 0
         for (r in 0 until rows) { val here = if (r == rows - 1) n - i else minOf(per, n - i)
-            for (c in 0 until here) { val a = cast[i]; a.x.to = (c - (here - 1) / 2f) * GAP; a.z.to = -r * DEEP; a.floor.to = r * RISE + s.cast[i].step * STEP; a.turned = -a.x.to * .06f
+            for (c in 0 until here) { val a = cast[i]; a.alone = n == 1; a.x.to = (c - (here - 1) / 2f) * GAP; a.z.to = -r * DEEP; a.floor.to = r * RISE + s.cast[i].step * STEP; a.turned = -a.x.to * .06f
                 if (a.x.x > 90) { a.x.jump(a.x.to); a.z.jump(a.z.to); a.floor.jump(a.floor.to) }; i++ } }
         wide = ((per - 1) * GAP + 2.9f) / 2; tall = (TALL + (rows - 1) * RISE + if (podium) s.cast.maxOf { it.step } * STEP else 0f) / 2
     }
@@ -168,7 +168,7 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
     /** Time goes on by [dt] seconds; a calm show jumps to its settled picture instead. [jaws] holds an opening for each puppet, below 0 = its mood decides. */
     fun step(dt: Float, jaws: FloatArray?) {
         val calm = now.calm; if (!calm) time += dt; val d = dt.coerceIn(0f, .05f); fresh = false
-        for ((i, a) in cast.withIndex()) { a.open = jaws?.get(i) ?: -1f; if (calm) a.freeze() else a.step(dt) }
+        for (i in 0 until cast.size) { val a = cast[i]; a.open = jaws?.get(i) ?: -1f; if (shape(a.kind) == null) a.drop(1.4f + i * .55f); if (calm) a.freeze() else a.step(dt) }
         var i = leaving.size; while (--i >= 0) { val a = leaving[i]; a.step(dt); if (calm || a.here.x < .02f) leaving.removeAt(i) }
         if (calm) { for (q in spot) q.jump(q.to) } else for (q in spot) q.step(d)
         // Far enough away for the whole cast to fit its frame
@@ -182,16 +182,21 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
         Mat.camera(see, eye[0].x, eye[1].x, far, 0f, tall - .1f, -.3f * (rows - 1) * DEEP, tan, w / h.toFloat(), 1f, far + 24f, spot[0].x, spot[1].x)
         light(e)
     }
+    /** Shows only the head of [a] in a square 3.5 units wide with the mouth 1.2 above its bottom; see Actor.face. Then [draw]. */
+    fun portrait(a: Actor) {
+        cast.clear(); cast.add(a); tall = 1.6f; wide = 1.6f; eye[0].jump(0f); eye[1].jump(2.0f); eye[2].jump(15f)
+        Mat.camera(see, 0f, 2f, 15f, 0f, .55f, 0f, 1.75f / 15.07f, 1f, 5f, 30f); now = Show(Place.FOYER, C.WHITE); light(lamps)
+    }
     /** Light for the room in front. The key lamp hangs in the gallery on the left; the page's colour glows from the sides. */
     private fun light(e: Lamps) {
-        val kx = -4.4f; val ky = tall + 7.6f; val kz = 10.5f; val reach = maxOf(wide, tall) + 1f
+        val reach = maxOf(wide, tall) + 1f; val k = maxOf(1f, reach / 3.4f); val kx = -4.4f * k; val ky = tall + 7.6f * k; val kz = 10.5f * k // hangs further away for a bigger cast
         e.put(0, eye[0].x, eye[1].x, eye[2].x, time); e.put(1, kx, ky, kz, if (LEVELS[level].shade > 0) 1f else 0f)
         val l = sqrt(kx * kx + (ky - tall) * (ky - tall) + kz * kz); val half = reach / l
         e.put(2, 2.08f, 1.74f, 1.36f, cos(half * .62f)); e.aim(3, -kx, tall - ky, -kz, cos(half * 1.75f))
         e.aim(4, -.95f, .42f, -.42f, 2.1f); e.tint(5, now.color, 2.0f); v3(e, 5, .35f)
         e.aim(6, .95f, .55f, -.50f, 1.8f); e.put(7, .85f, 1.0f, 2.7f, 0f)
         e.put(8, .115f, .105f, .22f, 0f); e.put(9, .15f, .055f, .045f, 0f); e.aim(10, .85f, .15f, .6f, 0f); e.put(11, .20f, .15f, .22f, 0f)
-        Mat.camera(lit, kx, ky, kz, 0f, tall, -.5f * (rows - 1) * DEEP, reach * 1.35f / l, 1f, l - reach * 2 - 3f, l + reach * 2 + 9f)
+        Mat.camera(lit, kx, ky, kz, 0f, tall, -.5f * (rows - 1) * DEEP, reach * 1.35f / l, 1f, l * .3f, l + reach * 2 + 9f)
     }
     private fun v3(e: Lamps, i: Int, white: Float) { for (k in 0..2) e.v[i * 4 + k] += white }
 
@@ -219,13 +224,13 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
 
     fun draw() {
         val big = big ?: return
-        for (a in cast) a.pose(); for (a in leaving) a.pose()
-        for (i in 0 until 16) { val a = cast.getOrNull(i % 8); val b = risers.bones; b.reset(i); if (a != null && a.floor.x > .12f) { b.move(i, a.x.x, a.floor.x, a.z.x); val k = a.here.x.coerceAtLeast(.001f); b.size(i, k, if (i < 8) a.floor.x else 1f, k) } else b.size(i, 0f) }
-        spots.fill(0f); for ((i, a) in cast.withIndex()) { spots[i * 4] = a.x.x; spots[i * 4 + 1] = a.z.x + .05f; spots[i * 4 + 2] = .80f; spots[i * 4 + 3] = if (a.floor.x > .1f) 0f else .72f / (1 + a.height * 2.5f) * a.here.x.coerceIn(0f, 1f) }
+        for (i in 0 until cast.size) cast[i].pose(); for (i in 0 until leaving.size) leaving[i].pose()
+        for (i in 0 until 16) { val a = if (i % 8 < cast.size) cast[i % 8] else null; val b = risers.bones; b.reset(i); if (a != null && a.floor.x > .12f) { b.move(i, a.x.x, a.floor.x, a.z.x); val k = a.here.x.coerceAtLeast(.001f); b.size(i, k, if (i < 8) a.floor.x else 1f, k) } else b.size(i, 0f) }
+        spots.fill(0f); for (i in 0 until cast.size) { val a = cast[i]; spots[i * 4] = a.x.x; spots[i * 4 + 1] = a.z.x + .05f; spots[i * 4 + 2] = .80f; spots[i * 4 + 3] = if (a.floor.x > .1f) 0f else .72f / (1 + a.height * 2.5f) * a.here.x.coerceIn(0f, 1f) }
         gl.enable(G.GL_DEPTH_TEST); gl.enable(G.GL_CULL_FACE); gl.disable(G.GL_BLEND); gl.depthMask(true); gl.cullFace(G.GL_BACK)
         dark?.let { d -> if (d.w == 1) return@let; into(d); gl.clear(G.GL_DEPTH_BUFFER_BIT); gl.useProgram(shade.id); gl.uniformMatrix4fv(shade.at.getValue("uSee"), lit)
             gl.enable(G.GL_POLYGON_OFFSET_FILL); gl.polygonOffset(2f, 3f)
-            for (t in set) if (t.shades && t.seen) put(shade, t, t.bones, null); puppets(shade, false); gl.disable(G.GL_POLYGON_OFFSET_FILL) }
+            for (i in 0 until set.size) { val t = set[i]; if (t.shades && t.seen) put(shade, t, t.bones, null) }; puppets(shade, false); gl.disable(G.GL_POLYGON_OFFSET_FILL) }
         into(big); if (cutout) gl.clearColor(0f, 0f, 0f, 0f) else gl.clearColor(.30f, .05f, .07f, 1f); gl.clear(G.GL_COLOR_BUFFER_BIT or G.GL_DEPTH_BUFFER_BIT)
         gl.useProgram(solid.id); gl.uniformMatrix4fv(solid.at.getValue("uSee"), see); gl.uniformMatrix4fv(solid.at.getValue("uLit"), lit); gl.uniform4fv(solid.at.getValue("uL"), 12, lamps.v); gl.uniform4fv(solid.at.getValue("uSpots"), 8, spots)
         texture(solid, "uNoise", 0, noise); texture(solid, "uShade", 1, dark?.depth ?: 0)
@@ -235,12 +240,12 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
             gl.uniformMatrix4fv(solid.at.getValue("uSee"), flip); gl.cullFace(G.GL_FRONT); puppets(solid, true); put(solid, risers, risers.bones, risers.paints); gl.cullFace(G.GL_BACK); gl.uniformMatrix4fv(solid.at.getValue("uSee"), see)
         }
         puppets(solid, true)
-        if (!cutout) for (t in set) if (t.seen) { if (t.clear && mirror) { gl.enable(G.GL_BLEND); gl.blendFunc(G.GL_SRC_ALPHA, G.GL_ONE_MINUS_SRC_ALPHA) }; put(solid, t, t.bones, t.paints); if (t.clear) gl.disable(G.GL_BLEND) }
+        if (!cutout) for (i in 0 until set.size) { val t = set[i]; if (!t.seen) continue; if (t.clear && mirror) { gl.enable(G.GL_BLEND); gl.blendFunc(G.GL_SRC_ALPHA, G.GL_ONE_MINUS_SRC_ALPHA) }; put(solid, t, t.bones, t.paints); if (t.clear) gl.disable(G.GL_BLEND) }
         gl.invalidateFramebuffer(G.GL_FRAMEBUFFER, onlyDepth)
         gl.disable(G.GL_DEPTH_TEST); gl.disable(G.GL_CULL_FACE); val soft = glow; val rise = rise
         if (soft != null && rise != null && !cutout) {
             gl.useProgram(down.id); var from = big
-            for ((i, t) in soft.withIndex()) { into(t); texture(down, "uPic", 0, from.color); px(down, 1f / from.w, 1f / from.h, if (i == 0) 1.3f else 0f, 0f); cover(); from = t }
+            for (i in soft.indices) { val t = soft[i]; into(t); texture(down, "uPic", 0, from.color); px(down, 1f / from.w, 1f / from.h, if (i == 0) 1.3f else 0f, 0f); cover(); from = t }
             gl.useProgram(up.id); for (i in 3 downTo 0) { into(rise[i]); texture(up, "uPic", 0, from.color); texture(up, "uFine", 1, soft[i].color); px(up, 1f / from.w, 1f / from.h, 0f, .85f); cover(); from = rise[i] }
         }
         into(null); gl.useProgram(last.id); texture(last, "uPic", 0, big.color); texture(last, "uGlow", 1, rise?.get(0)?.color ?: big.color); texture(last, "uNoise", 2, noise)
