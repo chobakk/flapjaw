@@ -23,7 +23,7 @@ jobs:
       VERSION: ${{ inputs.version }}
       NOTES: ${{ inputs.notes }}
       GH_TOKEN: ${{ github.token }}
-      FLAPJAW_LIB: ${{ github.workspace }}/../libs
+      FLAPJAW_LIB: /home/runner/flapjaw-libs
     steps:
       - uses: actions/checkout@v5
       - name: Check the request
@@ -41,7 +41,7 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - uses: actions/cache@v4
         with:
-          path: ${{ github.workspace }}/../libs
+          path: /home/runner/flapjaw-libs # the cache silently skips paths with ..
           key: libs-${{ hashFiles('tools/**') }}
       - run: tools/fetch-libs.sh "$FLAPJAW_LIB"
       - run: ./build.sh test

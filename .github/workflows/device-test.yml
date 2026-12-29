@@ -12,16 +12,16 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 30
     env:
-      FLAPJAW_LIB: ${{ github.workspace }}/../libs
+      FLAPJAW_LIB: /home/runner/flapjaw-libs
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 21 }
       - uses: actions/cache@v4
         with:
-          path: ${{ github.workspace }}/../libs
+          path: /home/runner/flapjaw-libs # the cache silently skips paths with ..
           key: libs-${{ hashFiles('tools/fetch-libs.sh', 'tools/pom-*.xml') }}
           restore-keys: libs-
       - run: tools/fetch-libs.sh "$FLAPJAW_LIB"
