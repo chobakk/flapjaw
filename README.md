@@ -2,6 +2,8 @@
 
 A dubbing party game for Android. Watch a short film with no sound, give the characters your worst voices, watch it together and vote for the best one. 1 to 8 players, on one phone or on several phones on the same Wi-Fi or hotspot. No internet, no account, no ads.
 
+Players can dub **their own videos** too: pick one, and the phone finds the best scenes, tells the people apart, takes out their voices and makes a film to play, all offline.
+
 **Install:** download the newest `.apk` from [Releases](../../releases/latest) and open it on a phone with Android 8.0 or newer. After that the game updates itself from **Settings > About**.
 
 ## Publish an update

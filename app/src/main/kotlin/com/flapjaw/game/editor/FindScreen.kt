@@ -116,7 +116,9 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
         // Somebody to keep you company in front of the screen
         val screen = FrameLayout(act).apply { addView(pic, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)); addView(PuppetView(act, C.TOMATO, 1, chatter = true, spot = true), FrameLayout.LayoutParams(act.dp(92), act.dp(92), Gravity.BOTTOM or Gravity.END)) }
         if (!making) turnPage()
-        return page(bar(T(if (making) "own.making" else "own.looking")), column(screen, todo.view, text(T("own.wait"), 16, bold = true), pad = 0, gap = 14), button(T("app.cancel"), sp = 20) { act.onBackPressed() })
+        // Large text on a small phone: what is being done matters more than the picture
+        val room = act.resources.configuration.run { screenHeightDp / fontScale > 420 }
+        return page(bar(T(if (making) "own.making" else "own.looking")), column(*listOfNotNull(if (room) screen else null, todo.view, text(T("own.wait"), 16, bold = true)).toTypedArray(), pad = 0, gap = 14), button(T("app.cancel"), sp = 20) { act.onBackPressed() })
     }
     /** The next of the early pictures every second and a half. */
     private fun turnPage() { val w = window ?: return; if (step != Step.LOOK || early.isEmpty()) return

@@ -63,8 +63,9 @@ class OwnVideoTest {
         val id = newClipId(); val dir = File(ClipStore.root(act), id).apply { mkdirs(); File(this, "video.mp4").writeText("video") }
         for (n in listOf("mix.pcm", "voice.pcm")) Pcm.write(File(dir, n), ShortArray(RATE * 36) { ((it % 200) * 30).toShort() })
         heard.write(File(dir, "voices.bin")); val roles = Voices.roles(heard, 0, ms).ifEmpty { listOf(Role("Voice 1", "", C.PLAYERS[0], emptyList())) }; val d = OwnVideo.dress(Draft(roles = roles, lengthMs = ms), title)
-        val ds = DataSource.toDataSource(act, Uri.fromFile(File(dir, "video.mp4"))); d.roles.forEachIndexed { i, r -> r.cues.maxByOrNull { it.endMs - it.startMs }?.let { ShadowMediaMetadataRetriever.addFrame(ds, (it.startMs + it.endMs) / 2 * 1000L, photo(i + 3)) } }
-        ClipStore.keepDraft(act, id, d); return ClipStore.save(act, id, d, File(dir, "bed.part").apply { writeText("bed") })
+        ClipStore.keepDraft(act, id, d); val c = ClipStore.save(act, id, d, File(dir, "bed.part").apply { writeText("bed") })
+        val ds = DataSource.toDataSource(act, Uri.fromFile(File(c.dir, "video.mp4"))); d.roles.forEachIndexed { i, r -> r.cues.maxByOrNull { it.endMs - it.startMs }?.let { ShadowMediaMetadataRetriever.addFrame(ds, (it.startMs + it.endMs) / 2 * 1000L, photo(i + 3)) } }
+        return c
     }
     private fun settle() = repeat(6) { Thread.sleep(25); ShadowLooper.idleMainLooper(45, TimeUnit.MILLISECONDS) }
     private fun views(v: View = act.root): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()

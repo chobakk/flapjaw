@@ -33,7 +33,8 @@ class HomeScreen(act: MainActivity) : Screen(act) {
         // Only moves when large text needs more than the screen
         return scroll(column(
             sign, *listOfNotNull(news).toTypedArray(),
-            PuppetView(act, C.TOMATO, 1, chatter = true).fill(),
+            // On a short screen only a speck of it would be left
+            if (act.resources.configuration.run { screenHeightDp / fontScale > 600 }) PuppetView(act, C.TOMATO, 1, chatter = true).fill() else gap(),
             button(T("home.play"), C.INK, 32) { Game(act, Sessions.local(act), shared = true).open() }.apply { minHeight = act.dp(76) },
             button(T("own.title"), C.PINK, 26) { pickVideo() },
             row(button(T("home.open"), C.SKY, 22) { act.go(OpenRoomScreen(act)) }, button(T("home.join"), C.LIME, 22) { act.go(JoinRoomScreen(act)) }, gap = 8, even = true),

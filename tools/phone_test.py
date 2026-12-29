@@ -187,29 +187,36 @@ def settings(p):
 
 
 def films(p):
-    p.press(T('home.clips')); p.see(T('editor.new')); p.shot('films')
+    p.press(T('home.clips')); p.see(T('own.title')); p.shot('films')
     p.press(lambda n: n.desc.startswith(T('scenes.lift.title')), scroll=True, what='the film with the lift'); p.see(T('editor.watch')); p.shot('film')
     p.press(T('editor.watch')); p.see(T('editor.stop'), 40); time.sleep(3); p.shot('film-running')
     p.press(T('editor.stop')); p.see(T('editor.watch')); p.home()
 
 
 def video(p, path):
-    """A clip from a video: file picker, part, editor, save, share, delete."""
+    """A film from a video: file picker, best scenes, people, then the editor, save, share, and a game with exactly this film."""
     name = 'flapjawtest.mp4'
     p.adb('push', path, '/sdcard/Download/' + name)
     if p.api >= 29: p.sh('content call --method scan_volume --uri content://media --arg external_primary')
     else: p.sh('am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/' + name)
-    p.press(T('home.clips')); p.press(T('editor.new'))
+    p.press(T('own.title'))
     p.see(lambda n: 'documentsui' in n.pkg, 20, 'the file picker'); time.sleep(1); p.shot('picker')
     it = lambda n: name in n.text
     if not p.has(it):
         p.press(lambda n: n.desc in ('Show roots',), what='the menu of the picker'); time.sleep(1)
         p.press(lambda n: n.text in ('Downloads', 'Videos') and 'documentsui' in n.pkg, what='Downloads'); time.sleep(1)
     p.press(it, what='the test video')
-    p.see(T('editor.use_part'), 30, scroll=True); time.sleep(4); p.shot('part')
+    time.sleep(1); p.shot('looking')
+    p.sh('input keyevent 26'); time.sleep(4); p.sh('input keyevent 224; wm dismiss-keyguard'); time.sleep(1)  # goes on with the screen off
+    p.see(T('own.play_scene'), 400, 'the scenes'); time.sleep(3); p.shot('scenes')
+    p.press(lambda n: n.desc.startswith(T('own.watch', 1)), what='the first scene'); time.sleep(4); p.shot('scene-running'); p.press(T('own.back'))
+    p.press(T('own.part'), scroll=True); p.see(T('editor.use_part'), 30, scroll=True); time.sleep(4); p.shot('part')
     p.press(T('editor.end_less'), scroll=True); p.press(T('editor.play'), scroll=True); time.sleep(2); p.shot('part-playing')
-    p.press(T('editor.use_part'), 30, scroll=True); time.sleep(2); p.shot('importing')
-    p.see(T('editor.edit_clip'), 400); time.sleep(2); p.shot('editor-lines')
+    p.press(T('editor.use_part'), 30, scroll=True); time.sleep(2); p.shot('making')
+    p.see(T('own.play'), 400); time.sleep(3); p.shot('people')
+    p.press(lambda n: n.desc.startswith(T('own.listen', '').strip()), what='a voice to hear'); p.loud(True, 'the voice of a person'); p.shot('people-listening')
+    p.press(T('editor.people_more'), scroll=True); time.sleep(3); p.shot('people-one-more')
+    p.press(T('own.fix'), scroll=True); p.see(T('editor.edit_clip'), 30); time.sleep(2); p.shot('editor-lines')
     p.press(T('editor.play')); time.sleep(2); p.shot('editor-playing')
     if p.has(T('editor.pause')): p.press(T('editor.pause'))
     p.press(T('editor.add_line')); time.sleep(1); p.shot('editor-line-added')
@@ -218,12 +225,13 @@ def video(p, path):
     p.press(T('editor.sound')); p.see(T('editor.hear')); p.shot('editor-sound')
     p.press(T('editor.preview')); p.see(T('editor.stop'), 60); time.sleep(1); p.shot('editor-preview')
     p.press(T('editor.story')); f = p.press(lambda n: n.kind.endswith('EditText'), what='a text field'); p.shot('editor-story')
-    title = p.find(p.nodes(), lambda n: n.kind.endswith('EditText'))[0]; p.tap(title.x, title.y); p.write('Test film'); p.hide_keyboard()
+    title = p.find(p.nodes(), lambda n: n.kind.endswith('EditText'))[0]; p.tap(title.x, title.y); p.sh('input keyevent 123' + ' 67' * 40); p.write('Test film'); p.hide_keyboard()
     p.press(T('editor.save')); p.see(T('editor.share'), 120, scroll=True); p.shot('clip')
     p.press(T('editor.share'), scroll=True); p.press(T('editor.rights_yes')); p.see(lambda n: APP not in n.pkg and n.text, 30, 'the share sheet'); time.sleep(1); p.shot('share'); p.back()
     if not p.has(T('editor.share')): p.back()
     p.see('Test film', 20, scroll=True)
-    p.press(T('editor.watch'), scroll=True); p.see(T('editor.stop'), 60); time.sleep(3); p.shot('clip-running'); p.home()
+    p.press(T('editor.watch'), scroll=True); p.see(T('editor.stop'), 60); time.sleep(3); p.shot('clip-running'); p.press(T('editor.stop'), scroll=True)
+    p.press(T('own.play_film'), scroll=True); p.see(T('lobby.who')); p.see(T('rules.films.n', 1), scroll=True); p.shot('game-with-own-film'); p.home()
 
 
 def room(p):
