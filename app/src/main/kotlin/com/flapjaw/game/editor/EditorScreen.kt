@@ -35,6 +35,7 @@ class EditorScreen(act: MainActivity, private val id: String) : Layered(act) {
     private var role = 0
     private var pick: Pick? = null
     private var saved = false
+    private val tools = VoiceTools(this, dir, edit, { then -> soundThen { then(it.mix) } }) { set(it); pick = null; role = 0; refresh() }
 
     init { if (hasSound) loadSound() }
 
@@ -53,7 +54,7 @@ class EditorScreen(act: MainActivity, private val id: String) : Layered(act) {
         val u = icon(Glyph.UNDO, T("editor.undo")) { edit.undo(); reel?.stop(); pick = null; role = role.coerceIn(0, maxOf(0, edit.now.roles.size - 1)); refresh() }
         u.isEnabled = edit.canUndo; u.alpha = if (edit.canUndo) 1f else 0.45f; undo = u
         val top = row(back(), title(T("editor.edit_clip"), 22).stretch(), u, button(T("editor.save"), C.INK, 20) { save() }, gap = 8)
-        val tabs = choice(listOf("editor.lines", "editor.voices", "editor.story", "editor.sound").map { T(it) }, tab) { reel?.stop(); edit.settle(); tab = it; refresh() }.snug()
+        val tabs = choice(listOf("editor.lines", "editor.voices", "editor.story", "editor.sound").map { T(it) }, tab) { reel?.stop(); tools.stop(); edit.settle(); tab = it; refresh() }.snug()
         stage = null; tracks = null
         val page = column(top, tabs, gap = 10, pad = 16)
         fun add(v: View, gap: Int = 10) = page.addView(v, (v.layoutParams as? LinearLayout.LayoutParams ?: LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)).apply { topMargin = act.dp(gap) })
@@ -109,7 +110,11 @@ class EditorScreen(act: MainActivity, private val id: String) : Layered(act) {
         val who = LinearLayout(act)
         fun fillWho() { who.removeAllViews(); edit.now.roles.forEachIndexed { i, r ->
             who.addView(button(r.name, if (i == p.role) C.INK else r.color, 18) { edit.now.moveCue(p, cue().startMs, i).let { (d, q) -> set(d); p = q }; fillWho() }.apply { isSelected = i == p.role }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = act.dp(6) })
-        } }
+        }
+            if (edit.now.roles.size < MAX_ROLES) who.addView(button(T("editor.new_voice"), sp = 18) {
+                val d = edit.now.copy(roles = edit.now.roles + Role(Voices.free(edit.now.roles.map { it.name }), "", nextColor(0), emptyList()))
+                d.moveCue(p, cue().startMs, d.roles.size - 1).let { (n, q) -> set(n); p = q }; fillWho()
+            }) }
         fillWho()
         val hint = input(T("editor.hint"), cue().hint, HINT_LEN) { set(edit.now.hintCue(p, it), "hint") }
         val (a, _) = stepper(T("editor.start"), T("editor.start_less"), T("editor.start_more"), { clockText(cue().startMs, true) }) { set(edit.now.resizeCue(p, startMs = cue().startMs + it), "start") }
@@ -121,6 +126,7 @@ class EditorScreen(act: MainActivity, private val id: String) : Layered(act) {
     // ---- voices ----
     private fun voices(): View {
         val list = column(text(T("editor.voices_note"), 16), gap = 0, pad = 0)
+        if (hasSound) list.addView(tools.finder(), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = act.dp(12) })
         edit.now.roles.forEachIndexed { i, r ->
             list.addView(panel(
                 row(input(T("editor.name"), r.name, NAME_LEN) { v -> set(edit.now.withRole(i) { it.copy(name = v) }, "name$i") }.stretch(),
@@ -128,7 +134,7 @@ class EditorScreen(act: MainActivity, private val id: String) : Layered(act) {
                 input(T("editor.blurb"), r.blurb, BLURB_LEN) { v -> set(edit.now.withRole(i) { it.copy(blurb = v) }, "blurb$i") },
                 row(text(T("editor.line_count", r.cues.size), 16).stretch(), button(T("editor.remove_voice"), sp = 17) {
                     set(edit.now.copy(roles = edit.now.roles.filterIndexed { k, _ -> k != i })); pick = null; role = 0; refresh()
-                }.snug(), gap = 8), fill = r.color), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = act.dp(12) })
+                }.snug(), gap = 8), tools.row(i, hasSound), fill = r.color), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = act.dp(12) })
         }
         if (edit.now.roles.size < MAX_ROLES) list.addView(button(T("editor.add_voice"), sp = 20) {
             val used = edit.now.roles.map { it.name }; val n = (1..MAX_ROLES).first { T("editor.voice_n", it) !in used }
@@ -198,6 +204,6 @@ class EditorScreen(act: MainActivity, private val id: String) : Layered(act) {
     }
 
     private fun keep() { if (!saved && edit.now.lengthMs > 0 && edit.now != ClipStore.draft(act, id)) runCatching { ClipStore.keepDraft(act, id, edit.now) } }
-    override fun paused() { reel?.stop(); keep() }
-    override fun onHide() { reel?.stop(); keep() }
+    override fun paused() { reel?.stop(); tools.stop(); keep() }
+    override fun onHide() { reel?.stop(); tools.stop(); keep() }
 }

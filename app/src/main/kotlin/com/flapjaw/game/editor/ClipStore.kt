@@ -27,8 +27,8 @@ const val MAX_PACK_BYTES = MAX_VIDEO_BYTES + MAX_BED_BYTES + (1L shl 20)
  * mixes two versions, and a clip that arrives with an id we already have never replaces anything.
  *
  * Besides clip.json, video.mp4 and bed.m4a a folder may hold draft.json (edits not saved yet; a folder with only that is
- * a clip still being made), mix.pcm and voice.pcm (the sound before and the voices found in it, only on the maker's
- * phone) and still.jpg.
+ * a clip still being made), mix.pcm and voice.pcm (the sound before and the voices found in it), voices.bin (see [Heard];
+ * these three only on the maker's phone) and still.jpg.
  */
 object ClipStore {
     private val packed = listOf("clip.json", "video.mp4", "bed.m4a")

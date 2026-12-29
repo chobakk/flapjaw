@@ -25,7 +25,7 @@ class AboutScreen(act: MainActivity) : Screen(act) {
             title(T("app.name"), 72),
             text(T("about.what")),
             update,
-            panel(title(T("about.madeBy"), 24), text(T("about.maker")), text(T("about.fonts"), 15), button(T("set.fonts"), sp = 18) { act.go(LicenceScreen(act)) }),
+            panel(title(T("about.madeBy"), 24), text(T("about.maker")), text(T("about.fonts"), 15), text(T("about.voices"), 15), button(T("set.fonts"), sp = 18) { act.go(LicenceScreen(act)) }),
             button(T("about.releases")) { browse("https://github.com/${Updater.REPO}/releases") },
             gap = 18,
         ))
