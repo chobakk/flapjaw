@@ -17,6 +17,8 @@ import com.flapjaw.game.audio.Music
 import com.flapjaw.game.audio.Sfx
 import com.flapjaw.game.editor.ClipsScreen
 import com.flapjaw.game.play.Session
+import com.flapjaw.game.scenes.Tune
+import com.flapjaw.game.stage.Place
 import com.flapjaw.game.stage.World
 import com.flapjaw.game.ui.HomeScreen
 import com.flapjaw.game.ui.Screen
@@ -88,7 +90,7 @@ class MainActivity : Activity() {
 
     private var front = false
     /** Call when the page in front may have changed its mind about music. */
-    fun tune() = Music.want(this, front && top?.music == true)
+    fun tune() = Music.want(this, front && top?.music == true, when (top?.show?.place) { Place.FOYER -> Tune.MAIN; Place.JURY -> Tune.TENSE; Place.PODIUM -> Tune.WIN; else -> Tune.CALM })
 
     /** Call before a text field goes away: Android would leave the keyboard up. */
     fun hideKeyboard() { (root.findFocus() as? EditText)?.let { getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(it.windowToken, 0) } }
@@ -97,7 +99,7 @@ class MainActivity : Activity() {
 
     @Deprecated("platform") override fun onBackPressed() { if (top?.backPressed() != true) back() }
     override fun onResume() { super.onResume(); front = true; world.resume(); Music.arrive(this); tune(); Updater.resumed(this) }
-    override fun onPause() { front = false; world.pause(); tune(); Updater.paused(); top?.paused(); super.onPause() }
+    override fun onPause() { front = false; world.pause(); tune(); Sfx.hush(); Updater.paused(); top?.paused(); super.onPause() }
 
     private var size = 0f
     override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); val now = c.fontScale * c.densityDpi; if (now != size) { size = now; top?.refresh() } }

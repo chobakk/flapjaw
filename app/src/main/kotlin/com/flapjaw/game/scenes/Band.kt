@@ -32,6 +32,8 @@ internal class Inst(val attack: Float, val fall: Float, val hold: Float, val shi
         val BASS = Inst(0.008f, 0.5f, 0.1f, 0.06f, 0f, 0f, 1f, 0.5f, 0.25f, 0.1f)
         val WAIL = Inst(0.09f, 0.3f, 0.95f, 0.5f, 0.45f, 0f, 1f, 0.12f, 0.06f)
         val REED = Inst(0.03f, 0.2f, 0.8f, 0.4f, 0.12f, 0f, 1f, 0.05f, 0.6f, 0.05f, 0.4f, 0.03f, 0.2f, 0f, 0.1f)
+        val CLARINET = Inst(0.045f, 0.25f, 0.85f, 0.7f, 0.14f, 0.1f, 1f, 0.05f, 0.55f, 0.07f, 0.3f, 0.08f, 0.17f, 0.07f, 0.09f, 0.05f, 0.05f)
+        val BELLOWS = Inst(0.05f, 0.3f, 0.9f, 1.5f, 0f, 0f, 0.7f, 0.8f, 0.7f, 0.55f, 0.45f, 0.35f, 0.25f, 0.2f, 0.14f, 0.1f, 0.07f)
         val PURE = Inst(0.004f, 0.3f, 1f, 0.3f, 0f, 0f, 1f, 0.18f, 0.08f)
     }
 }
@@ -39,8 +41,8 @@ internal class Inst(val attack: Float, val fall: Float, val hold: Float, val shi
 /** Mixes notes and noises for one film. Times are seconds, pitches MIDI numbers, sweeps Hz. */
 internal class Band(ms: Int) {
     private val n = (ms.toLong() * RATE / 1000).toInt()
-    private val out = FloatArray(n)
-    private var seed = 12345
+    val out = FloatArray(n)
+    var seed = 12345
     private fun white(): Float { seed = seed * 1664525 + 1013904223; return seed / 2147483648f }
 
     fun note(at: Float, midi: Float, dur: Float, vol: Float, i: Inst) = sweep(at, dur, hz(midi), hz(midi), vol, i)
@@ -86,6 +88,11 @@ internal class Band(ms: Int) {
         }
     }
 
+    /** Mixes in a stroke of the [Orchestra]. */
+    fun hit(at: Float, stroke: FloatArray, vol: Float) { val from = (at * RATE).toInt(); for (k in 0 until min(stroke.size, n - from)) out[from + k] += stroke[k] * vol }
+    /** Throws the first [by] samples away and makes room for as many at the end. */
+    fun shift(by: Int) { out.copyInto(out, 0, by); out.fill(0f, n - by) }
+
     // ---- drums and props ----
     fun kick(at: Float, v: Float = 0.7f) = sweep(at, 0.13f, 130f, 42f, v, THUMP)
     fun snare(at: Float, v: Float = 0.4f) { hiss(at, 0.13f, 2600f, 1800f, v, 0.1f); sweep(at, 0.05f, 220f, 160f, v * 0.5f, THUMP) }
@@ -122,26 +129,18 @@ internal class Band(ms: Int) {
         }
     }
 
-    /** Puts everything into one small hall: four echoes that feed themselves and lose their highs, then two that blur them. */
-    fun hall(wet: Float) {
-        val wash = FloatArray(n)
-        for (d in intArrayOf(1548, 1623, 1760, 1695)) { val line = FloatArray(d); var i = 0; var dull = 0f
-            for (k in 480 until n) { val y = line[i]; dull += (y - dull) * 0.62f; line[i] = out[k - 480] + dull * 0.8f; if (++i == d) i = 0; wash[k] += y } }
-        for (d in intArrayOf(605, 245)) { val line = FloatArray(d); var i = 0; for (k in 0 until n) { val y = line[i]; val x = wash[k] + y * 0.5f; line[i] = x; if (++i == d) i = 0; wash[k] = y - x * 0.5f } }
-        for (k in 0 until n) out[k] += wash[k] * wet
-    }
-
-    /** Peaks near -10 dBFS so that voices sit on top. */
-    fun print(): ShortArray {
-        for (k in out.indices) out[k] = tanh(out[k] * 0.9f)
-        for (k in 0 until min(n, 480)) { out[k] *= k / 480f; out[n - 1 - k] *= k / 480f }
-        val g = 10300f / max(0.05f, out.maxOf { abs(it) })
+    /** Peaks near -10 dBFS so that voices sit on top. [air]: how much of the room around it is heard. [start], [end]: samples of fade. */
+    fun print(peak: Float = 10300f, air: Float = 0.16f, ring: Float = 0.6f, start: Int = 480, end: Int = 480): ShortArray {
+        val room = Room(ring); for (k in out.indices) out[k] = tanh((out[k] + room.run(out[k]) * air) * 0.9f)
+        for (k in 0 until min(n, start)) out[k] *= k / start.toFloat()
+        for (k in 0 until min(n, end)) out[n - 1 - k] *= k / end.toFloat()
+        val g = peak / max(0.05f, out.maxOf { abs(it) })
         return ShortArray(n) { (out[it] * g).toInt().toShort() }
     }
 
     private companion object {
         const val RATE = 48000
-        fun hz(midi: Float) = 440f * 2f.pow((midi - 69) / 12)
+        fun hz(midi: Float) = Orchestra.hz(midi)
         val THUMP = Inst(0.002f, 0.11f, 0f, 0.03f, 0f, 0f, 1f, 0.2f, 0.05f)
         val KNOCK = Inst(0.001f, 0.05f, 0f, 0.02f, 0f, 0f, 1f, 0.3f, 0.35f, 0.1f)
     }
