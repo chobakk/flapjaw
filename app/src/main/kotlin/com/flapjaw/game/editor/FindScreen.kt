@@ -171,7 +171,7 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
     }
     override fun paused() { away = true; closeSheet() }
     override fun onHide() = closeSheet()
-    override fun closed() { super.closed(); turn++; uri?.let { if (it.scheme == "file") File(it.path!!).delete() } } // our copy, see MediaKit.local
+    override fun closed() { super.closed(); turn++; uri?.let { if (it != picked) File(it.path!!).delete() } } // only our copy, see MediaKit.local
 
     private companion object { /** Where the four steps of making begin, see [OwnVideo.make] and [Importer.run]. */ val PARTS = floatArrayOf(0f, 0.27f, 0.675f, 0.9f, 1.01f) }
 }
