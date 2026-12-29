@@ -20,7 +20,7 @@ class FogLane : Play(*CUES) {
         /** The lamplighter, the terror, his mother. */
         val CUES = arrayOf(intArrayOf(2750, 4650, 8800, 10250, 14000, 15800, 28950, 29850), intArrayOf(6000, 8450, 10550, 13450, 16100, 17850, 25450, 26750), intArrayOf(21000, 22900, 23300, 25100, 26950, 28350)); const val LENGTH = 30_000
         private const val MAN = 0; private const val TERROR = 1; private const val MUM = 2
-        private const val LIT = 2.05f; private const val CLANG = 4.85f; private const val EYES = 20.35f; private const val WAKE = 22.95f; private const val HAT = 25.35f; private const val WHUMP = 28.62f; private const val PEEK = 28.8f
+        private const val LIT = 2.05f; private const val CLANG = 4.85f; private const val EYES = 20.35f; private const val WAKE = 22.45f; private const val HAT = 25.35f; private const val WHUMP = 28.52f; private const val PEEK = 28.86f
         private val STEPS = floatArrayOf(18.25f, 18.95f, 19.6f, 20.2f)
         /** Lamp posts: x, z, and when each goes out. The first is the one he lights. */
         private val POSTS = floatArrayOf(-3.3f, 1.9f, 20.24f, 3.5f, -1.6f, 19.64f, -3.5f, -4.9f, 19.0f, 3.5f, -8.0f, 18.3f)
@@ -30,9 +30,9 @@ class FogLane : Play(*CUES) {
         private val DIM = intArrayOf(P.SKIN, P.PALE, P.MOUTH, P.TONGUE, P.NOSE, P.INK, P.GEAR, P.TRIM, P.SUIT, P.COLLAR)
         private const val FUR = 0xFF9A62E8.toInt(); private const val HORN = 0xFFFFE2B0.toInt(); private const val WARM = 0xFFFFB45A.toInt(); private const val NIGHT = 0xFF6F9BFF.toInt(); private const val MIST = 0xFF3F64A8.toInt(); private const val IRON = 0xFF1E2438.toInt()
     }
-    private val man = Actor(0xFFFF7A52.toInt(), 0, 0).apply { paints.paint(P.SUIT, 0xFF27407A.toInt(), .75f, 0xFFF3E6C8.toInt(), Pattern.STRIPES, felt = .9f, bump = .2f).paint(P.COLLAR, 0xFFF2B632.toInt(), .7f, 0xFFE8402A.toInt(), Pattern.KNIT, felt = .9f, bump = .2f) }
+    private val man = Actor(0xFFFF8E62.toInt(), 0, 0).apply { paints.paint(P.SUIT, 0xFF27407A.toInt(), .75f, 0xFFF3E6C8.toInt(), Pattern.STRIPES, felt = .9f, bump = .2f).paint(P.COLLAR, 0xFFF2B632.toInt(), .7f, 0xFFE8402A.toInt(), Pattern.KNIT, felt = .9f, bump = .2f) }
     private val terror = Actor(FUR, 2, 2).apply { scale = SMALL; fur(paints, 0xFFFFC53A.toInt()) }
-    private val mum = Actor(FUR, 3, 5).apply { scale = BIG; fur(paints, 0xFFFFC53A.toInt()); paints.paint(P.SUIT, 0xFFFF7FA8.toInt(), .8f, 0xFFFFF3E0.toInt(), Pattern.DOTS, felt = .9f, bump = .2f).paint(P.TRIM, 0xFFFFD23A.toInt(), .3f, bump = .04f) }
+    private val mum = Actor(FUR, 3, 5).apply { scale = BIG; fur(paints, 0xFFFFC53A.toInt()); paints.paint(P.SUIT, 0xFFFF7FA8.toInt(), .8f, 0xFFFFF3E0.toInt(), Pattern.DOTS, felt = .9f, bump = .2f).paint(P.TRIM, 0xFF38E0D0.toInt(), .3f, bump = .04f) }
     init { cast.add(man); cast.add(terror); cast.add(mum) }
     override val cuts = floatArrayOf(2.6f, 5.4f, 8.6f, 10.4f, 13.75f, 16f, 18f, 20.95f, 23.05f, 25.2f, 26.8f, 28.4f)
     private fun fur(p: FloatArray, iris: Int) { p.paint(P.SKIN, FUR, .8f, felt = 1f, bump = .30f).paint(P.SUIT, FUR, .8f, felt = 1f, bump = .30f).paint(P.COLLAR, FUR, .8f, felt = 1f, bump = .3f).paint(P.PALE, FUR, .8f, felt = 1f, bump = .3f).paint(P.GEAR, HORN, .35f, bump = .10f).paint(P.TOOTH, 0xFFFFF6E0.toInt(), .2f, bump = .02f).paint(P.NOSE, 0xFFFF6A9A.toInt(), .2f, bump = .02f).paint(P.INK, 0xFF4A2590.toInt(), .8f, felt = 1f, bump = .3f).paint(P.SHOE, FUR, .8f, felt = 1f, bump = .3f)
@@ -64,10 +64,10 @@ class FogLane : Play(*CUES) {
         large = Mesh(Puppets.own(3, 2) { val f = Puppets.FACES[3]; shaggy(f, 150, .20f); fangs(f, .40f, .17f)
             for (s in intArrayOf(-1, 1)) { set(); tube(B.HEAD, P.GEAR, floatArrayOf(s * .58f, .72f, -.05f, s * .98f, 1.05f, -.05f, s * 1.18f, 1.45f, .02f, s * 1.02f, 1.86f, .12f), 16, 26) { t -> .19f * (1 - t * .88f) + .008f * sin(t * 60f) } }
             // She was just doing her hair
-            for (k in -1..1) { val a = k * .42f; set(sin(a) * .74f, cos(a) * f.top + .07f, .22f, rz = TAU / 4 - a); val line = FloatArray(28); for (i in 0..13) { line[i * 2] = if (i == 0 || i == 13) 0f else .165f + .022f * (i % 2); line[i * 2 + 1] = -.20f + .40f * i / 13 }; lathe(B.HEAD, P.TRIM, line, nu = 18, soft = 2)
-                set(sin(a) * .74f, cos(a) * f.top + .07f, .22f, rz = TAU / 4 - a); ball(B.HEAD, P.INK, .205f, .085f, .205f, 16, 10) }
+            for (k in -1..1) { val a = k * .68f; set(sin(a) * .74f, cos(a) * f.top + .07f, .22f, rz = TAU / 4 - a, sx = 1.2f, sy = .9f); val line = FloatArray(28); for (i in 0..13) { line[i * 2] = if (i == 0 || i == 13) 0f else .165f + .022f * (i % 2); line[i * 2 + 1] = -.20f + .40f * i / 13 }; lathe(B.HEAD, P.TRIM, line, nu = 18, soft = 2)
+                set(sin(a) * .74f, cos(a) * f.top + .07f, .22f, rz = TAU / 4 - a); lathe(B.HEAD, P.INK, floatArrayOf(0f, -.07f, .19f, -.07f, .225f, -.05f, .225f, .05f, .19f, .07f, 0f, .07f), nu = 20, soft = 2) }
             for (k in 0..12) { val a = (k - 6) * .30f; set(sin(a) * .56f, 1.20f - .10f * cos(a), cos(a) * .46f); ball(B.TIE, P.TOOTH, .075f, nu = 12, nv = 8) } })
-        lane = Prop(street(), 1, paints(14).paint(0, 0xFFD9CDB4.toInt(), .85f, bump = .25f).paint(1, 0xFFB98A86.toInt(), .85f, bump = .25f).paint(2, 0xFF86A5A8.toInt(), .85f, bump = .25f).paint(3, 0xFF4A3140.toInt(), .7f, bump = .25f).paint(4, 0xFF38466E.toInt(), .6f, bump = .2f).paint(5, 0xFF7C4458.toInt(), .6f, bump = .2f).paint(6, 0xFF6B6F86.toInt(), .8f, bump = .3f)
+        lane = Prop(street(), 1, paints(14).paint(0, 0xFFF2E8D2.toInt(), .85f, pattern = Lens.PLASTER, bump = .25f).paint(1, 0xFFB98A86.toInt(), .85f, pattern = Lens.PLASTER, bump = .25f).paint(2, 0xFF86A5A8.toInt(), .85f, pattern = Lens.PLASTER, bump = .25f).paint(3, 0xFF4A3140.toInt(), .7f, bump = .25f).paint(4, 0xFF38466E.toInt(), .6f, bump = .2f).paint(5, 0xFF7C4458.toInt(), .6f, bump = .2f).paint(6, 0xFF6B6F86.toInt(), .8f, bump = .3f)
             .paint(7, 0xFF16203A.toInt(), .06f, bump = .01f).paint(8, 0xFFFFA63C.toInt(), .3f, bump = .02f).paint(9, 0xFFFFA63C.toInt(), .1f, bump = .02f).paint(10, 0xFFFFB950.toInt(), .1f, bump = .02f).paint(11, 0xFFFF9A34.toInt(), .1f, bump = .02f).paint(12, 0xFFB8323A.toInt(), .5f, bump = .1f).paint(13, 0xFFF0B24A.toInt(), .3f, metal = 1f), grain = 1.4f)
         ground = Prop(Clay().apply { sheet(0, 0, 24, 36, round = false) { u, v, o -> o[0] = (u - .5f) * 40f; o[2] = 16f - 44f * v; o[1] = 0f } }.fire(), 1, paints(1).paint(0, 0xFF5E6788.toInt(), .5f, pattern = Lens.COBBLES, bump = .14f), shades = false)
         posts = Prop(Clay().apply { for (i in 0..3) { set()
@@ -82,7 +82,7 @@ class FogLane : Play(*CUES) {
             for (k in 0..3) { val a = k * TAU / 4; tube(0, 0, floatArrayOf(cos(a) * .22f, .06f, sin(a) * .22f, cos(a) * .27f, .26f, sin(a) * .27f, cos(a) * .20f, .46f, sin(a) * .20f), 6, 10) { .018f } } }.fire(), 1, paints(2).paint(0, 0xFFC98A3A.toInt(), .3f, metal = 1f, bump = .06f).paint(1, 0xFFFFC46A.toInt(), .1f, bump = 0f, glow = 2.6f), shades = false)
         pole = Prop(Clay().apply { set(); lathe(0, 0, floatArrayOf(0f, 0f, .05f, .01f, .045f, .9f, 0f, .92f), nu = 10, soft = 2); set(0f, .93f, 0f); lathe(0, 1, floatArrayOf(.05f, -.03f, .075f, 0f, .05f, .04f, 0f, .045f), nu = 12, soft = 3) }.fire(), 1, paints(2).paint(0, 0xFF8A5A34.toInt(), .5f, bump = .1f).paint(1, 0xFFF0B24A.toInt(), .3f, metal = 1f))
         // Knitted by her: 0 the small one, 1 the big one. Its rim is at 0
-        hats = Prop(Clay().apply { for (b in 0..1) { set(); lathe(b, 0, floatArrayOf(.80f, .10f, .99f, .0f, 1.0f, .3f, .90f, .72f, .58f, 1.05f, .16f, 1.20f, 0f, 1.21f), nu = 44, soft = 5); lathe(b, 2, floatArrayOf(.80f, .16f, .84f, .7f, .5f, .98f, 0f, 1.1f), nu = 24, soft = 3)
+        hats = Prop(Clay().apply { for (b in 0..1) { set(); lathe(b, 0, floatArrayOf(.80f, .10f, .99f, .0f, 1.0f, .3f, .90f, .72f, .58f, 1.05f, .16f, 1.20f, 0f, 1.21f), nu = 44, soft = 5); sheet(b, 2, 28, 6, round = false) { u, v, o -> val a = u * TAU; val q = .94f * cos(v * 1.57f); o[0] = q * cos(a); o[1] = .08f + 1.0f * sin(v * 1.57f); o[2] = q * sin(a) }
             set(0f, .06f, 0f); sheet(b, 1, 56, 10) { u, v, o -> val a = u * TAU; val c = v * TAU; val rib = .012f * sin(a * 28); val q = 1.0f + (.11f + rib) * cos(c); o[0] = q * cos(a); o[1] = (.15f + rib) * sin(c); o[2] = q * sin(a) }
             for (k in 0 until 90) { val y = 1 - 2 * (k + .5f) / 90; val q = kotlin.math.sqrt(1 - y * y); val a = k * 2.4f; cone(b, 1, cos(a) * q * .14f, 1.36f + y * .14f, sin(a) * q * .14f, cos(a) * q, y, sin(a) * q, .055f, .17f, 5) } } }.fire(), 2,
             paints(3).paint(0, 0xFFE8402A.toInt(), .8f, 0xFFFFF0DC.toInt(), Pattern.KNIT, felt = .9f, bump = .2f).paint(1, 0xFFFFD04A.toInt(), .8f, felt = 1f, bump = .3f).paint(2, 0xFF3A1420.toInt(), 1f))
@@ -140,8 +140,8 @@ class FogLane : Play(*CUES) {
             t < 5.4f -> { a.stand(-1.35f, 0f, 3.2f, .12f); val say = during(t, 2.8f, 4.6f, .2f); val shock = ease(4.76f, 4.84f, t); a.watch(5f * sin(t * 2.3f), 2.4f, 12f); a.face(.05f, .25f, .85f, .75f); a.arm(0, .85f, 1.05f, .60f, .5f); a.arm(1, 1.12f, 1.35f, .75f, 2.8f)
                 a.squash.to = .03f * sin(t * 6f); a.roll.to += .09f * sin(t * 3.1f) * say; a.bow.to = -.05f * say; if (sin(t * 2.3f) < -.5f) a.gazeX.to = -.9f
                 if (shock > 0) { a.face(.16f, .45f, 1.1f, 0f, shock); a.watch(1.5f, 2f, 9f, shock); a.arm(0, .75f, 1.75f, .5f, .3f, 0f, shock); a.arm(1, .95f, 1.75f, .5f, .3f, 0f, shock); a.shiver(t, shock); a.squash.to = .10f * jolt(t, 4.8f, .4f) } }
-            t < 8.6f -> { a.stand(-2.3f, 0f, -4.4f, 2.6f); a.arm(0, .95f, 1.7f, .4f, .4f); a.arm(1, .95f, 1.7f, .4f, .4f); a.nod.to = -.35f; a.bow.to = -.12f; a.shiver(t, 1.2f) }
-            t < 10.4f -> { a.stand(-1.45f, -.32f, -2.2f, .25f); a.shiver(t, 1.1f); a.face(.14f, .5f, 1.05f, 0f); val beg = sin(t * 13f) * .08f; a.arm(0, .10f, 1.25f + beg, .98f, -.1f); a.arm(1, .10f, 1.25f + beg, .98f, -.1f); a.watch(1.2f, 4.6f, 4f); a.gazeX.to = if (t > 9.6f) 1f else .5f; a.bow.to = .06f }
+            t < 8.6f -> { a.stand(-2.7f, 0f, -4.8f, 2.5f); a.arm(0, .95f, 1.7f, .4f, .4f); a.arm(1, .95f, 1.7f, .4f, .4f); a.nod.to = -.35f; a.bow.to = -.12f; a.shiver(t, 1.2f) }
+            t < 10.4f -> { a.stand(-1.45f, -.32f, -2.2f, .25f); a.shiver(t, 1.1f); a.face(.14f, .5f, 1.05f, 0f); val beg = sin(t * 13f) * .08f; a.arm(0, .10f, .72f + beg, 1.02f, -.1f); a.arm(1, .10f, .72f + beg, 1.02f, -.1f); a.watch(1.2f, 4.6f, 4f); a.gazeX.to = if (t > 9.6f) 1f else .5f; a.bow.to = .06f }
             t < 13.75f -> { a.stand(-1.9f, 0f, -2.6f, .15f); val look = ease(12.75f, 13.0f, t); a.shiver(t, 1f - look); a.arm(0, .24f, 1.95f, .95f, -.2f); a.arm(1, .24f, 1.95f, .95f, -.2f); a.face(.12f, .5f, .3f, 0f)
                 if (look > 0) { a.arm(0, .75f, 1.15f, .7f, .9f, 0f, look); a.arm(1, .75f, 1.15f, .7f, .9f, 0f, look); a.watch(.3f, .6f, 4.3f, look); a.face(.10f, 0f, .95f, .2f, look); a.roll.to = .22f * look } }
             t < 18f -> { a.stand(-.62f, 0f, 2.8f, .22f); val coo = during(t, 14f, 15.8f, .2f); hold(a); a.watch(.75f, 2.35f, 4.0f); a.face(.13f, .30f, .92f, 1f); a.roll.to = .17f * sin(t * 2.6f) * coo + .06f; a.squash.to = .04f * sin(t * 8f) * coo; a.arm(0, .55f, 1.35f, .95f, .1f)
@@ -160,10 +160,10 @@ class FogLane : Play(*CUES) {
 
     private fun terror(a: Actor, t: Float) {
         val j = jaws[TERROR]; a.here.jump(if (t < 5.4f) 0f else 1f); a.on = null; a.tipX = 0f; a.tipZ = 0f; a.droop.to = 0f; a.gait = 0f
-        fun claws(k: Float) { val s = sin(t * 7f); a.arm(0, .55f, 1.05f + .20f * s, 1.45f, .1f + .3f * s, .35f, k); a.arm(1, .55f, 1.45f - .20f * s, 1.45f, .1f - .3f * s, .35f, k) }
+        fun claws(k: Float) { val s = sin(t * 7f); a.arm(0, .34f, .70f + .22f * s, 1.62f, .1f, .55f + .3f * s, k); a.arm(1, .34f, .92f - .22f * s, 1.55f, .1f, .55f - .3f * s, k) }
         when {
             t < 13.75f -> { // Only its shadow is in the picture until the camera comes back
-                val seen = ease(12.3f, 12.9f, t); a.stand(LX + .10f, .10f * abs(sin(t * 5.2f)) * during(t, 6.1f, 8.4f), near(t), mix(-1.35f, -.62f, seen)); claws(1f); a.watch(-6f, 1.4f, 5f, 1 - seen); a.face(.02f, -.45f, .8f, 0f); a.bow.to = -.10f + .10f * sin(t * 3.4f)
+                val seen = ease(12.3f, 12.9f, t); a.stand(LX - .01f, .10f * abs(sin(t * 5.2f)) * during(t, 6.1f, 8.4f), near(t), mix(-1.62f, -.62f, seen)); claws(1f); a.watch(-6f, 1.4f, 5f, 1 - seen); a.face(.02f, -.45f, .8f, 0f); a.bow.to = -.12f + .06f * sin(t * 3.4f); a.nod.to = -.10f - .30f * j * (1 - seen)
                 if (t > 10.4f) { val eat = during(t, 11.0f, 12.2f, .3f); a.arm(0, .3f + .5f * abs(sin(t * 5f)), 1.55f, 1.25f, -.1f, 0f, eat); a.arm(1, .3f + .5f * abs(sin(t * 5f)), 1.55f, 1.25f, -.1f, 0f, eat) }
                 if (seen > 0) { a.watch(-1.2f, 1.2f, 8f, seen); a.floor.x += .05f * abs(sin(t * 11f)); a.lean.to = .10f * sin(t * 9f) * seen; val tummy = during(t, 12.9f, 13.5f, .15f); a.arm(0, .28f, .95f + .10f * sin(t * 14f), .85f, -.9f, 0f, tummy) } }
             t < 20.95f -> { a.on = palm; a.onBone = 0; a.stand(0f, 0f, 0f, -.55f); a.watch(-2.2f, .6f, 1.4f); claws(.9f); a.face(.0f, -.45f, .75f, 0f); a.droop.to = .3f
@@ -183,11 +183,11 @@ class FogLane : Play(*CUES) {
     private fun mother(a: Actor, t: Float) {
         val j = jaws[MUM]; a.here.jump(if (t < 19.9f) 0f else 1f); a.tipX = 0f; a.droop.to = 0f
         val rise = ease(19.95f, 20.6f, t); val sweet = ease(WAKE, WAKE + .2f, t)
-        a.stand(.4f, mix(-19f, 3.4f, rise), -23.5f, 0f); a.arm(0, 1.35f, 1.15f, .55f, .6f); a.arm(1, 1.35f, 1.15f, .55f, .6f)
+        a.stand(.4f, mix(-19f, 6.2f, rise), -23.5f, 0f); a.arm(0, 1.35f, 1.15f, .55f, .6f); a.arm(1, 1.35f, 1.15f, .55f, .6f)
         when {
-            t < WAKE -> { a.shut(1 - ease(EYES, EYES + .12f, t)); a.face(-.04f, -.5f, .95f, 0f); a.bow.to = .16f; a.nod.to = .12f; val r = heat[MUM]; a.arm(0, 1.35f + .1f * r, mix(1.15f, 2.1f, ease(20.95f, 21.3f, t)), .75f, .4f); a.arm(1, 1.35f + .1f * r, mix(1.15f, 2.1f, ease(20.95f, 21.3f, t)), .75f, .4f); a.lean.to = .05f * sin(t * 2.2f); a.watch(0f, 1f, 6f, .8f) }
-            t < 25.2f -> { a.face(.12f, .35f, .92f, .9f, sweet); a.bow.to = .20f; a.nod.to = .16f; a.roll.to = .10f * sin(t * 2.4f); a.arm(0, 1.05f, 1.12f, .95f, .9f); a.arm(1, .92f, 1.42f + .08f * sin(t * 9f) * during(t, 23.4f, 25f), 1.05f, 2.9f); a.watch(0f, 1.5f, 4f, .7f) }
-            else -> { a.stand(-.2f, 3.4f, -22f, 0f); val ask = during(t, 26.95f, 28.3f, .2f); a.face(.14f, .55f, 1f, .3f); a.bow.to = .26f; a.nod.to = .16f; a.roll.to = -.16f * ask; a.arm(0, .80f, 1.25f, 1.05f, .3f, .3f); a.arm(1, .55f, 1.5f, 1.05f, -.35f, 0f); a.watch(-.6f, 2f, 4f, .8f) }
+            t < cuts[8] -> { a.shut(1 - ease(EYES, EYES + .12f, t)); a.face(-.04f, -.5f, .95f, 0f); a.bow.to = .16f; a.nod.to = .12f; val r = heat[MUM]; a.arm(0, 1.35f + .1f * r, mix(1.15f, 2.1f, ease(20.95f, 21.3f, t)), .75f, .4f); a.arm(1, 1.35f + .1f * r, mix(1.15f, 2.1f, ease(20.95f, 21.3f, t)), .75f, .4f); a.lean.to = .05f * sin(t * 2.2f); a.watch(0f, 1f, 6f, .8f); a.face(.14f, .2f, 1.05f, .2f, ease(22.75f, 22.95f, t)) }
+            t < 25.2f -> { a.face(.12f, .35f, .92f, .9f, sweet); a.bow.to = .20f; a.nod.to = .16f; a.roll.to = .10f * sin(t * 2.4f); a.arm(0, 1.05f, 1.12f, .95f, .9f); a.arm(1, 1.12f, 2.62f + .10f * sin(t * 9f) * during(t, 23.4f, 25f), .95f, 2.75f, .3f); a.watch(0f, 1.5f, 4f, .7f) }
+            else -> { a.stand(if (t < 28.4f) -.2f else 2.6f, if (t < 28.4f) 6.2f else 7f, -22f, 0f); val ask = during(t, 26.95f, 28.3f, .2f); a.face(.14f, .55f, 1f, .3f); a.bow.to = .26f; a.nod.to = .16f; a.roll.to = -.16f * ask; a.arm(0, .80f, 1.25f, 1.05f, .3f, .3f); a.arm(1, 1.05f, 1.62f, .85f, -.45f, 0f); a.watch(-.6f, 2f, 4f, .8f) }
         }
         a.speak(j, heat[MUM], .55f)
     }
@@ -196,8 +196,8 @@ class FogLane : Play(*CUES) {
     /** The lamplighter's open hand as a floor: upright, not scaled. */
     private val palm = Bones(1); private var now = 0f
     private val coat = FloatArray(DIM.size * 3) { mum.paints[DIM[it / 3] * 12 + it % 3] }
-    override fun point(i: Int, o: FloatArray) { if (i == TERROR && now > 5.4f && now < 11.9f) { // Over the shadow's horns, not over what throws it
-        val k = (LZ - WALL) / (LZ - o[2]); o[0] = LX + (o[0] - LX) * k; o[1] = min(8.6f, LY + (o[1] - LY) * k); o[2] = WALL } }
+    override fun point(i: Int, o: FloatArray) { if (i == MUM && now < 20.5f) o[1] = 900f; if (i == TERROR && now > 5.4f && now < 11.9f) { // Over the shadow's horns, not over what throws it
+        val k = (LZ - WALL) / (LZ - o[2]); o[0] = LX + (o[0] - LX) * k - 1.1f; o[1] = min(8.6f, LY + (o[1] - LY) * k); o[2] = WALL } }
     private fun on(i: Int, t: Float) = (if (i == 0) ease(LIT, LIT + .06f, t) * (1 - .55f * jolt(t, LIT + .1f, .12f) * abs(sin(t * 60f))) else 1f) * (if (t > POSTS[i * 3 + 2]) (if (t < POSTS[i * 3 + 2] + .16f) .5f * luck((t * 60f).toInt().toFloat()) else 0f) else 1f)
     /** Windows light up one after another when she has roared. */
     private fun wake(k: Int, t: Float) = ease(WAKE - .15f + k * .13f, WAKE - .09f + k * .13f, t)
@@ -207,45 +207,47 @@ class FogLane : Play(*CUES) {
         val hair = if (t in 4.78f..13f || t in 18.9f..25.2f) 1.5f else 1f; for (i in 0..2) b.size(B.GEAR + i, 1f, hair, 1f)
         val dark = ease(20.1f, 20.4f, t); val home = wake(1, t)
         f.sky(0, 0xFF0A1236.toInt(), .50f, .8f); f.sky(1, 0xFF4A73C8.toInt(), .42f, .55f); f.sky(2, 0xFF22386E.toInt(), .4f, .5f); f.sky(5, 0xFF3A62B0.toInt(), .30f, .8f); f.sky(6, 0xFF6A4CA8.toInt(), .28f, .6f); f.sun(.05f, .40f, -1f, .02f, 0xFFFFF0CC.toInt(), 0f, 0f)
-        f.fog(MIST, .42f, 6f, if (t in 5.4f..13.75f) .016f else .050f, 1.2f, .30f, .35f); f.vivid = 1.15f; f.glow = .09f
-        camera(f, t); lights(f, t, dark, home); props(f, t); air(f, t, dark)
+        f.fog(MIST, .42f, 6f, if (t in 5.4f..13.75f) .016f else .050f, 1.2f, .30f, .35f); f.vivid = 1.15f; f.exposure = if (t in 5.4f..13.75f) .84f else 1f; f.glow = .09f
+        camera(f, t); props(f, t); lights(f, t, dark, home); air(f, t, dark)
+        if (t > 28.6f) { f.focus = 8.5f + 2f * ease(28.75f, 29.7f, t); f.blur = .006f }
         if (t < .3f) f.fade = 1 - ease(0f, .3f, t); if (t > 29.84f) f.fade = ease(29.84f, 29.96f, t)
     }
 
     private fun camera(f: Frame, t: Float) { when {
-        t < 2.6f -> { val u = ease(-.4f, 2.1f, t); f.look(1.5f, 13.5f, 19f, .4f, 9.5f, -10f, .46f); f.to(u, 1.7f, 1.5f, 10.8f, -1.5f, 3.1f, 1.5f, .40f); f.hand(t, .004f) }
+        t < 2.6f -> { val u = ease(-.4f, 2.1f, t); f.look(.6f, 12.5f, 17f, .4f, 15.5f, -10f, .44f); f.to(u, 1.7f, 1.5f, 10.8f, -1.5f, 3.1f, 1.5f, .40f); f.hand(t, .004f) }
         t < 5.4f -> { val u = ease(2.6f, 5.2f, t); f.look(-.1f, 1.7f, 8.4f, -1.35f, 2.05f, 3.2f, .34f); f.to(u, -.3f, 1.75f, 7.8f, -1.25f, 2.05f, 3.2f, .33f); f.hand(t, .008f); f.shake(t, .012f * jolt(t, 4.76f, .3f)); f.blur = .014f }
-        t < 8.6f -> { val u = ease(5.5f, 8.6f, t); f.look(-.7f, .85f, 2.7f, .1f, 3.6f, -10f, .43f); f.to(u, -.6f, .7f, 2.2f, .2f, 4.1f, -10f, .42f); f.hand(t, .006f); f.shake(t, .008f * heat[TERROR]) }
+        t < 8.6f -> { val u = ease(5.5f, 8.6f, t); f.look(.2f, .85f, 2.7f, -.3f, 3.6f, -10f, .43f); f.to(u, .35f, .7f, 2.2f, -.3f, 4.1f, -10f, .42f); f.hand(t, .006f); f.shake(t, .008f * heat[TERROR]) }
         t < 10.4f -> { val u = ease(8.6f, 10.4f, t); f.look(.1f, .75f, 2.3f, -.8f, 2.7f, -5f, .40f); f.to(u, 0f, .8f, 1.8f, -.9f, 2.6f, -5f, .39f); f.hand(t, .008f) }
-        t < 13.75f -> { val u = ease(11.7f, 12.7f, t); f.look(-.2f, 2.2f, 1.5f, 1.5f, 4.9f, WALL, .27f); f.hand(t, .005f); f.shake(t, .006f * heat[TERROR] * (1 - u)); f.to(u, -1.05f, .85f, 8.8f, .1f, 1.55f, 3f, .37f); f.to(ease(12.9f, 13.9f, t), -.7f, .85f, 8.0f, .15f, 1.0f, 4f, .29f) }
+        t < 13.75f -> { val u = ease(11.7f, 12.7f, t); f.look(1.1f, 2.2f, 1.5f, .3f, 4.9f, WALL, .27f); f.hand(t, .005f); f.shake(t, .006f * heat[TERROR] * (1 - u)); f.to(u, -1.05f, .85f, 8.8f, .1f, 1.55f, 3f, .37f); f.to(ease(12.9f, 13.9f, t), -.7f, .85f, 8.0f, .15f, 1.0f, 4f, .29f) }
         t < 16f -> { val u = ease(13.75f, 16f, t); f.look(.35f, 2.0f, 9.2f, .05f, 2.05f, 3f, .27f); f.to(u, .45f, 2.1f, 8.6f, .10f, 2.1f, 3f, .25f); f.hand(t, .006f); f.blur = .016f }
         t < 18f -> { val u = ease(16f, 17.9f, t); f.look(.9f, 1.9f, 8.6f, .32f, 2.12f, 3.5f, .185f); f.to(u, .85f, 1.95f, 8.2f, .35f, 2.15f, 3.5f, .175f); f.hand(t, .010f); f.shake(t, .010f * heat[TERROR]); f.blur = .018f }
         t < 20.95f -> { val u = ease(18f, 20.9f, t); f.look(.1f, 1.35f, 10.6f, .1f, 4.0f, -3f, .42f); f.to(u, .1f, 1.2f, 10.1f, .1f, 5.0f, -3f, .45f); f.hand(t, .004f); f.shake(t, .030f * thuds(t, .30f)) }
-        t < 23.05f -> { val u = ease(20.95f, 23f, t); f.look(.1f, .9f, 7.0f, .2f, 7.4f, -16f, .50f); f.to(u, .1f, .9f, 6.0f, .2f, 8.2f, -16f, .50f); f.hand(t, .006f); f.shake(t, .022f * heat[MUM]); f.blast = .05f * heat[MUM] }
-        t < 25.2f -> { val u = ease(23.05f, 25.2f, t); f.look(2.2f, 9.5f, 5f, .9f, 15.6f, -20f, .36f); f.to(u, 1.4f, 9.8f, 3.6f, .9f, 15.8f, -20f, .33f); f.hand(t, .004f) }
+        t < 23.05f -> { val u = ease(20.95f, 23f, t); f.look(-.4f, .8f, 6.6f, .3f, 9.0f, -16f, .50f); f.to(u, -.4f, .8f, 5.6f, .3f, 9.8f, -16f, .49f); f.hand(t, .006f); f.shake(t, .022f * heat[MUM]); f.blast = .018f * heat[MUM] }
+        t < 25.2f -> { val u = ease(23.05f, 25.2f, t); f.look(2.6f, 10.5f, 5f, 2.0f, 17.2f, -20f, .38f); f.to(u, 1.9f, 10.8f, 3.6f, 1.9f, 17.0f, -20f, .36f); f.hand(t, .004f) }
         t < 26.8f -> { val u = ease(25.2f, 26.8f, t); f.look(.35f, 1.75f, 9.0f, .12f, 2.35f, 3f, .29f); f.to(u, .4f, 1.85f, 8.5f, .15f, 2.25f, 3f, .26f); f.hand(t, .006f); f.shake(t, .014f * jolt(t, HAT, .2f)); f.blur = .016f }
-        t < 28.4f -> { val u = ease(26.8f, 28.4f, t); f.look(-1.6f, 9.0f, 3f, -.2f, 14.2f, -20f, .33f); f.to(u, -1.4f, 9.0f, 1f, -.2f, 14.2f, -20f, .31f); f.hand(t, .004f) }
+        t < 28.4f -> { val u = ease(26.8f, 28.4f, t); f.look(-1.6f, 10f, 3f, -.2f, 16.0f, -20f, .34f); f.to(u, -1.4f, 10f, 1f, -.2f, 15.8f, -20f, .31f); f.hand(t, .004f) }
         else -> { f.look(.5f, 1.35f, 10.6f, .15f, 2.05f, 2.8f, .34f); f.to(ease(28.75f, 29.7f, t), .3f, 1.0f, 12.0f, .2f, 5.6f, -4f, .50f); f.hand(t, .005f); f.shake(t, .035f * jolt(t, WHUMP, .3f)); f.blur = .012f }
     } }
 
     private fun lights(f: Frame, t: Float, dark: Float, home: Float) {
         val shadow = t in 5.4f..13.75f
         when {
-            shadow -> f.key(LX, LY, LZ, LX + .3f, 4.0f, WALL, 6.4f, WARM, 2.1f + .12f * sin(t * 31f) * sin(t * 17f), 1.5f)
+            shadow -> f.key(LX, LY, LZ, LX + .3f, 4.0f, WALL, 6.4f, 0xFFFFD6A6.toInt(), 1.4f + .12f * sin(t * 31f) * sin(t * 17f), 1.5f)
             t < 2.6f -> f.key(9f, 26f, -34f, -1f, 0f, 1f, 9f, NIGHT, 2.4f)
-            t < 5.4f -> f.key(-5.5f, 8.5f, 8.0f, -1.2f, 1.6f, 3.2f, 4.2f, 0xFFFFC888.toInt(), 1.7f, 1.2f)
-            t < 18f -> f.key(5f, 8f, 9f, 0f, 1.9f, 3f, 4.2f, 0xFFFFC888.toInt(), 1.7f, 1.2f)
-            t < 20.95f -> f.key(5f, 8f, 9f, 0f, 1.6f, 2.8f, 4.6f, 0xFFFFC888.toInt(), mix(1.5f, .22f, dark), 1.2f)
+            t < 5.4f -> f.key(-2.6f, 6.2f, 11f, -1.2f, 1.7f, 3.2f, 4.2f, 0xFFFFE2BE.toInt(), 2.0f, 1.2f)
+            t < 18f -> f.key(5f, 6.4f, 9.6f, 0f, 1.9f, 3f, 4.2f, 0xFFFFE2BE.toInt(), 2.0f, 1.2f)
+            t < 20.95f -> f.key(5f, 7f, 9.6f, 0f, 1.6f, 2.8f, 4.6f, 0xFFFFE2BE.toInt(), mix(1.8f, .30f, dark), 1.2f)
             t < 23.05f -> f.key(-8f, 3f, 0f, 0f, 15f, -20f, 15f, 0xFFFFB45A.toInt(), 1.8f * home + .02f)
             t < 25.2f || t in 26.8f..28.4f -> f.key(-14f, 5f, 4f, 0f, 14f, -21f, 13f, 0xFFFFC27A.toInt(), 1.8f)
-            else -> f.key(5f, 8f, 9f, 0f, 1.8f, 3f, 5f, 0xFFFFC888.toInt(), 1.7f, 1.3f)
+            else -> f.key(5f, 6.4f, 9.6f, 0f, 1.8f, 3f, 5f, 0xFFFFE2BE.toInt(), 2.0f, 1.3f)
         }
-        val thin = if (t in 18f..23.05f) mix(2f, 4.5f, dark * (1 - home)) else 2f; f.rim(4, -.80f, .55f, -.60f, 0xFF7FB2FF.toInt(), 3.0f, thin); f.rim(6, .80f, .55f, -.60f, 0xFFA48CFF.toInt(), 2.4f, thin); f.soft(0xFF4A78E0.toInt(), .24f, 0xFF35407E.toInt(), .16f, -.5f, .5f, .6f, 0xFF5E86FF.toInt(), if (t > 20.95f && t < 23.05f) mix(.05f, .20f, home) else .20f)
+        val thin = if (t in 18f..23.05f) mix(2f, 4.5f, dark * (1 - home)) else 2f; f.rim(4, -.80f, .55f, -.60f, 0xFF7FB2FF.toInt(), 3.0f, thin); f.rim(6, .80f, .55f, -.60f, 0xFFA48CFF.toInt(), 2.4f, thin); val low = if (shadow) .5f else 1f; f.soft(0xFF4A78E0.toInt(), .26f * low, 0xFF5A5C9E.toInt(), .20f * low, -.5f, .5f, .6f, 0xFF5E86FF.toInt(), if (t > 20.95f && t < 23.05f) mix(.05f, .22f, home) else .26f * low)
         // The two lamps of the lane that matter most to this picture
         val l0 = on(0, t); val l1 = on(1, t); val l2 = on(2, t); val l3 = on(3, t)
         if (t < 18f || t < 20.95f) { f.lamp(0, POSTS[0], TALL - .2f, POSTS[1] + .3f, 3.0f, WARM, 2.0f * l0); if (t < 5.4f && t >= 2.6f || t in 13.75f..18f) f.lamp(1, POSTS[6], TALL, POSTS[7], 3f, WARM, 2f * l2) else f.lamp(1, POSTS[3], TALL - .2f, POSTS[4], 3.0f, WARM, 2.0f * l1); if (l3 < 0) return }
         else { f.lamp(0, -4f, 5f, -8f, 5f, 0xFFFFA63C.toInt(), 2.6f * wake(0, t)); f.lamp(1, 4f, 5f, -8f, 5f, 0xFFFFA63C.toInt(), 2.6f * wake(2, t)) }
-        if (shadow) f.lamp(0, LX, LY + .2f, LZ, 1.6f, WARM, 2.2f)
+        if (t < 5.4f) { val l = lantern.bones; f.lamp(1, l.x(0, .25f, -.4f, .5f), l.y(0, .25f, -.4f, .5f), l.z(0, .25f, -.4f, .5f), 1.2f, WARM, .28f) }
+        if (shadow) f.lamp(0, LX, LY + .2f, LZ, 1.4f, WARM, .10f)
         for (i in 0..1) { val a = cast[i]; if (a.here.x > .5f && (a.on == null)) f.ball(a.bones.x(B.BODY, 0f, .55f, 0f), a.bones.y(B.BODY, 0f, .55f, 0f), a.bones.z(B.BODY, 0f, .55f, 0f), .80f * a.scale) }
     }
 
@@ -253,7 +255,7 @@ class FogLane : Play(*CUES) {
         val q = lane.paints; for (k in 0..2) { q[(9 + k) * 12 + 11] = 1.5f * wake(k, t); for (c in 0..2) q[(9 + k) * 12 + c] = mix(light(0xFF16203A.toInt(), 16 - c * 8), light(0xFFFFA63C.toInt(), 16 - c * 8), wake(k, t)) }; q[8 * 12 + 11] = 1.5f
         for (i in 0..3) { posts.bones.reset(i); posts.bones.move(i, POSTS[i * 3], 0f, POSTS[i * 3 + 1]); posts.bones.turnZ(i, .03f * (i % 2 * 2 - 1) + .012f * sin(t * 30f) * thuds(t, .4f)); val on = on(i, t); posts.paints[(1 + i) * 12 + 11] = 2.6f * on; for (c in 0..2) posts.paints[(1 + i) * 12 + c] = light(if (on > .1f) 0xFFFFC46A.toInt() else 0xFF26304E.toInt(), 16 - c * 8) }
         // Nothing but her outline and her eyes until the windows light up
-        val gone = 1 - ease(WAKE - .1f, WAKE + .15f, t); for (p in DIM.indices) for (c in 0..2) mum.paints[DIM[p] * 12 + c] = coat[p * 3 + c] * mix(1f, .07f, gone); mum.paints[P.EYE * 12 + 11] = .8f * gone
+        val gone = 1 - ease(WAKE - .1f, WAKE + .15f, t); for (p in DIM.indices) for (c in 0..2) mum.paints[DIM[p] * 12 + c] = coat[p * 3 + c] * mix(1f, .07f, gone); mum.paints[P.EYE * 12 + 11] = 1.5f * gone; mum.paints[P.MOUTH * 12 + 11] = 2.2f * gone; mum.paints[P.TONGUE * 12 + 11] = .5f * gone; mum.paints[P.TOOTH * 12 + 11] = .25f * gone
         moon.bones.reset(0); moon.bones.move(0, 6f, 100f, -190f); moon.bones.turnZ(0, .4f); moon.bones.size(0, 21f)
         val b = man.bones
         // The lantern: in his hand, then on the ground
@@ -265,8 +267,8 @@ class FogLane : Play(*CUES) {
             val dx = mix(-.25f, POSTS[0] - x, aim); val dy = mix(3f, TALL - .1f - y, aim); val dz = mix(.1f, POSTS[1] + .25f - z, aim); val s = 1 / kotlin.math.sqrt(dx * dx + dy * dy + dz * dz); val far = mix(2.2f, 1 / s, aim); val drop = ease(CLANG, 5.3f, t)
             p.move(0, -1.6f * drop, -1.2f * drop, .6f * drop); p.reach(0, x - dx * s * 1.1f, y - dy * s * 1.1f, z - dz * s * 1.1f, x + dx * s * far, y + dy * s * far, z + dz * s * far) }
         // Hats
-        val g = hats.bones; hats.seen = t > 23f; g.reset(0); g.reset(1); if (t < 25.2f) { val k = B.HAND + 1; val m = mum.bones; g.move(0, m.x(k, 0f, .62f, .1f), m.y(k, 0f, .62f, .1f) - 1.45f, m.z(k, 0f, .62f, .1f)); g.turnZ(0, .10f * sin(t * 9f)); g.size(0, 1.15f) } else { val s = 1.0f; g.with(0, terror.bones, B.HEAD); val drop = ease(25.2f, HAT, t); g.move(0, 0f, mix(5f, .50f, drop) - .10f * jolt(t, HAT + .32f, .2f), 0f); g.size(0, 1.10f * s, .95f, .98f * s) }
-        if (t < 28.4f) g.size(1, 0f) else { val fell = drop(28.42f, WHUMP, t); val up = spring(PEEK, PEEK + .22f, t); val sq = -.26f * jolt(t, WHUMP, .3f) * cos((t - WHUMP) * 26f); g.move(1, -.55f + .05f * sin(t * 3f), mix(9f, .10f, fell) + 2.42f * up, 2.8f); g.turnZ(1, .10f * (1 - fell) + .07f * sin(t * 2.4f) * up + .06f * up); g.turnX(1, -.16f * up); g.size(1, 1.48f * (1 - sq * .5f), mix(2.9f, 1.75f, up) * (1 + sq), 1.42f * (1 - sq * .5f)) }
+        val g = hats.bones; hats.seen = t > 23f; g.reset(0); g.reset(1); if (t < 25.2f) { val k = B.HAND + 1; val m = mum.bones; g.move(0, m.x(k, 0f, .62f, .1f), m.y(k, 0f, .62f, .1f) - 1.75f, m.z(k, 0f, .62f, .1f) + .3f); g.turnZ(0, .16f * sin(t * 9f)); g.size(0, 1.35f) } else { val s = 1.0f; g.with(0, terror.bones, B.HEAD); val drop = ease(25.2f, HAT, t); g.move(0, 0f, mix(5f, .50f, drop) - .10f * jolt(t, HAT + .32f, .2f), 0f); g.size(0, 1.10f * s, .95f, .98f * s) }
+        if (t < 28.4f) g.size(1, 0f) else { val fell = drop(28.38f, WHUMP, t); val up = spring(PEEK, PEEK + .22f, t); val sq = -.26f * jolt(t, WHUMP, .3f) * cos((t - WHUMP) * 26f); g.move(1, -.55f + .05f * sin(t * 3f), mix(9f, .10f, fell) + 2.42f * up, 2.8f); g.turnZ(1, .10f * (1 - fell) + .07f * sin(t * 2.4f) * up + .06f * up); g.turnX(1, -.16f * up); g.size(1, 1.48f * (1 - sq * .5f), mix(2.9f, 1.75f, up) * (1 + sq), 1.42f * (1 - sq * .5f)) }
         // Her finger
         mitt.seen = t in 25.2f..26.4f; mitt.bones.reset(0); if (mitt.seen) { val down = ease(25.2f, HAT, t) * (1 - ease(25.95f, 26.35f, t)); val pat = .28f * during(t, HAT + .10f, HAT + .22f, .08f); val m = terror.bones; mitt.bones.move(0, m.x(B.HEAD, 0f, 0f, 0f) + .12f, m.y(B.HEAD, 0f, 1.6f, 0f) + .16f + mix(4f, 0f, down) + pat, m.z(B.HEAD, 0f, 0f, 0f)); mitt.bones.turnZ(0, -.22f); mitt.bones.size(0, .52f) }
     }
@@ -279,13 +281,14 @@ class FogLane : Play(*CUES) {
         // Round the moon
         if (t < 20.9f) q.add(Puffs.GLOW, 5f, 84.5f, -160f, 50f, 0xFF9DBBFF.toInt(), .30f, .5f, soft = .99f)
         // Banks of fog that drift over the stones
-        for (i in 0 until 22) { val z = -9.5f + (i * .9f) % 13f; val x = ((luck(i * 3f) * 16f + t * (.25f + .3f * luck(i + 4f))) % 16f) - 8f; val s = 1.7f + 1.5f * luck(i * 3f + 1); val near = ease(f.eye[2] - 1.5f, f.eye[2] - 5f, z); q.add(Puffs.SMOKE, x, s * .42f, z, s, 0xFF9DBCFF.toInt(), .60f, .34f * near * ease(8f, 6f, abs(x)), luck(i + 7f), .99f) }
+        for (i in 0 until 22) { val z = -9.5f + (i * .9f) % 13f; val x = ((luck(i * 3f) * 16f + t * (.25f + .3f * luck(i + 4f))) % 16f) - 8f; val s = 1.7f + 1.5f * luck(i * 3f + 1); val near = ease(f.eye[2] - 1.5f, f.eye[2] - 5f, z); q.add(Puffs.SMOKE, x, s * .42f, z, s, 0xFF9DBCFF.toInt(), 1.0f, (if (t in 5.4f..11.7f) .26f else .46f) * near * ease(8f, 6f, abs(x)), luck(i + 7f), .99f) }
+        if (t < 2.6f) for (i in 0 until 9) { val v = luck(i * 5f + 2); q.add(Puffs.SMOKE, -5f + i * 1.25f + .5f * t * (v - .3f), 4.6f + 1.6f * v, -7f + (i * 3.7f) % 9f, 2.6f + 1.4f * v, 0xFF86A8F0.toInt(), .9f, .42f * ease(2.4f, 1.0f, t), v, .99f) }
         // Chimneys
         for (i in 0 until 14) { val v = (t * .22f + i / 14f) % 1f; val left = i % 2 == 0; q.add(Puffs.SMOKE, (if (left) -7.4f else 7.7f) + 1.6f * v + .3f * sin(v * 9f), 11.6f + 3.4f * v, if (left) -3.5f else -9f, .35f + 1.1f * v, 0xFF8FA8DA.toInt(), .6f, .35f * (1 - v) * ease(0f, .1f, v), luck(i + 3f), .8f) }
         // Steps in the dark: dust jumps out of every crack
         for (n in 0..3) { val v = t - STEPS[n]; if (v in 0f..0.8f) for (i in 0 until 14) { val x = (luck(i * 2f + n) - .5f) * 9f; val z = -8f + 12f * luck(i * 3f + n); q.add(Puffs.SMOKE, x, .2f + 1.3f * rush(0f, .8f, v), z, .35f + .6f * v, 0xFFA9BEF0.toInt(), .7f, .5f * (1 - v / .8f), luck(i + 5f), .5f) } }
         // The roar blows down the lane
-        if (t in 21f..23f) { val k = heat[MUM]; for (i in 0 until 26) { val v = (t * (.9f + luck(i + 2f)) + luck(i * 2f)) % 1f; val a = i * 2.4f; q.add(Puffs.STREAK, cos(a) * (1.5f + 4f * v), 12f - 9f * v + sin(a) * 2.5f, -12f + 16f * v, .035f, 0xFFBFD4FF.toInt(), 1.5f, .5f * k * sin(v * 3.14f), 0f, .3f, cos(a) * .6f, -1.0f, 2.2f) } }
+        if (t in 21f..23f) { val k = heat[MUM]; for (i in 0 until 26) { val v = (t * (.9f + luck(i + 2f)) + luck(i * 2f)) % 1f; val a = i * 2.4f; q.add(Puffs.STREAK, cos(a) * (1.5f + 4f * v), 12f - 9f * v + sin(a) * 2.5f, -15f + 13f * v, .03f, 0xFFBFD4FF.toInt(), 1.5f, .5f * k * sin(v * 3.14f), 0f, .3f, cos(a) * .6f, -1.0f, 2.2f) } }
         val w = t - WHUMP; if (w in 0f..0.8f) for (i in 0 until 18) { val a = i * .349f; val d = 1.5f + 2.2f * rush(0f, .7f, w); q.add(Puffs.SMOKE, -.55f + cos(a) * d, .25f + .5f * w, 2.8f + sin(a) * d * .8f, .4f + .7f * w, 0xFFC9D6FF.toInt(), .8f, .7f * (1 - w / .8f), luck(i + 1f), .4f) }
     }
 }
