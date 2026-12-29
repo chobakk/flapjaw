@@ -87,9 +87,9 @@ class Phone:
 
     def tap(self, x, y): self.sh('input tap %d %d' % (x, y)); time.sleep(0.35)
     def back(self): self.sh('input keyevent 4'); time.sleep(0.5)
-    def swipe(self, down=True):
-        # Near the edge, where no slider can catch it
-        a, b, x = self.h * 7 // 10, self.h * 3 // 10, self.w // 30
+    def swipe(self, down=True, inner=False):
+        # Near the edge, where no slider can catch it; some lists start further in
+        a, b, x = self.h * 7 // 10, self.h * 3 // 10, self.w * 7 // 100 if inner else self.w // 30
         self.sh('input swipe %d %d %d %d 400' % (x, a if down else b, x, b if down else a)); time.sleep(0.6)
 
     @staticmethod
@@ -99,7 +99,7 @@ class Phone:
         return [n for n in nodes if n.r > n.l and n.b > n.t and test(n)]
 
     def see(self, want, seconds=20, what=None, scroll=False):
-        end = time.time() + (max(seconds, 90) if scroll else seconds); down = True; before = None
+        end = time.time() + (max(seconds, 90) if scroll else seconds); down = True; before = None; stuck = 0
         while True:
             nodes = self.nodes(); hits = self.find(nodes, want)
             if hits: return hits[-1]
@@ -108,8 +108,9 @@ class Phone:
                 raise Broken('not on screen: %s. There is: %s' % (what or want, [n.text or n.desc for n in self.nodes() if n.text or n.desc]))
             if scroll:
                 now = [(n.text, n.y) for n in nodes]
-                if now == before: down = not down
-                before = now; self.swipe(down)
+                stuck = stuck + 1 if now == before else 0
+                if stuck: down = not down
+                before = now; self.swipe(down, stuck > 1)
             else: time.sleep(0.4)
 
     def press(self, want, seconds=20, what=None, scroll=False):
@@ -197,6 +198,7 @@ def video(p, path):
     p.press(T('editor.add_line')); time.sleep(1); p.shot('editor-line-added')
     if p.has(lambda n: n.text == T('editor.edit_line') and n.on): p.press(T('editor.edit_line')); p.see(T('editor.done'), scroll=True); p.shot('editor-line'); p.press(T('editor.done'), scroll=True)
     p.press(T('editor.voices')); p.see(T('editor.add_voice'), scroll=True); p.shot('editor-voices')
+    p.press(T('editor.find_go'), scroll=True); time.sleep(1); p.shot('finding-voices'); p.see(T('editor.find_go'), 120, scroll=True)
     p.press(T('editor.sound')); p.see(T('editor.hear')); p.shot('editor-sound')
     p.press(T('editor.preview')); p.see(T('editor.stop'), 60); time.sleep(1); p.shot('editor-preview')
     p.press(T('editor.story')); f = p.press(lambda n: n.kind.endswith('EditText'), what='a text field'); p.shot('editor-story')
