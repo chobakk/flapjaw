@@ -1,5 +1,6 @@
 package com.flapjaw.game.audio
 
+import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTimestamp
@@ -12,17 +13,17 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.*
 
-/** Plays one finished buffer. Position is what is audible now, so the picture stays in sync. */
-class PcmPlayer {
+/** Plays one finished buffer; other apps' music pauses meanwhile. Position is what is audible now, so the picture stays in sync. */
+class PcmPlayer(private val ctx: Context) {
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var run: Run? = null
 
     /** 0 before the first play(); keeps its last value after stop(). */
     val positionMs: Int get() = run?.position() ?: 0
 
-    /** Starts from the top, also when already playing. onEnd comes once on the main thread, never after stop(). */
-    fun play(pcm: ShortArray, onEnd: () -> Unit) { stop(); run = Run(pcm, onEnd).apply { start() } }
-    fun stop() { run?.halt() }
+    /** Starts from the top, also when already playing. onEnd comes once on the main thread, never after stop(); early when a call takes over. */
+    fun play(pcm: ShortArray, onEnd: () -> Unit) { stop(); val r = Run(pcm, onEnd); run = r; Focus.take(ctx, this, false) { r.cut() }; r.start() }
+    fun stop() { run?.halt(); Focus.drop(this) }
 
     private inner class Run(val pcm: ShortArray, val onEnd: () -> Unit) : Thread("player") {
         @Volatile private var live = true
@@ -48,6 +49,8 @@ class PcmPlayer {
             try { track?.pause(); track?.flush() } catch (e: IllegalStateException) {}
         } }
 
+        fun cut() { if (live) { halt(); onEnd() } }
+
         override fun run() {
             Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
             val t = if (pcm.isEmpty()) null else open()
@@ -72,7 +75,7 @@ class PcmPlayer {
                 synchronized(lock) { track = null; if (live) stoppedMs = totalMs }
                 t?.release()
             }
-            main.post { if (live) { live = false; onEnd() } }
+            main.post { if (live) { live = false; Focus.drop(this@PcmPlayer); onEnd() } }
         }
 
         private fun open(): AudioTrack? {

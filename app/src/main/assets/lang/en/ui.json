@@ -148,7 +148,7 @@
 "tape.talk": "Say something",
 "tape.over": "Start over",
 "tape.skip": "I'm ready to record",
-"rec.fail": "The microphone did not start. Is another app using it?",
+"rec.fail": "The recording stopped. Is a call or another app using the microphone?",
 "rec.left": "You left the app, so the recording stopped.",
 "busy.mix": "Putting your voice in the film…",
 "busy.film": "Getting the film ready",

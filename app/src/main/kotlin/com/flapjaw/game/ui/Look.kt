@@ -21,12 +21,12 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.sin
 
-/** Sound work, one job at a time off the main thread. done gets null when the job failed. */
+/** Sound work, one job at a time off the main thread. done gets null when the job failed, or was no longer [wanted] when its turn came. */
 object Work {
     private val pool = Executors.newSingleThreadExecutor { Thread(it, "sound").apply { isDaemon = true } }
-    fun <R : Any> run(job: () -> R, done: (R?) -> Unit) = pool.execute {
+    fun <R : Any> run(job: () -> R, wanted: () -> Boolean = { true }, done: (R?) -> Unit) = pool.execute {
         // Throwable: a long film with eight voices can run a small phone out of memory
-        val r = try { job() } catch (e: Throwable) { Log.e("Flapjaw", "sound work failed", e); null }
+        val r = try { if (wanted()) job() else null } catch (e: Throwable) { Log.e("Flapjaw", "sound work failed", e); null }
         Handler(Looper.getMainLooper()).post { done(r) }
     }
 }

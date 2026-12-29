@@ -4,6 +4,7 @@
 package com.flapjaw.game.audio
 
 import android.Manifest
+import android.media.AudioManager
 import android.media.MediaFormat
 import android.net.Uri
 import com.flapjaw.game.Prefs
@@ -60,7 +61,7 @@ class DeviceTest {
     }
 
     @Test fun playerEndsOnceAndNeverAfterStop() {
-        val p = PcmPlayer(); var ends = 0
+        val p = PcmPlayer(ctx); var ends = 0
         p.stop(); assertEquals(0, p.positionMs)
         p.play(speech(300)) { ends++ }; waitFor { ends == 1 }
         assertEquals(300, p.positionMs); p.stop(); p.stop()
@@ -70,10 +71,37 @@ class DeviceTest {
         p.play(ShortArray(0)) { ends++ }; waitFor { ends == 3 }
     }
 
+    /** Music of other apps pauses while we play or record and comes back; a call ends either at once. */
+    @Test fun audioFocus() {
+        val am = shadowOf(ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as AudioManager)
+        shadowOf(ctx).grantPermissions(Manifest.permission.RECORD_AUDIO); mic { _, _, n -> Thread.sleep(5); n }
+        val r = Recorder(ctx); val p = PcmPlayer(ctx); var ends = 0; var fails = 0
+        r.start(60_000, { fail() }, { fails++ })
+        val ask = am.lastAudioFocusRequest; assertEquals(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE, ask.durationHint)
+        ask.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK); assertEquals(0, fails)
+        ask.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT); assertEquals(1, fails); assertEquals(0, r.positionMs)
+        assertSame(ask.listener, am.lastAbandonedAudioFocusListener)
+
+        org.robolectric.util.ReflectionHelpers.setField(am, "lastAbandonedAudioFocusListener", null)
+        p.play(speech(60_000)) { ends++ }; assertEquals(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT, am.lastAudioFocusRequest.durationHint)
+        p.stop(); ShadowLooper.idleMainLooper(1000, java.util.concurrent.TimeUnit.MILLISECONDS); assertNull("no blip of music between two sounds", am.lastAbandonedAudioFocusListener)
+        p.play(speech(60_000)) { ends++ }; ShadowLooper.idleMainLooper(3000, java.util.concurrent.TimeUnit.MILLISECONDS); assertNull("held while playing", am.lastAbandonedAudioFocusListener)
+        ask.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS); assertEquals(1, ends)
+        p.play(speech(100)) { ends++ }; waitFor { ends == 2 }
+        org.robolectric.util.ReflectionHelpers.setField(am, "lastAbandonedAudioFocusListener", null)
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS); assertNotNull("let go after the end", am.lastAbandonedAudioFocusListener)
+        assertEquals(1, fails)
+    }
+
+    @Test fun longVoicesLeaveTheHeap() {
+        for (n in listOf(0, 1000, 45 * RATE + 1, 60 * RATE + 7)) { val x = ShortArray(n) { (it * 31).toShort() }; val s = Shelf(x); assertArrayEquals(x, s.read()); assertArrayEquals(x, s.read()) }
+        assertEquals("no files left behind", 0, File(System.getProperty("java.io.tmpdir")!!).listFiles { f -> f.name.startsWith("voice") && f.length() > 90 * RATE }!!.size)
+    }
+
     @Test fun showGoesOnWithoutAudioOut() {
         ShadowAudioTrack.enableIllegalStateOnPlay(true)
         try {
-            var ended = false; val p = PcmPlayer(); val t = System.nanoTime(); var last = 0
+            var ended = false; val p = PcmPlayer(ctx); val t = System.nanoTime(); var last = 0
             p.play(speech(300)) { ended = true }
             waitFor { val now = p.positionMs; assertTrue(now >= last); last = now; ended }
             assertTrue((System.nanoTime() - t) / 1_000_000 in 290..1500)
