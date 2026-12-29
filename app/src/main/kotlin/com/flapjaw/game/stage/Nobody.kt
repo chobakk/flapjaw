@@ -118,7 +118,7 @@ class Nobody : Play(*CUES) {
         val j = jaws[CAP]; a.here.jump(if (t < 2.5f) 0f else 1f); a.tipX = 0f; a.tipZ = 0f; a.flat = 1f; a.on = ground; a.onBone = 0
         when {
             t < 5.3f -> { // Strides out of the rocket like a statue of himself
-                a.turned = 0f; a.walk(t, 2.3f, 3.35f, -4.3f, 6.2f, -1.2f, 5.4f, lift(-1.2f, 5.4f)); val p = spring(3.3f, 3.75f, t); a.bow.to = -.10f * p; a.arm(1, 1.30f, 1.55f + .25f * sin(t * 3.1f) * p, .55f, .9f, 0f, p); a.arm(0, .98f, 1.35f, .55f, .3f, 0f, 1f); a.face(.08f, -.06f, .62f, .6f); a.watch(4f * sin(t * 1.4f), 5f, 20f, .5f * p); a.nod.to -= .12f * p }
+                a.turned = 0f; a.walk(t, 2.1f, 3.0f, -3.1f, 3.3f, -1.2f, 5.4f, lift(-1.2f, 5.4f)); val p = spring(2.9f, 3.3f, t); a.bow.to = -.10f * p; a.arm(1, 1.30f, 1.55f + .25f * sin(t * 3.1f) * p, .55f, .9f, 0f, p); a.arm(0, .98f, 1.35f, .55f, .3f, 0f, 1f); a.face(.08f, -.06f, .62f, .6f); a.watch(4f * sin(t * 1.4f), 5f, 20f, .5f * p); a.nod.to -= .12f * p }
             t < 7.7f -> { a.stand(-1.3f, lift(-1.3f, 5.4f), 5.4f, .1f); a.arm(0, .98f, 1.35f, .55f, .3f); a.arm(1, .72f, .86f, .42f, 4.0f); a.watch(-20f, 9f, 9f); a.face(.05f, -.05f, .5f, .5f) }
             t < 14.1f -> { val r = raise(t + .06f); val b = blows(t, .25f); val shock = ease(10.15f, 10.35f, t)
                 a.stand(-1.75f + .45f * hop(t), lift(-1.75f, 5.3f) + hop(t), 5.3f, .30f * (1 - shock)); val low = 1 - ease(9.95f, 10.2f, t)
@@ -192,7 +192,7 @@ class Nobody : Play(*CUES) {
     private fun flagAt(t: Float, k: Int): Float { val u = ((t - 17.75f) / (TICKLE - 17.75f)).coerceIn(0f, 1f); return when (k) { 0 -> 3.4f * sin(u * 9f) * (1 - u); 1 -> mix(3f, -12.6f, u * u * (3 - 2 * u)); 2 -> mix(14f, 17.2f, u); else -> 1.5f + .7f * cos(u * 9f) * (1 - u) } }
 
     override fun picture(f: Frame, t: Float) {
-        val wide = t in 10.75f..14.1f || t in 17.9f..cuts[6] || t >= 22.95f; val space = t in cuts[6]..22.95f
+        val wide = t in 10.75f..14.1f || t in 17.9f..cuts[6] || t >= 22.95f; val space = t >= cuts[6] && t < 22.95f
         planet.pose(); frameOn(0, B.HEAD, 0f, face.top, 0f, 0f); frameOn(1, B.HEAD, 0f, face.noseY + face.nose * .94f, face.front(0f, face.noseY) + face.nose * .50f, 0f); frameOn(2, B.LID + 1, .10f, .72f, .80f, 0f)
         cap.pose(); cadet.pose()
         f.sky(0, 0xFF0B1440.toInt(), .55f, 1f); f.sky(1, 0xFF142A6E.toInt(), .7f, .8f); f.sky(2, 0xFF0A0F30.toInt(), .5f, .9f); f.sky(5, 0xFF1C8FB0.toInt(), .55f, .75f); f.sky(6, 0xFFC23A9A.toInt(), .50f, .70f); f.sun(-.7f, .62f, -.5f, .02f, 0xFFFFE2B0.toInt(), 0f, 0f)
@@ -220,7 +220,7 @@ class Nobody : Play(*CUES) {
         // The crystals and the rocket's fire throw their own light
         if (!space) f.lamp(0, 0f, 2.5f, 1.5f, 3.2f, CRYSTAL, .9f)
         if (t < 2.4f) { val h = rocketY(t); f.lamp(1, -5.2f, h + .2f, 4.6f, 3.4f, 0xFFFFA63C.toInt(), 5f * (1 - ease(LAND - .1f, LAND + .25f, t))) }
-        if (!wide && !space) { for (a in cast) if (a !== planet && a.here.x > .5f) { f.ball(a.bones.x(B.BODY, 0f, .55f, 0f), a.bones.y(B.BODY, 0f, .55f, 0f), a.bones.z(B.BODY, 0f, .55f, 0f), .80f * a.scale) }; f.ball(-5.2f, rocketY(t) + lift(-5.2f, 3.4f) + 1.4f, 3.4f, 1.7f) }
+        if (!wide && !space) { for (i in 0..1) { val a = cast[i]; if (a.here.x > .5f) f.ball(a.bones.x(B.BODY, 0f, .55f, 0f), a.bones.y(B.BODY, 0f, .55f, 0f), a.bones.z(B.BODY, 0f, .55f, 0f), .80f * a.scale) }; f.ball(-5.2f, rocketY(t) + lift(-5.2f, 3.4f) + 1.4f, 3.4f, 1.7f) }
     }
 
     private fun rocketY(t: Float) = 30f * (1 - (t / LAND).coerceIn(0f, 1f)).pow(2)

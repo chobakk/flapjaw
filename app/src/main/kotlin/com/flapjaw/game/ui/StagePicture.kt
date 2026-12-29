@@ -34,7 +34,7 @@ internal class StagePicture(ctx: Context, private val clip: Clip, private val fi
         }
     }
     override fun show(tMs: Int, running: Boolean, mouths: FloatArray?, focusRole: Int) {
-        t = tMs; this.mouths = mouths; focus = focusRole; if (!running) end(); this.running = running
+        t = tMs; this.mouths = mouths; focus = focusRole; if (!running || !world.films) end(); this.running = running
         if (running && world.films) {
             var s = on
             if (s == null) reel(view.context, film, clip.id)?.let { p -> s = Showing(p, clip.roles.size).also { n -> on = n; n.onFirst = { view.post { if (on === n) { live = true; view.invalidate() } } }; world.film(n) } }

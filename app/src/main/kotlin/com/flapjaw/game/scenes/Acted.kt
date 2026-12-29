@@ -43,7 +43,7 @@ internal open class Acted(private val id: String, private val lengthMs: Int, val
     override fun draw(c: Canvas, tMs: Int, mouths: FloatArray, focus: Int) {
         c.save(); c.clipRect(0f, 0f, 800f, 600f); if (!photo(c, tMs, -1)) c.drawColor(NIGHT)
         val s = 168f; val gap = 24f; var x = 400f - (parts.size * s + (parts.size - 1) * gap) / 2
-        for ((r, v) in parts.withIndex()) { val m = mouths.getOrElse(r) { 0f }; val on = speaks(r, tMs); val y = 600f - s * (if (on) 1.02f else .86f)
+        for ((r, v) in parts.withIndex()) { val m = mouths.getOrElse(r) { 0f }; val on = speaks(r, tMs); val y = 600f - s * (if (on) 1.10f else .96f)
             synchronized(p) { p.style = Paint.Style.FILL; p.color = C.INK; c.drawCircle(x + s / 2, y + s / 2, s * .60f, p); p.color = v.color; c.drawCircle(x + s / 2, y + s / 2, s * .56f, p) }
             Puppet.draw(c, x + s * .04f, y + s * .02f, s * .92f, v.color, v.kind, m); if (r == focus) arrow(c, r, x + s / 2, y - 14f, tMs); x += s + gap }
         c.restore()

@@ -11,7 +11,7 @@ import org.robolectric.RobolectricTestRunner
 /** Contact sheets of the films in build/shots, to judge by eye. FILM=id picks one, AT=1.5,3,4.2 the moments. */
 @RunWith(RobolectricTestRunner::class)
 class SheetTest {
-    @Test fun sheets() {
+    @Test fun sheets() { Shot.app() // for the photos of films in 3D
         val only = System.getenv("FILM")?.split(",")
         for (s in SceneBook.scenes.filter { only == null || it.clip.id in only }) {
             val clip = s.clip

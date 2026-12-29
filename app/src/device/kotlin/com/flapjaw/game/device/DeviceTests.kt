@@ -363,7 +363,7 @@ class DeviceTests : Instrumentation() {
             val t0 = SystemClock.elapsedRealtime()
             // For comparison: a page where only one small square moves
             if (id == null) main { val v = object : View(act) { override fun onDraw(k: android.graphics.Canvas) { k.drawRect(SystemClock.elapsedRealtime() % 500f, 0f, 600f, 90f, android.graphics.Paint()); invalidate() } }; s.removeAllViews(); s.addView(v) }
-            else main { s.run(-1, { r, t -> abs(sin(t / 90f + r)) }) { ((SystemClock.elapsedRealtime() - t0) * c.lengthMs / 8000).toInt() } }
+            else main { s.run(0 /* with the pointer: under a film in 3D the page draws nothing else */, { r, t -> abs(sin(t / 90f + r)) }) { ((SystemClock.elapsedRealtime() - t0) * c.lengthMs / 8000).toInt() } }
             Thread.sleep(8000); main { s.halt(); act.window.removeOnFrameMetricsAvailableListener(l) }; SystemClock.elapsedRealtime() - t0
         }
         h.quitSafely(); val d = synchronized(draw) { draw.sorted() }; val a = total.sorted(); must(d.size > 20) { "$id: only ${d.size} frames" }

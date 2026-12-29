@@ -9,6 +9,46 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+/*
+ * FILMS ACTED IN 3D: notes for whoever makes the next one.
+ *
+ * What there is
+ *   stage/Nobody.kt            a whole film: set, acting, camera, light, smoke. Read it beside this file and copy its shape.
+ *   stage/Director.kt          this file: Play (what a film is) and small helpers for time, camera, puppets and props.
+ *   stage/Projector.kt         Prop, Puffs, Frame (camera, lamps, sky, fog, last pass) and the projector that draws them. Lens.kt has its shaders.
+ *   scenes/NobodyLivesHere.kt  the clip: texts, roles and the score (Band). scenes/Acted.kt is what all of them share, and the photos for phones without 3D.
+ *   ui/StagePicture.kt         shows a film in a page. Nothing to do there for a new film.
+ *
+ * To add a film "x"
+ *   1. stage/X.kt: class X : Play(*CUES) with CUES (one IntArray a role: start and end in ms, in pairs) and LENGTH in its companion object.
+ *   2. scenes/X….kt: internal object … : Acted("x", X.LENGTH, ::X, X.CUES, Part(key, colour, kind)…, score = { … }), one line in SceneBook, texts in assets/lang/en and fa/scenes.json
+ *      (x.title, x.premise, and for each role x.key, x.key.blurb, x.key.1, .2 … one hint a line), then tools/check_lang.py.
+ *   3. Takes.kt (tests): one line in films, one in photos. Then tools/glview/stills.sh x makes assets/films/x. Again after every change you can see.
+ *   4. FilmTest.lineUp counts the films. ./build.sh test 'FilmTest\|PlayTest' checks the rest: 2 to 4 lines a role of .8 to 3.5 s with .3 s between them, 12 to 30 s in all,
+ *      no silence over 1.5 s, the same picture after jumping around, a photo with a pointer for every line.
+ *
+ * To see it: tools/glview/see.sh x@1.5,3,8-9/6 (needs FLAPJAW_LIB and one ./build.sh check) puts pictures in build/glview; 8-9/6 = six between 8 and 9.
+ *   SIZE=960x480 is a phone held sideways: more at the sides, a little less above and below; keep faces out of the top and bottom twelfth. VOICE=1 shouts, VOICE=0 is silence.
+ *   Look at sheets of moments first, then at strips of 6 to 12 pictures through everything fast. "see.sh reel" shows a film in a page with the theatre around it.
+ *
+ * Space: y up, the camera usually at +z looking to -z. A puppet is 1 wide at the shoulders and 3 high, its mouth at 1.9, its face looks to +z at turned = 0; hand 0 is on the left of the picture.
+ *   Kinds of puppets 0..7 are in Puppets.kt; paints are yours to change (Actor.paints with P.SKIN and so on), also scale, headOnly, flat (pancake), tipX/tipZ (fall over about the belly).
+ *   A puppet can stand on anything that moves: on/onBone = a Bones to stand on; stand() is then measured from there.
+ *
+ * Acting: [Play.act] only sets where springs should GO (x.to, arm(), watch(), face()), so all of it has weight and follow-through. Later calls win, and most take a k = how much. Always end with speak(jaw, heat):
+ *   it moves mouth, head, back, brows and hands with the voice, so a shout looks like one. Never set jaw yourself, but for something nobody has to say (the sneeze).
+ *   Player's voices differ: leave the mouth in view and the face towards the camera during a line, and nothing (a flag!) in front of it. Two in a picture is plenty.
+ *   Springs lag about .06 s: ask a hand for its blow a little early. Name every cut of the camera in [Play.cuts], or puppets swing into their new places.
+ *   A prop in a hand: Bones.with(), or its place from bones.x/y/z(B.HAND, …) and an angle of your own, as with the hammer. Helmets and hats go on B.HEAD.
+ * Picture: [Play.picture] works everything out from t alone, no state, no luck but luck(k), and allocates nothing: loops over indices, no lists, no lambdas that catch a var.
+ *   Pose what others stand on first, then the others, then props. The first [Play.roles] of the cast speak; more may follow without a line.
+ * Light: one key with a TIGHT reach (it is the size of the shadow picture), two coloured rims from behind, soft from above and below, up to two lamps of the set, ball() under everyone so that feet touch the ground.
+ *   What is bright glows by itself (a paint with glow > 1). blur .01 to .02 sets the background out of focus; far big things need none.
+ * Sets: Clay models, one Prop for whatever moves together, up to 28 bones and 65 000 corners each. Give big things a grain of 3 so that they look big. warp and dim bend and shade.
+ *   A film may have some 150 000 corners, 300 puffs, 30 props, and be built within a second here (Nobody: 110 000 with the puppets, 1 s). Fog, smoke over the whole picture and glass cost most on a phone.
+ * Cuts to and from white, black, or a face that fills the picture hide everything. Shake is worth more than another explosion.
+ */
+
 /**
  * A film acted in 3D by the puppets. One film = one Play; see Nobody.kt for a whole one.
  *
