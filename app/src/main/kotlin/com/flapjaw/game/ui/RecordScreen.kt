@@ -150,9 +150,12 @@ class RecordScreen(g: Game) : GameScreen(g) {
         if (tall) { label.centered(); line.centered() }
         val meter = PuppetView(act, me?.color ?: C.MUSTARD, me?.kind ?: 0, spot = true)
         val recording = step != Step.WATCH
+        val open = c.micOpen(focus); fun live(t: Int) = open.any { t in it }
+        val on = tag(T("tape.on"), C.TOMATO); val off = tag(T("tape.off"))
         // The label counts down in whole seconds, so text is only set when it differs
         fun say(t: Int) {
             strip.show(t)
+            if (recording) { val v = if (live(t)) View.VISIBLE else View.GONE; if (on.visibility != v) { on.visibility = v; off.visibility = if (v == View.GONE) View.VISIBLE else View.GONE } }
             val cue = r.cues.firstOrNull { it.endMs > t }
             val a = when { cue == null -> T("tape.done"); t >= cue.startMs -> T("tape.now"); else -> T("tape.in", (cue.startMs - t + 999) / 1000) }
             val b = cue?.hint?.ifEmpty { T("tape.talk") } ?: ""
@@ -176,9 +179,9 @@ class RecordScreen(g: Game) : GameScreen(g) {
             else -> { val run = job
                 recorder.start(recordMs(c, r), { if (run == job) took(it) }, { if (run == job) { note = T("rec.fail"); to(landing()); quiet() } }) // quiet: an older take must not start playing into a call
                 val film = if (headphones()) guide?.takeIf { it.key == c to focus }?.pcm else null; var rolling = false
-                stage.run(focus) { val t = recorder.positionMs; if (!rolling && t > 0 && film != null && run == job) { rolling = true; player.play(if (t < 40) film else film.copyOfRange(msToSamples(t).coerceAtMost(film.size), film.size)) {} }; meter.jaw = ((recorder.level - 0.16f) * 2.2f).coerceIn(0f, 1f); say(t); t } }
+                stage.run(focus) { val t = recorder.positionMs; if (!rolling && t > 0 && film != null && run == job) { rolling = true; player.play(if (t < 40) film else film.copyOfRange(msToSamples(t).coerceAtMost(film.size), film.size)) {} }; meter.jaw = if (!live(t)) 0f else ((recorder.level - 0.16f) * 2.2f).coerceIn(0f, 1f); say(t); t } }
         }
-        if (step == Step.TAPE) picture.addView(tag(T("tape.on"), C.TOMATO), FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { val m = act.dp(12); setMargins(m, m, m, m) })
+        if (step == Step.TAPE) for (v in arrayOf(on, off)) picture.addView(v, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { val m = act.dp(12); setMargins(m, m, m, m) })
         val low = if (tall) column(meter.size(180, 180).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER }, label, line, pad = 0, gap = 2) else row(meter.size(96, 96), column(label, line, pad = 0, gap = 0).stretch(), gap = 8)
         val foot = if (recording) button(T("tape.over"), sp = 20) { to(Step.COUNT) } else button(T("tape.skip"), C.INK) { seen = true; roll() }
         return LinearLayout(act).apply {
@@ -192,7 +195,8 @@ class RecordScreen(g: Game) : GameScreen(g) {
 
     fun took(pcm: ShortArray) {
         val n = msToSamples(clip!!.lengthMs); val full = if (pcm.size == n) pcm else pcm.copyOf(n)
-        note = if (Loudness(pcm).talk == 0f) T("review.quiet") else ""
+        val quiet = Loudness(full).talk == 0f; keepOnly(full, clip!!.micOpen(part!!.role)) // whatever was said in between is gone here
+        note = if (quiet) T("review.quiet") else if (Loudness(full).talk == 0f) T("review.missed") else ""
         g.takes[part!!.id] = Take(full, take?.fx.orEmpty())
         to(Step.REVIEW)
     }

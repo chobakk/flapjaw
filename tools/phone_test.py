@@ -9,7 +9,7 @@ Pictures and the phone's log go to build/phone. Extra options:
     --bazaar        the APK is the one for the Cafe Bazaar store
     --only game     run just some parts: home,settings,films,video,room,game,versus,shop
 """
-import argparse, array, json, os, re, shutil, subprocess, sys, time
+import argparse, json, os, re, subprocess, sys, time
 import xml.etree.ElementTree as ET
 
 BAZAAR = '--bazaar' in sys.argv
@@ -76,7 +76,12 @@ class Phone:
         for i, l in enumerate(lines):
             if ('FATAL EXCEPTION' in l and any(APP in x for x in lines[i:i + 4])) or ('ANR in ' + APP) in l or ('Fatal signal' in l and 'flapjaw' in l):
                 raise Broken('the app broke:\n' + '\n'.join(lines[i:i + 45]))
-        if not self.sh('pidof ' + APP): raise Broken('the app is not running')
+        for _ in range(3):  # pidof comes back empty now and then on a busy phone
+            if self.pid(): return
+            time.sleep(1)
+        raise Broken('the app is not running')
+
+    def pid(self): return self.sh('pidof ' + APP)
 
     def shot(self, name):
         self.n += 1
@@ -88,9 +93,9 @@ class Phone:
 
     def tap(self, x, y): self.sh('input tap %d %d' % (x, y)); time.sleep(0.35)
     def back(self): self.sh('input keyevent 4'); time.sleep(0.5)
-    def swipe(self, down=True):
-        # Near the edge, where no slider can catch it
-        a, b, x = self.h * 7 // 10, self.h * 3 // 10, self.w // 30
+    def swipe(self, down=True, inner=False):
+        # Near the edge, where no slider can catch it; some lists start further in
+        a, b, x = self.h * 7 // 10, self.h * 3 // 10, self.w * 7 // 100 if inner else self.w // 30
         self.sh('input swipe %d %d %d %d 400' % (x, a if down else b, x, b if down else a)); time.sleep(0.6)
 
     @staticmethod
@@ -100,7 +105,7 @@ class Phone:
         return [n for n in nodes if n.r > n.l and n.b > n.t and test(n)]
 
     def see(self, want, seconds=20, what=None, scroll=False):
-        end = time.time() + (max(seconds, 90) if scroll else seconds); down = True; before = None
+        end = time.time() + (max(seconds, 90) if scroll else seconds); down = True; before = None; stuck = 0
         while True:
             nodes = self.nodes(); hits = self.find(nodes, want)
             if hits: return hits[-1]
@@ -109,8 +114,9 @@ class Phone:
                 raise Broken('not on screen: %s. There is: %s' % (what or want, [n.text or n.desc for n in self.nodes() if n.text or n.desc]))
             if scroll:
                 now = [(n.text, n.y) for n in nodes]
-                if now == before: down = not down
-                before = now; self.swipe(down)
+                stuck = stuck + 1 if now == before else 0
+                if stuck: down = not down
+                before = now; self.swipe(down, stuck > 1)
             else: time.sleep(0.4)
 
     def press(self, want, seconds=20, what=None, scroll=False):
@@ -132,15 +138,16 @@ class Phone:
         if self.see(lambda n: n.text in (T('home.play'), fa), 40, 'the first screen').text == fa:
             self.shot('first-open'); self.press(T('home.settings', code='fa')); self.press('فارسی'); self.press('English'); self.see(T('lang.save')); self.home()
 
-    def loud(self, want, what, seconds=3):
-        """Listens to the emulator's sound card (see device-test.yml); does nothing on a real phone."""
-        if not shutil.which('parec') or subprocess.run(['pactl', '-s', 'tcp:127.0.0.1', 'info'], capture_output=True).returncode: return self.say('nobody listens to ' + what)
-        for _ in range(5 if want else 2):  # a sound may take a moment to start or fade
-            r = subprocess.Popen(['parec', '-s', 'tcp:127.0.0.1', '-d', 'room.monitor', '--format=s16le', '--rate=16000', '--channels=1'], stdout=subprocess.PIPE)
-            a = array.array('h', r.stdout.read(32000 * seconds)); r.terminate(); level = (sum(x * x for x in a) / len(a)) ** .5
-            self.say('%s: level %d' % (what, level))
-            if (level > 300) == want: return
-        raise Broken('%s is %s, level %d' % (what, 'silent' if want else 'not silent', level))
+    def loud(self, want, what):
+        """The emulator has no sound card, so this looks for the game's threads that feed the tune or a film. (Android's own list also has button sounds, long after they ended.)"""
+        end = time.time() + (8 if want else 3)  # a sound may take a moment to start or fade
+        while True:
+            all_ = self.sh('cat /proc/%s/task/*/comm' % (self.pid() or 'none')).splitlines(); on = [l for l in all_ if l in ('music', 'player')]
+            if bool(on) == want: return self.say('%s: %d players running' % (what, len(on)))
+            if 'tune' in all_: end = max(end, time.time() + 8)  # the tune is still being written, once after installing
+            if time.time() > end: break
+            time.sleep(1)
+        raise Broken('%s is %s. Threads: %s' % (what, 'silent' if want else 'not silent', ' '.join(sorted(all_))))
 
     def allow(self):
         """The system's own permission question."""
@@ -167,7 +174,7 @@ def home(p):
 def sound(p):
     time.sleep(5); p.loud(True, 'the menu tune'); p.press(T('home.settings')); tick = lambda n: n.text.startswith(T('set.sound') + '\n')
     p.press(tick, scroll=True); time.sleep(1.5); p.loud(False, 'the menu with music switched off'); p.press(tick, scroll=True); time.sleep(1.5); p.loud(True, 'the tune switched on again')
-    p.sh('input keyevent 3'); time.sleep(2); p.loud(False, 'the phone after leaving the game'); p.start(); p.home()
+    p.sh('input keyevent 3'); time.sleep(2); p.loud(False, 'the phone after leaving the game'); p.sh('am start -W -n %s/com.flapjaw.game.MainActivity' % APP); p.home()
 
 
 def settings(p):
@@ -181,7 +188,7 @@ def settings(p):
     p.see(lambda n: n.text in (T('mic.again'), T('rec.fail')), 25, 'the end of the clapping'); p.shot('mic-done')
     if p.has(T('rec.fail')): raise Broken('the microphone does not work')
     p.press(T('mic.play'), scroll=True); time.sleep(2); p.shot('mic-playback'); p.see(T('mic.again'), 20, scroll=True); p.back()
-    p.press(T('about.title')); p.see(T('about.privacy')); p.shot('about')
+    p.press(T('about.title'), scroll=True); p.see(T('about.privacy')); p.shot('about')
     if BAZAAR:
         if p.has(T('about.check')): raise Broken('the store version offers updates')
     else: p.press(T('about.check')); p.see(lambda n: n.text in (T('about.latest'), T('about.offline')) or n.text == T('about.install'), 30, 'the answer about updates'); p.shot('about-checked')
@@ -217,6 +224,7 @@ def video(p, path):
     p.press(T('editor.add_line')); time.sleep(1); p.shot('editor-line-added')
     if p.has(lambda n: n.text == T('editor.edit_line') and n.on): p.press(T('editor.edit_line')); p.see(T('editor.done'), scroll=True); p.shot('editor-line'); p.press(T('editor.done'), scroll=True)
     p.press(T('editor.voices')); p.see(T('editor.add_voice'), scroll=True); p.shot('editor-voices')
+    p.press(T('editor.find_go'), scroll=True); time.sleep(1); p.shot('finding-voices'); p.see(T('editor.find_go'), 120, scroll=True)
     p.press(T('editor.sound')); p.see(T('editor.hear')); p.shot('editor-sound')
     p.press(T('editor.preview')); p.see(T('editor.stop'), 60); time.sleep(1); p.shot('editor-preview')
     p.press(T('editor.story')); f = p.press(lambda n: n.kind.endswith('EditText'), what='a text field'); p.shot('editor-story')
@@ -296,10 +304,22 @@ def play(p, who, tag=''):
         p.shot(tag + 'film')
         if first and not tag: p.see(lambda n: n.text in (T('premiere.vote'), T('premiere.next')), 60, 'the end of the film')
         else: p.press(T('cinema.skip'))
-        p.see(lambda n: n.text in (T('premiere.vote'), T('premiere.next')), 20, 'what comes after the film'); p.shot(tag + 'credits'); first = False
+        p.see(lambda n: n.text in (T('premiere.vote'), T('premiere.next')), 20, 'what comes after the film'); p.shot(tag + 'credits')
+        if first and not tag: save(p)
+        first = False
         if not p.has(T('premiere.next')): break
     p.press(T('premiere.vote')); vote(p, who, tag)
     p.see(T('results.final'), 20); time.sleep(4); p.shot(tag + 'results'); p.press(T('results.final')); p.see(T('final.again'), 20); time.sleep(1); p.shot(tag + 'final')
+
+
+def save(p):
+    """The finished film goes to the gallery, and can be sent on from there."""
+    p.press(T('save.do'), scroll=True)
+    if p.api < 29: p.allow()
+    p.see(T('save.share'), 400, scroll=True); p.shot('saved'); files = p.sh('ls -l /sdcard/Movies/Ververoo/'); p.say('gallery: ' + files)
+    if '.mp4' not in files: raise Broken('no video in the gallery')
+    p.press(T('save.share'), scroll=True); p.see(lambda n: APP not in n.pkg and n.text, 30, 'the share sheet'); time.sleep(1); p.shot('save-share'); p.back()
+    if not p.has(T('save.share')): p.back()
 
 
 def record(p, who, tag):

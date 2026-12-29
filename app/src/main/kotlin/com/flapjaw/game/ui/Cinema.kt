@@ -167,7 +167,7 @@ class PremiereScreen(g: Game) : GameScreen(g) {
                 Poster(act, c?.title ?: "…", 76, C.TOMATO, 3, true, C.WHITE), text(c?.premise ?: "", 18, C.WHITE).centered(), gap(),
                 text(T("premiere.busy"), 15, C.WHITE).centered(), pad = 26)
             Step.FILM -> if (c == null || f == null) View(act) else Cinema(this, c, f, cast(f)) { finished() }.also { cinema = it }.view
-            Step.CREDITS -> page(head(""), column(*(if (note.isEmpty()) emptyArray() else arrayOf<View>(tag(note, C.PINK))), if (c != null && f != null) credits(c, f, cast(f)) else View(act), pad = 0),
+            Step.CREDITS -> page(head(""), column(*(if (note.isEmpty()) emptyArray() else arrayOf<View>(tag(note, C.PINK))), if (c != null && f != null) credits(c, f, cast(f)) else View(act), *listOfNotNull(saves(g.reels.filter { it.key == "${st.round}-$index" })).toTypedArray(), pad = 0),
                 slot({ listOf(session.isHost, hostName, st.films.size, called) }) { control(listOfNotNull(
                     if (index + 1 < st.films.size) button(T("premiere.next"), C.MUSTARD, 28) { show(index + 1) } else button(T(if (st.players.any { st.votesFor(it.id).isNotEmpty() }) "premiere.vote" else "premiere.on"), C.MUSTARD, 28) { session.openVoting() },
                     if (st.films.size > 1) row(*st.films.filter { it.index <= index }.map { x -> button(T("premiere.again.n", x.index + 1), sp = 18) { show(x.index) } }.toTypedArray(), gap = 8, even = true)
@@ -195,7 +195,7 @@ class ReplayScreen(act: com.flapjaw.game.MainActivity, private val reel: Reel) :
     override fun content(): View {
         val sound = pcm
         return if (failed) page(bar(""), text(T("busy.fail"), 18, C.WHITE)) else if (sound == null) column(gap(), busy(T("busy.film"), C.WHITE), gap())
-        else if (ended) page(bar(""), credits(reel.clip, reel.film, reel.cast), button(T("premiere.again"), C.MUSTARD, 24) { play() })
+        else if (ended) page(bar(""), credits(reel.clip, reel.film, reel.cast), column(saves(listOf(reel))!!, button(T("premiere.again"), C.MUSTARD, 24) { play() }, pad = 0, gap = 8))
         else Cinema(this, reel.clip, reel.film, reel.cast) { end() }.also { cinema = it }.view
     }
     private fun play() { cinema?.stop(); ended = false; refresh(); pcm?.let { p -> val c = cinema; c?.play(p, reel.mouths) { if (cinema === c) end() } } }
@@ -205,6 +205,41 @@ class ReplayScreen(act: com.flapjaw.game.MainActivity, private val reel: Reel) :
     override fun paused() { if (cinema != null) end() }
     override fun backPressed(): Boolean = (cinema?.full == true).also { if (it) cinema?.full(false) }
 }
+
+/** Saves go on while the game moves to the next page, so that nobody has to wait for them. One at a time. */
+private val movies = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "movie").apply { isDaemon = true } }
+
+/** Puts a film in the phone's gallery and says how far it is. Once there, it offers to send it on. */
+fun Screen.saveButton(r: Reel, named: Boolean = false): View {
+    fun label() = (if (named) r.clip.title + ": " else "") + when { r.video != null -> T("save.share"); r.saving >= 0f -> T("save.busy", (r.saving * 100).toInt()); else -> T("save.do") }
+    lateinit var b: android.widget.Button
+    fun follow() { b.text = label(); if (r.saving >= 0f && r.video == null) b.postDelayed({ if (b.isAttachedToWindow) follow() }, 300) }
+    fun start() {
+        if (r.saving >= 0f) return
+        val sound = try { r.file.readBytes() } catch (e: java.io.IOException) { return toast(T("save.fail")) } // now: the game deletes it when it ends
+        r.saving = 0f; follow()
+        val app = act.applicationContext
+        movies.execute {
+            val uri = try { com.flapjaw.game.editor.Movie.save(app, r.clip, r.mouths, sound) { r.saving = it } } catch (e: Throwable) { android.util.Log.w("flapjaw", "saving a film", e); null }
+            r.video = uri; r.saving = -1f
+            act.root.post { b.text = label(); if (!act.isFinishing) toast(if (uri != null) T("save.done") else T("save.fail")) }
+        }
+    }
+    b = button(label(), C.LIME, 19) {
+        val done = r.video
+        if (done != null) act.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("video/mp4").putExtra(android.content.Intent.EXTRA_STREAM, done)
+            .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = android.content.ClipData.newRawUri(r.clip.title, done) }, null))
+        else if (android.os.Build.VERSION.SDK_INT >= 29) start()
+        else act.ask(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) { if (it) start() else toast(T("save.no")) }
+    }
+    b.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener { override fun onViewAttachedToWindow(v: View) = follow(); override fun onViewDetachedFromWindow(v: View) {} })
+    return b
+}
+
+/** The save button of the only film, or one that lists them all. */
+fun Screen.saves(films: List<Reel>): View? = if (films.isEmpty()) null else if (films.size == 1) saveButton(films[0]) else button(T("save.many"), C.LIME, 19) { sheet { close ->
+    panel(title(T("save.many"), 30), *films.map { saveButton(it, true) }.toTypedArray(), button(T("app.cancel")) { close() }, gap = 10)
+} }
 
 /** Lets anyone pick a film of this game to see again. */
 fun GameScreen.reels(only: List<Reel>) = if (only.size == 1) act.go(ReplayScreen(act, only[0])) else sheet { close ->

@@ -7,6 +7,7 @@ import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import com.flapjaw.game.Prefs
 import com.flapjaw.game.scenes.Theme
@@ -34,7 +35,11 @@ object Music {
     /** [on]: the page in front of the player goes with music. */
     fun want(ctx: Context, on: Boolean) { wanted = if (on) ctx.applicationContext else null; update() }
     /** The app comes to the front. */
-    fun arrive(ctx: Context) { shy = (ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager).isMusicActive && !Loop.ringing }
+    fun arrive(ctx: Context) {
+        val on = (ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager).isMusicActive
+        // After a short moment away Android may still hear our own last notes, which says nothing about other apps
+        if (!on || !Loop.ringing && SystemClock.elapsedRealtime() - Loop.ended > 2000) shy = on
+    }
     /** A call or another app took the sound over; the tune waits until the app is opened again. */
     internal fun yield() { shy = true; player?.let { it.fading = true }; player = null }
 
@@ -75,9 +80,9 @@ object Music {
                     if (t.write(piece, 0, piece.size) <= 0) { Log.w("flapjaw", "music stopped"); break }
                     at = i
                 }
-            } catch (e: Exception) { Log.w("flapjaw", "music", e) } finally { t?.release(); ringing = false }
+            } catch (e: Exception) { Log.w("flapjaw", "music", e) } finally { t?.release(); ended = SystemClock.elapsedRealtime(); ringing = false }
         }
-        companion object { @Volatile var ringing = false }
+        companion object { @Volatile var ringing = false; @Volatile var ended = -2001L }
     }
 }
 
@@ -95,5 +100,7 @@ object Sfx {
             val t = track(AudioAttributes.USAGE_GAME, 2 * pcm.size, AudioTrack.MODE_STATIC); t.write(pcm, 0, pcm.size); t.setVolume(k.volume); tracks[k] = t
         } catch (e: Exception) { Log.w("flapjaw", "sound $k", e) } }
     }
+    /** The app leaves the front. A button sound that still counts as playing would pass for another app's music on the way back. */
+    fun hush() { for (t in tracks.values) try { t.stop() } catch (e: IllegalStateException) { Log.w("flapjaw", "sound", e) } }
     fun play(k: Kind) { val t = tracks[k]; if (on && t != null) try { t.stop(); t.reloadStaticData(); t.play() } catch (e: IllegalStateException) { Log.w("flapjaw", "sound $k", e) } }
 }
