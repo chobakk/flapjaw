@@ -23,7 +23,7 @@ class DspTest {
         File("build/sound/$name.wav").writeBytes(b.array())
     }
 
-    /** Only the orange parts are recorded: nobody's voice may land on the next player's lines. */
+    /** Only a player's own lines are recorded: nobody's voice may land on the next player's lines. */
     @Test fun onlyTheOwnLinesAreKept() {
         fun clip(length: Int, vararg cues: List<Cue>) = Clip("x", "", "", length, cues.map { Role("", "", 0, it) })
         val c = clip(10_000, listOf(Cue(1000, 2000), Cue(2500, 3000), Cue(6000, 7000)), listOf(Cue(3050, 5900), Cue(8000, 9900)))
