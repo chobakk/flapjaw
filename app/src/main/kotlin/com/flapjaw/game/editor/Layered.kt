@@ -138,7 +138,7 @@ class Slider(ctx: Context, value: Float, label: String, onChange: (Float) -> Uni
 
 /** Plays sound with the picture on its clock. */
 class Reel(private val stage: StageView, private val onTick: (Int) -> Unit, private val onStop: () -> Unit) {
-    private val player = PcmPlayer(); private var from = 0
+    private val player = PcmPlayer(stage.context); private var from = 0
     var playing = false; private set
     /** [pcm] is the sound of the whole clip. */
     fun play(pcm: ShortArray, fromMs: Int) {
@@ -151,7 +151,7 @@ class Reel(private val stage: StageView, private val onTick: (Int) -> Unit, priv
 }
 
 /** The film as it will sound in the game, with nonsense where the players go. Slow. */
-fun trial(bed: ShortArray, clip: Clip): ShortArray = Mixer.mix(bed, clip.roles.mapIndexed { i, r -> Mumble.voice(r, clip.lengthMs, i + 1) })
+fun trial(bed: ShortArray, clip: Clip): ShortArray = Mixer.mix(bed.size, clip.roles.asSequence().mapIndexed { i, r -> Mumble.voice(r, clip.lengthMs, i + 1) }) { bed }
 
 /** One picture from a clip, for lists. Video stills are made once and kept next to the clip. */
 fun poster(ctx: Context, clip: Clip): View {

@@ -56,7 +56,7 @@ class RecordScreen(g: Game) : GameScreen(g) {
     private var late = false
     private var seen = false
     private var note = ""
-    private val recorder = Recorder(act); private val player = PcmPlayer()
+    private val recorder = Recorder(act); private val player = PcmPlayer(act)
     private var job = 0
     /** Last person who held the phone; the next one gets the hand-over page. */
     private var holder = session.localPlayers.singleOrNull()?.id ?: -1
@@ -147,14 +147,15 @@ class RecordScreen(g: Game) : GameScreen(g) {
             Step.WATCH -> { val start = SystemClock.uptimeMillis(); val run = job
                 stage.run(focus) { val t = (SystemClock.uptimeMillis() - start).toInt(); say(minOf(t, c.lengthMs)); if (t >= c.lengthMs && run == job) stage.post { if (run == job) { seen = true; to(Step.CARD) } }; t } }
             Step.COUNT -> {
+                Focus.take(act, recorder, true) {} // now already, so that music has faded out when the recording starts; quiet() lets go
                 val n = Poster(act, T.count(3), 190, me?.color ?: C.MUSTARD, center = true).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE }
                 picture.addView(n, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER)); val run = job
                 fun tick(i: Int) { if (run != job) return; if (i == 0) return to(Step.TAPE); n.text = T.count(i); n.scaleX = 1.3f; n.scaleY = 1.3f; n.animate().scaleX(1f).scaleY(1f).setDuration(250); n.postDelayed({ tick(i - 1) }, 800) }
                 n.post { tick(3) }
             }
             else -> { val run = job
-                recorder.start(recordMs(c, r), { if (run == job) took(it) }, { if (run == job) { note = T("rec.fail"); to(Step.CARD) } })
-                stage.run(focus) { val t = recorder.positionMs; meter.jaw = ((recorder.level - 0.35f) * 1.8f).coerceIn(0f, 1f); say(t); t } }
+                recorder.start(recordMs(c, r), { if (run == job) took(it) }, { if (run == job) { note = T("rec.fail"); to(landing()); quiet() } }) // quiet: an older take must not start playing into a call
+                stage.run(focus) { val t = recorder.positionMs; meter.jaw = ((recorder.level - 0.16f) * 2.2f).coerceIn(0f, 1f); say(t); t } }
         }
         if (step == Step.TAPE) picture.addView(tag(T("tape.on"), C.TOMATO), FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { val m = act.dp(12); setMargins(m, m, m, m) })
         val low = if (tall) column(meter.size(180, 180).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER }, label, line, pad = 0, gap = 2) else row(meter.size(96, 96), column(label, line, pad = 0, gap = 0).stretch(), gap = 8)
@@ -169,8 +170,8 @@ class RecordScreen(g: Game) : GameScreen(g) {
     var follow: (Int) -> Unit = {}
 
     fun took(pcm: ShortArray) {
-        val full = pcm.copyOf(msToSamples(clip!!.lengthMs))
-        note = if (pcm.all { abs(it.toInt()) < 700 }) T("review.quiet") else ""
+        val n = msToSamples(clip!!.lengthMs); val full = if (pcm.size == n) pcm else pcm.copyOf(n)
+        note = if (Loudness(pcm).talk == 0f) T("review.quiet") else ""
         g.takes[part!!.id] = Take(full, take?.fx.orEmpty())
         to(Step.REVIEW)
     }
@@ -183,7 +184,7 @@ class RecordScreen(g: Game) : GameScreen(g) {
         Work.run({
             val voice = FxRack.apply(t.pcm.copyOfRange(a, b), fx)
             Mixer.mix(Bed.of(act, c).copyOfRange(a, b), listOf(voice)) to Mixer.mouth(voice)
-        }) { r ->
+        }, { run == job }) { r ->
             if (run != job || !g.front) return@run
             if (r == null) return@run status(T("busy.fail"))
             status(T("review.playing"))
@@ -197,7 +198,8 @@ class RecordScreen(g: Game) : GameScreen(g) {
         val stage = StageView(act).apply { load(c) }
         val status = text("", 17, bold = true).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         val play = { hear(stage, 0, recordMs(c, role)) { status.text = it } }
-        stage.post { if (step == Step.REVIEW && g.front && stage.isAttachedToWindow) play() }
+        val run = job
+        stage.post { if (run == job && step == Step.REVIEW && g.front && stage.isAttachedToWindow) play() }
         return page(null, column(stage, status, Poster(act, T("review.title"), 46, C.WHITE, 2),
             *(if (note.isEmpty()) emptyArray() else arrayOf<View>(tag(note))),
             row(button(T("review.play"), sp = 20) { play() }, button(T("review.redo"), sp = 20) { roll() }, gap = 8, even = true).sameHeight(),
@@ -210,6 +212,7 @@ class RecordScreen(g: Game) : GameScreen(g) {
         quiet(); sent += p.id; late = false
         act.root.postDelayed({ late = true; if (visible) changed() }, 8000)
         session.submit(p.id, Performance(t.pcm, t.fx))
+        g.takes -= p.id // the session keeps it, and in less memory
         // The session usually moved us on already; if it is still travelling, move on by ourselves
         if (part?.id == p.id) { pick(); refresh() }
     }
@@ -250,14 +253,14 @@ class RecordScreen(g: Game) : GameScreen(g) {
         }
         // A voice can get lost with the connection; the take is still here, so offer it again
         val again = slot({ late && sent.any { st.part(it)?.done == false } }) { if (!late || sent.none { st.part(it)?.done == false }) null else button(T("wait.again"), sp = 19) {
-            sent.filter { st.part(it)?.done == false }.forEach { id -> g.takes[id]?.let { session.submit(id, Performance(it.pcm, it.fx)) } }
+            sent.filter { st.part(it)?.done == false }.forEach { id -> session.performance(id)?.let { session.submit(id, it) } }
         } }
         val foot = slot({ session.isHost to hostName }) { if (session.isHost) button(T("wait.skip"), sp = 20) { ask(T("wait.skip.ask"), T("wait.skip.more"), T("wait.skip.yes")) { session.skipWaiting() } } else null }
         return page(head(""), column(Poster(act, T("wait.title"), 58, C.WHITE, 2), text(T("wait.more"), 18), list, again, pad = 0, gap = 12), foot)
     }
 
     override fun paused() {
-        when (step) { Step.WATCH -> to(Step.CARD); Step.COUNT, Step.TAPE -> { note = T("rec.left"); to(Step.CARD) }; else -> { quiet(); if (step == Step.REVIEW) refresh() } }
+        when (step) { Step.WATCH -> to(Step.CARD); Step.COUNT, Step.TAPE -> { note = T("rec.left"); to(landing()) }; else -> { quiet(); if (step == Step.REVIEW || step == Step.BOOTH) refresh() } }
     }
     override fun onHide() = quiet()
     override fun backPressed(): Boolean {

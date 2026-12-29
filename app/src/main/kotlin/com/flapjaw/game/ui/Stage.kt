@@ -35,7 +35,7 @@ class StageView(ctx: Context) : FrameLayout(ctx) {
     fun still(tMs: Int, focusRole: Int = -1) { clock = null; pic?.show(tMs, false, null, focusRole) }
     /** mouths(role, tMs) gives mouth opening 0..1; leave null to follow the cues. */
     fun run(focusRole: Int = -1, mouths: ((Int, Int) -> Float)? = null, clock: () -> Int) {
-        this.focus = focusRole; this.mouths = mouths; this.clock = clock; postOnAnimation(tick)
+        this.focus = focusRole; this.mouths = mouths; this.clock = clock; removeCallbacks(tick); postOnAnimation(tick)
     }
     fun halt() { clock = null }
     private val tick = object : Runnable {

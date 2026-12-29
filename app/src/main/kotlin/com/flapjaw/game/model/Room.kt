@@ -1,6 +1,7 @@
 package com.flapjaw.game.model
 
 import com.flapjaw.game.audio.FxSlot
+import com.flapjaw.game.audio.Shelf
 
 enum class RecordMode { TOGETHER, IN_TURNS }
 enum class Casting { RANDOM, HOST }
@@ -56,4 +57,4 @@ data class RoomState(
 }
 
 /** What a phone hands in for a part: the raw voice, already trimmed to the clip, plus the effects to put on it. */
-class Performance(val pcm: ShortArray, val fx: List<FxSlot>)
+class Performance(pcm: ShortArray, val fx: List<FxSlot>) { private val shelf = Shelf(pcm); val pcm get() = shelf.read() }

@@ -30,7 +30,7 @@ class VoteScreen(g: Game) : GameScreen(g) {
     private var chosen = -1
     private var hearing = -1
     private val sent = HashSet<Int>()
-    private val player = PcmPlayer()
+    private val player = PcmPlayer(act)
     init { pick() }
     override val color get() = if (gate) voter!!.color else if (voter != null) C.LILAC else C.SKY
 

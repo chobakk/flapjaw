@@ -7,35 +7,33 @@ object Mixer {
     private const val DUCKED = 0.5f
 
     /** Bed plus finished voices, ducked and limited, as long as the bed. */
-    fun mix(bed: ShortArray, voices: List<ShortArray>): ShortArray {
-        val frames = (bed.size + FRAME - 1) / FRAME
+    fun mix(bed: ShortArray, voices: List<ShortArray>): ShortArray = mix(bed.size, voices.asSequence()) { bed }
+
+    /**
+     * The same for [size] samples, asking for one voice at a time and for the bed last. A long clip with several voices
+     * must fit in 256 MB, so nothing here may keep a voice.
+     */
+    fun mix(size: Int, voices: Sequence<ShortArray>, bed: () -> ShortArray): ShortArray {
+        val frames = (size + FRAME - 1) / FRAME
         val duck = BooleanArray(frames)
-        val gains = voices.map { voiceGain(it, frames, duck) }
+        val sum = FloatArray(size)
+        voices.forEach { add(it, voiceGain(it, frames, duck), sum) }
         val bedGain = FloatArray(frames + 1)
         var g = 1f
         for (f in 0..frames) { val on = f < frames && duck[f]; g += ((if (on) DUCKED else 1f) - g) * (if (on) 0.35f else 0.06f); bedGain[f] = g }
+        add(bed(), bedGain, sum)
 
-        // Summed twice, once for the peaks and once for the output, so a long clip needs no extra buffer
-        val sum = FloatArray(FRAME)
-        fun add(pcm: ShortArray, gain: FloatArray, f: Int) {
-            val from = f * FRAME; val a = gain[f] / 32768; val d = (gain[f + 1] / 32768 - a) / FRAME
-            for (i in 0 until min(FRAME, min(pcm.size, bed.size) - from)) sum[i] += pcm[from + i] * (a + d * i)
-        }
-        fun frame(f: Int) { sum.fill(0f); add(bed, bedGain, f); for (v in voices.indices) add(voices[v], gains[v], f) }
-
-        val per = FRAME / LIMIT_BLOCK
-        val peaks = FloatArray(frames * per)
-        for (f in 0 until frames) { frame(f); for (i in sum.indices) { val b = f * per + i / LIMIT_BLOCK; peaks[b] = max(peaks[b], abs(sum[i])) } }
+        val peaks = FloatArray(frames * (FRAME / LIMIT_BLOCK))
+        for (i in sum.indices) { val b = i / LIMIT_BLOCK; peaks[b] = max(peaks[b], abs(sum[i])) }
         val limit = limiterCurve(peaks)
-        val out = ShortArray(bed.size)
-        for (f in 0 until frames) {
-            frame(f)
-            for (i in 0 until min(FRAME, bed.size - f * FRAME)) {
-                val b = f * per + i / LIMIT_BLOCK
-                out[f * FRAME + i] = toShort(sum[i] * (limit[b] + (limit[b + 1] - limit[b]) * (i % LIMIT_BLOCK) / LIMIT_BLOCK))
-            }
+        return ShortArray(size) { val b = it / LIMIT_BLOCK; toShort(sum[it] * (limit[b] + (limit[b + 1] - limit[b]) * (it % LIMIT_BLOCK) / LIMIT_BLOCK)) }
+    }
+
+    private fun add(pcm: ShortArray, gain: FloatArray, sum: FloatArray) {
+        for (f in 0 until gain.size - 1) {
+            val from = f * FRAME; val a = gain[f] / 32768; val d = (gain[f + 1] / 32768 - a) / FRAME
+            for (i in 0 until min(FRAME, min(pcm.size, sum.size) - from)) sum[from + i] += pcm[from + i] * (a + d * i)
         }
-        return out
     }
 
     /** Gain at each frame edge: brings the talking to one level and turns the room noise between lines down. Marks talking in [duck]. */
