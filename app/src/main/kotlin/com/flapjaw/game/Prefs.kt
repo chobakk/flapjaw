@@ -1,14 +1,18 @@
 package com.flapjaw.game
 
 import android.content.Context
-import java.util.Locale
 import java.util.UUID
 
 class Prefs(ctx: Context) {
     private val p = ctx.getSharedPreferences("flapjaw", 0)
+    /** Persian until somebody picks another one, whatever the phone speaks. */
     var language: String
-        get() = p.getString("language", null) ?: Locale.getDefault().toLanguageTag().substringBefore('-').let { if (it == "no") "nb" else it }
+        get() = p.getString("language", "fa")!!
         set(v) = p.edit().putString("language", v).apply()
+    /** The menu tune and the interface's little sounds; films always have theirs. */
+    var sound: Boolean
+        get() = p.getBoolean("sound", true)
+        set(v) = p.edit().putBoolean("sound", v).apply()
     var name: String
         get() = p.getString("name", "")!!
         set(v) = p.edit().putString("name", v).apply()

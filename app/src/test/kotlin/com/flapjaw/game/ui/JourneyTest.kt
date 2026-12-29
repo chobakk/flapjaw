@@ -102,7 +102,7 @@ class JourneyTest {
     }
 
     @Test fun closedBySystemMidGame() {
-        val c = Robolectric.buildActivity(MainActivity::class.java).setup(); act = c.get()
+        val c = Shot.build().setup(); act = c.get()
         val s = FakeSession(act, true, "ABCD"); s.addPlayer("Mira"); Game(act, s, false).open(); settle(); assertEquals(1, s.listeners)
         c.pause().stop().destroy(); assertTrue(s.left); assertEquals("the game lets go of the closed activity", 0, s.listeners)
     }
@@ -130,17 +130,19 @@ class JourneyTest {
         shadowOf(app.contentResolver).registerInputStreamSupplier(uri) { ByteArrayInputStream(bytes) }
         assertTrue("offered by the phone", app.packageManager.queryIntentActivities(Intent(view).setPackage(app.packageName).addCategory(Intent.CATEGORY_DEFAULT), 0).isNotEmpty())
         // Closed before
-        act = Robolectric.buildActivity(MainActivity::class.java, view).setup().get(); settle(); assertTrue("${act.top}", act.top is ClipScreen); assertTrue(has("Soup")); act.home(); ClipStore.delete(act, c.id)
+        act = Shot.build(view).setup().get(); settle(); assertTrue("${act.top}", act.top is ClipScreen); assertTrue(has("Soup")); act.home(); ClipStore.delete(act, c.id)
         // Reopened from the recent apps: the same intent, but old news
-        val door = Robolectric.buildActivity(MainActivity::class.java, Intent(view).addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)).setup(); act = door.get()
+        val door = Shot.build(Intent(view).addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)).setup(); act = door.get()
         assertTrue(act.top is HomeScreen)
         // Open already, first in a game, then not
         tap(T("home.play")); door.newIntent(view); assertTrue("the game goes on", act.top is LobbyScreen); act.home()
         door.newIntent(view); settle(); assertTrue(act.top is ClipScreen); assertEquals(c.id, ClipStore.videos(act).single().id)
     }
 
-    @Test @Config(qualifiers = "fa-w411dp-h891dp-xhdpi") fun englishOnAnArabicPhone() {
-        java.util.Locale.getDefault().let { old -> try { java.util.Locale.setDefault(java.util.Locale("ar")); act = Shot.app(); assertEquals("en", T.code); assertEquals(View.LAYOUT_DIRECTION_LTR, act.root.layoutDirection) } finally { java.util.Locale.setDefault(old) } }
+    @Test @Config(qualifiers = "en-w411dp-h891dp-xhdpi") fun persianUntilSomebodyPicksEnglish() {
+        act = Shot.fresh(); assertEquals("fa", T.code); assertEquals(View.LAYOUT_DIRECTION_RTL, act.root.layoutDirection); Shot.save(act.root, "first-open")
+        tap(T("home.settings")); tap("فارسی"); tap("English"); assertEquals("en", T.code)
+        act = Shot.fresh(); assertEquals("the choice is kept", "en", T.code); assertEquals(View.LAYOUT_DIRECTION_LTR, act.root.layoutDirection)
     }
 
     // ---- updates ----
@@ -153,7 +155,7 @@ class JourneyTest {
     }
 
     @Test fun installerAsksWhenTheGameIsOnScreen() {
-        val c = Robolectric.buildActivity(MainActivity::class.java).setup(); act = c.get()
+        val c = Shot.build().setup(); act = c.get()
         val ask = Intent("confirm"); val pending = Intent().putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_PENDING_USER_ACTION).putExtra(Intent.EXTRA_INTENT, ask)
         InstallAnswer().onReceive(app, pending); assertEquals("confirm", shadowOf(act).nextStartedActivity.action)
         c.pause(); InstallAnswer().onReceive(app, pending); assertNull("not from the background", shadowOf(act).nextStartedActivity)

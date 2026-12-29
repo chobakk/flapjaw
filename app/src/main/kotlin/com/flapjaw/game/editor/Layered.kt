@@ -19,6 +19,7 @@ import kotlin.concurrent.thread
 
 /** A screen that can lay a sheet or a progress card over its page. */
 abstract class Layered(act: MainActivity) : Screen(act) {
+    override val music get() = false
     private var layer: FrameLayout? = null
     private var shade: View? = null
     private var stopJob: (() -> Unit)? = null

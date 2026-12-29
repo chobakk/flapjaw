@@ -72,6 +72,21 @@ class RecordScreen(g: Game) : GameScreen(g) {
     init { pick() }
 
     override val color get() = part?.let { st.player(it.playerId)?.color } ?: C.SKY
+    override val music get() = step == Step.GATE || step == Step.CARD || step == Step.WAIT
+
+    /** The film as it sounds before anyone has recorded: its own noises, and everyone mumbling their lines but [without]. */
+    private class Guide(val key: Any, val pcm: ShortArray)
+    private var guide: Guide? = null
+    /** Made on the page before it's needed. [then] gets null when it can't be made; the picture runs without sound then. */
+    private fun guide(c: Clip, without: Int, then: (ShortArray?) -> Unit) {
+        val key = c to without; guide?.takeIf { it.key == key }?.let { return then(it.pcm) }
+        val own = part
+        Work.run({ val bed = Bed.of(act, c); Mixer.mix(bed.size, c.roles.asSequence().mapIndexedNotNull { i, r -> if (i == without) null else Mumble.voice(r, c.lengthMs, i + 1) }) { bed } }, { part === own && guide?.key != key }) { pcm ->
+            if (pcm != null) guide = Guide(key, pcm); then(guide?.takeIf { it.key == key }?.pcm) }
+    }
+    /** With the film in their ears only, the microphone doesn't hear it. */
+    private fun headphones() = act.getSystemService(android.media.AudioManager::class.java).getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).any {
+        it.type in intArrayOf(android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES, android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, 22) } // 22: USB headset, newer than our android.jar
 
     private fun mine() = st.openParts.mapNotNull { st.part(it) }.filter { p -> !p.done && p.id !in sent && session.localPlayers.any { it.id == p.playerId } }
 
@@ -110,17 +125,18 @@ class RecordScreen(g: Game) : GameScreen(g) {
     }
 
     private fun card(): View {
-        val c = clip!!; val r = role; val p = part!!
+        val c = clip!!; val r = role; val p = part!!; val ears = headphones()
+        guide(c, if (seen && ears) p.role else -1) {}
         val still = StageView(act).apply { load(c); still(r.cues.firstOrNull()?.let { (it.startMs + it.endMs) / 2 } ?: 0, p.role) }
         return page(head(T("card.you", me?.name ?: "")), column(FrameLayout(act).apply { addView(still, FrameLayout.LayoutParams(-1, act.dp(if (tall) 220 else 130), Gravity.CENTER)) },
             Poster(act, r.name, 56, C.WHITE, 2),
             *(if (p.note.isEmpty()) emptyArray() else arrayOf<View>(panel(title(T("card.note"), 22), text(T(p.note), 20, bold = true), text(T("card.note.more"), 14), fill = C.WHITE, gap = 4).apply { rotation = -1.2f })), text(r.blurb, 20, bold = true), text(c.premise),
-            *(if (note.isEmpty()) emptyArray() else arrayOf<View>(tag(note))), pad = 0, gap = 10),
+            *(if (ears) emptyArray() else arrayOf<View>(text(T("card.ears"), 14))), *(if (note.isEmpty()) emptyArray() else arrayOf<View>(tag(note))), pad = 0, gap = 10),
             column(button(T(if (seen) "card.record" else "card.watch"), C.INK, 28) { if (seen) roll() else to(Step.WATCH) },
                 button(T(if (seen) "card.watch.again" else "card.record.now"), sp = 19) { if (seen) to(Step.WATCH) else roll() }, pad = 0, gap = 8))
     }
 
-    private fun roll() { val p = part; withMic { if (p != null && p.id == part?.id) to(Step.COUNT) } }
+    private fun roll() { val p = part; if (!headphones()) guide = null /* a long film needs the memory */; withMic { if (p != null && p.id == part?.id) to(Step.COUNT) } }
 
     /** Picture, cue strip and the line to say: used for watching, counting in and recording. */
     lateinit var strip: CueStrip; private set
@@ -144,18 +160,22 @@ class RecordScreen(g: Game) : GameScreen(g) {
         say(0); follow = ::say
         val picture = FrameLayout(act).apply { addView(stage, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER)) }
         when (step) {
-            Step.WATCH -> { val start = SystemClock.uptimeMillis(); val run = job
-                stage.run(focus) { val t = (SystemClock.uptimeMillis() - start).toInt(); say(minOf(t, c.lengthMs)); if (t >= c.lengthMs && run == job) stage.post { if (run == job) { seen = true; to(Step.CARD) } }; t } }
+            Step.WATCH -> { val run = job; label.text = T("busy.sound"); line.text = ""
+                fun over() { if (run == job) { seen = true; to(Step.CARD) } }
+                guide(c, -1) { pcm -> if (run != job || !g.front) return@guide
+                    val start = SystemClock.uptimeMillis(); if (pcm != null) player.play(pcm) { over() }
+                    stage.run(focus) { val t = if (pcm != null) player.positionMs else (SystemClock.uptimeMillis() - start).toInt().also { if (it >= c.lengthMs) stage.post { over() } }; say(minOf(t, c.lengthMs)); t } } }
             Step.COUNT -> {
                 Focus.take(act, recorder, true) {} // now already, so that music has faded out when the recording starts; quiet() lets go
                 val n = Poster(act, T.count(3), 190, me?.color ?: C.MUSTARD, center = true).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE }
                 picture.addView(n, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER)); val run = job
-                fun tick(i: Int) { if (run != job) return; if (i == 0) return to(Step.TAPE); n.text = T.count(i); n.scaleX = 1.3f; n.scaleY = 1.3f; n.animate().scaleX(1f).scaleY(1f).setDuration(250); n.postDelayed({ tick(i - 1) }, 800) }
+                fun tick(i: Int) { if (run != job) return; if (i == 0) return to(Step.TAPE); n.text = T.count(i); Sfx.play(Sfx.Kind.TICK); n.scaleX = 1.3f; n.scaleY = 1.3f; n.animate().scaleX(1f).scaleY(1f).setDuration(250); n.postDelayed({ tick(i - 1) }, 800) }
                 n.post { tick(3) }
             }
             else -> { val run = job
                 recorder.start(recordMs(c, r), { if (run == job) took(it) }, { if (run == job) { note = T("rec.fail"); to(landing()); quiet() } }) // quiet: an older take must not start playing into a call
-                stage.run(focus) { val t = recorder.positionMs; meter.jaw = ((recorder.level - 0.16f) * 2.2f).coerceIn(0f, 1f); say(t); t } }
+                val film = if (headphones()) guide?.takeIf { it.key == c to focus }?.pcm else null; var rolling = false
+                stage.run(focus) { val t = recorder.positionMs; if (!rolling && t > 0 && film != null && run == job) { rolling = true; player.play(if (t < 40) film else film.copyOfRange(msToSamples(t).coerceAtMost(film.size), film.size)) {} }; meter.jaw = ((recorder.level - 0.16f) * 2.2f).coerceIn(0f, 1f); say(t); t } }
         }
         if (step == Step.TAPE) picture.addView(tag(T("tape.on"), C.TOMATO), FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { val m = act.dp(12); setMargins(m, m, m, m) })
         val low = if (tall) column(meter.size(180, 180).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER }, label, line, pad = 0, gap = 2) else row(meter.size(96, 96), column(label, line, pad = 0, gap = 0).stretch(), gap = 8)

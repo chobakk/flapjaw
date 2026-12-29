@@ -11,6 +11,8 @@ import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
+import com.flapjaw.game.audio.Music
+import com.flapjaw.game.audio.Sfx
 import com.flapjaw.game.editor.ClipsScreen
 import com.flapjaw.game.play.Session
 import com.flapjaw.game.ui.HomeScreen
@@ -28,11 +30,12 @@ class MainActivity : Activity() {
         super.onCreate(b)
         prefs = Prefs(this)
         T.load(this, prefs.language)
+        volumeControlStream = android.media.AudioManager.STREAM_MUSIC; Sfx.load(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         root = FrameLayout(this)
         setContentView(root)
         size = resources.configuration.run { fontScale * densityDpi }
-        Updater.recall(this)
+        Updater.recall(this); Shop.recall(this)
         go(HomeScreen(this))
         // Not when Android brings back what it closed, or from the list of recent apps: that file was opened the first time
         if (b == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) received(intent)
@@ -61,8 +64,12 @@ class MainActivity : Activity() {
         root.layoutDirection = if (T.rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         root.removeAllViews()
         root.addView(s.build())
-        s.shown()
+        s.shown(); tune()
     }
+
+    private var front = false
+    /** Call when the page in front may have changed its mind about music. */
+    fun tune() = Music.want(this, front && top?.music == true)
 
     /** Call before a text field goes away: Android would leave the keyboard up. */
     fun hideKeyboard() { (root.findFocus() as? EditText)?.let { getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(it.windowToken, 0) } }
@@ -70,8 +77,8 @@ class MainActivity : Activity() {
     private fun <E> ArrayList<E>.removeLastOrNull(): E? = if (isEmpty()) null else removeAt(size - 1)
 
     @Deprecated("platform") override fun onBackPressed() { if (top?.backPressed() != true) back() }
-    override fun onResume() { super.onResume(); Updater.resumed(this) }
-    override fun onPause() { Updater.paused(); top?.paused(); super.onPause() }
+    override fun onResume() { super.onResume(); front = true; Music.arrive(this); tune(); Updater.resumed(this) }
+    override fun onPause() { front = false; tune(); Updater.paused(); top?.paused(); super.onPause() }
 
     private var size = 0f
     override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); val now = c.fontScale * c.densityDpi; if (now != size) { size = now; top?.refresh() } }

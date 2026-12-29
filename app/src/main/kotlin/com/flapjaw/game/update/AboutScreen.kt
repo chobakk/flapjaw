@@ -7,6 +7,7 @@ import android.view.View
 import android.widget.LinearLayout
 import com.flapjaw.game.Edition
 import com.flapjaw.game.MainActivity
+import com.flapjaw.game.Shop
 import com.flapjaw.game.T
 import com.flapjaw.game.ui.C
 import com.flapjaw.game.ui.LicenceScreen
@@ -26,6 +27,7 @@ class AboutScreen(act: MainActivity) : Screen(act) {
             title(T("app.name"), 72),
             text(T("about.what")),
             update,
+            *(if (Shop.SELLS) arrayOf(button(T("shop.title")) { Shop.open(act) }) else emptyArray()),
             panel(title(T("about.privacy"), 24), text(T("about.privacy.text"), 16)),
             panel(title(T("about.madeBy"), 24), text(T("about.maker")), text(T("about.fonts"), 15), text(T("about.voices"), 15), button(T("set.fonts"), sp = 18) { act.go(LicenceScreen(act)) }),
             *(if (Edition.UPDATES_ITSELF) arrayOf(button(T("about.releases")) { browse("https://github.com/${Updater.REPO}/releases") }) else emptyArray()),

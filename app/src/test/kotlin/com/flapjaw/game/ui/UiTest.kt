@@ -15,6 +15,7 @@ import com.flapjaw.game.play.RoomAd
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
+import kotlin.math.abs
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -66,9 +67,9 @@ class UiTest {
         s.state.films.flatMap { it.parts }.filter { it.playerId >= 0 }.forEachIndexed { i, p ->
             val r = on<RecordScreen>(); val n = s.state.player(p.playerId)!!.name
             assertEquals(p.id, r.part!!.id); assertNull("the note must stay hidden", if (p.note.isEmpty()) null else find(p.note))
-            if (i == 0) shot("07-gate"); tap("gate.go", n)
-            if (i == 0) { shot("08-role"); tap("card.watch"); settle(6000); shot("09-watch"); tap("tape.skip"); shot("10-count"); val t0 = android.os.SystemClock.uptimeMillis(); while (r.step == RecordScreen.Step.COUNT) { ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS); if (android.os.SystemClock.uptimeMillis() - t0 > 9000) break }; assertEquals(RecordScreen.Step.TAPE, r.step); settle(); r.follow(clip.roles[p.role].cues[0].startMs + 700); act.root.run { measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)); layout(0, 0, width, height) }; shot("11-record", still = true) }
-            r.took(voice(recordMs(clip, clip.roles[p.role]))); settle(); assertEquals(RecordScreen.Step.REVIEW, r.step)
+            val hush = Shot.hush(); if (i == 0) shot("07-gate"); tap("gate.go", n)
+            if (i == 0) { shot("08-role"); tap("card.watch"); r.follow(clip.roles[p.role].cues[0].startMs + 700); shot("09-watch"); tap("tape.skip"); shot("10-count"); val t0 = android.os.SystemClock.uptimeMillis(); while (r.step == RecordScreen.Step.COUNT) { ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS); if (android.os.SystemClock.uptimeMillis() - t0 > 9000) break }; assertEquals(RecordScreen.Step.TAPE, r.step); settle(); r.follow(clip.roles[p.role].cues[0].startMs + 700); act.root.run { measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)); layout(0, 0, width, height) }; shot("11-record", still = true) }
+            hush.countDown(); r.took(voice(recordMs(clip, clip.roles[p.role]))); settle(); assertEquals(RecordScreen.Step.REVIEW, r.step)
             assertEquals(msToSamples(clip.lengthMs), g(r).takes[p.id]!!.pcm.size)
             if (i == 0) {
                 shot("12-review"); tap("review.fx"); shot("13-booth-empty")
@@ -100,6 +101,14 @@ class UiTest {
     private fun g(s: GameScreen) = s.g
     private fun SceneBookClip(s: FakeSession) = s.clip(s.state.films[0].clipId)!!
     private fun tapPart(s: FakeSession, p: Part) { var v: View? = all().first { it.isShown && it.hasOnClickListeners() && it !is android.widget.Button && all(it).any { t -> (t as? TextView)?.text == s.state.player(p.playerId)!!.name } }; v!!.performClick(); settle() }
+
+    @Test fun aFilmIsHeardBeforeAnybodyRecords() {
+        calm(); act = Shot.app(); val s = FakeSession(act, true, ""); Game(act, s, true).open(); listOf("Mira", "Jonas").forEach { s.addPlayer(it) }; s.cast(); s.startRecording()
+        val r = on<RecordScreen>(); var loud = 0; org.robolectric.shadows.ShadowAudioTrack.addAudioDataListener { _, b, _ -> for (i in 0 until b.size / 2) loud = maxOf(loud, abs((b[2 * i + 1].toInt() shl 8) or (b[2 * i].toInt() and 255))) }
+        tap("gate.go", s.state.player(r.part!!.playerId)!!.name); tap("card.watch")
+        val end = System.nanoTime() + 60_000_000_000; while (find(T("card.record")) == null && System.nanoTime() < end) settle()
+        assertTrue("the film was silent: $loud", loud > 3000); assertEquals(RecordScreen.Step.CARD, r.step); sees("card.watch.again")
+    }
 
     @Test fun shared() { start("a-"); sharedWalk(listOf("Mira", "Jonas", "Tilly")) }
     @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun sharedSmall() { start("s-"); sharedWalk(listOf("Mira", "Bartholomew Long", "Tilly", "Ed", "Noor", "Sam", "Pia", "Max")) }
@@ -162,7 +171,7 @@ class UiTest {
     }
 
     @Test fun fullScreenIsLandscape() {
-        calm(); val c = Robolectric.buildActivity(MainActivity::class.java).setup(); act = c.get(); prefix = "e-"; stock()
+        calm(); val c = Shot.build().setup(); act = c.get(); prefix = "e-"; stock()
         val s = FakeSession(act, true, ""); Game(act, s, true).open(); s.addPlayer("Mira"); s.addPlayer("Jonas"); s.cast(); settle(); s.startRecording(); s.skipWaiting(); on<PremiereScreen>(); val cin = cinema(s)
         tap("cinema.full"); assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, act.requestedOrientation)
         RuntimeEnvironment.setQualifiers("w891dp-h411dp-land-xhdpi"); c.configurationChange(); shot("01-full")

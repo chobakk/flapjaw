@@ -9,6 +9,7 @@ import com.flapjaw.game.T
 import com.flapjaw.game.audio.PcmPlayer
 import com.flapjaw.game.audio.RATE
 import com.flapjaw.game.audio.Recorder
+import com.flapjaw.game.audio.Sfx
 import com.flapjaw.game.audio.msToSamples
 import com.flapjaw.game.update.AboutScreen
 import org.json.JSONException
@@ -22,6 +23,7 @@ class SettingsScreen(act: MainActivity) : Screen(act) {
     override val color = C.SKY
     override fun content(): View = page(bar(T("home.settings")), column(
         panel(title(T("set.language"), 28), button(Lang.name(T.code), C.MUSTARD, 26) { act.go(LanguageScreen(act)) }, gap = 10),
+        toggle(T("set.sound"), T("set.sound.more"), act.prefs.sound) { act.prefs.sound = it; Sfx.load(act); act.tune() },
         panel(title(T("set.mic"), 28), text(T("set.mic.why")), button(T("set.mic.open"), C.PINK) { act.go(MicScreen(act)) }, gap = 10),
         button(T("about.title"), sp = 26) { act.go(AboutScreen(act)) }, pad = 0, gap = 14))
 }
@@ -98,6 +100,7 @@ class LanguageScreen(act: MainActivity) : Screen(act) {
 /** Claps a player made along with a flashing beat show how late this phone's microphone is. */
 class MicScreen(act: MainActivity) : Screen(act) {
     override val color = C.PINK
+    override val music get() = false
     private val beats = List(8) { 1500 + it * 700 }
     private val length = beats.last() + 900
     private val recorder = Recorder(act); private val player = PcmPlayer(act)

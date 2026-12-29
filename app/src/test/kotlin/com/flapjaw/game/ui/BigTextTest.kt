@@ -64,8 +64,9 @@ class BigTextTest {
             s.cast(kind == GameMode.VERSUS); look("$n-cast"); s.startRecording(); settle()
             while (s.state.phase == Phase.RECORDING) {
                 val r = act.top as RecordScreen; val p = r.part!!; val role = s.clip(s.state.films[p.film].clipId)!!.roles[p.role]
+                val hush = Shot.hush()
                 if (r.step == RecordScreen.Step.GATE) { look("$n-gate"); press(T("gate.go", s.state.player(p.playerId)!!.name)); settle() }
-                look("$n-card"); press(T("card.watch")); look("$n-watch")
+                look("$n-card"); press(T("card.watch")); look("$n-watch"); hush.countDown()
                 r.took(ShortArray(msToSamples(9000))); r.g.takes[p.id]!!.fx = FxRack.all.take(3).map { FxSlot(it) }; r.refresh(); look("$n-review")
                 press(T("review.fx.n", 3)); look("$n-booth"); act.top!!.backPressed(); settle()
                 press(T("review.send")); settle()

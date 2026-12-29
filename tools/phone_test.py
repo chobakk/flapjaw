@@ -7,7 +7,7 @@ Pictures and the phone's log go to build/phone. Extra options:
     --fresh         wipe the app's data first (this deletes the clips and settings on that phone!)
     --video a.mp4   also make a clip from this video through the phone's file picker
     --bazaar        the APK is the one for the Cafe Bazaar store
-    --only game     run just some parts: home,settings,films,video,room,game,versus
+    --only game     run just some parts: home,settings,films,video,room,game,versus,shop
 """
 import argparse, json, os, re, subprocess, sys, time
 import xml.etree.ElementTree as ET
@@ -15,14 +15,15 @@ import xml.etree.ElementTree as ET
 BAZAAR = '--bazaar' in sys.argv
 APP = 'com.chobakk.ververoo' if BAZAAR else 'com.flapjaw.game'
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LANG = os.path.join(ROOT, 'app/src/main/assets/lang/en')
-TEXTS = {}
-for name in os.listdir(LANG):
-    with open(os.path.join(LANG, name), encoding='utf-8') as f: TEXTS.update(json.load(f))
+LANG = os.path.join(ROOT, 'app/src/main/assets/lang')
+TEXTS = {'en': {}, 'fa': {}}
+for code, texts in TEXTS.items():
+    for name in os.listdir(os.path.join(LANG, code)):
+        with open(os.path.join(LANG, code, name), encoding='utf-8') as f: texts.update(json.load(f))
 
 
-def T(key, *args):
-    s = TEXTS[key]
+def T(key, *args, code='en'):
+    s = TEXTS[code][key]
     for i, a in enumerate(args): s = s.replace('{%d}' % i, str(a))
     return s
 
@@ -127,7 +128,18 @@ class Phone:
     def hide_keyboard(self):
         if self.keyboard(): self.back()
 
-    def start(self): self.sh('am start -W -n %s/com.flapjaw.game.MainActivity' % APP); self.see(T('home.play'), 40)
+    def start(self):
+        self.sh('am start -W -n %s/com.flapjaw.game.MainActivity' % APP); fa = T('home.play', code='fa')
+        if self.see(lambda n: n.text in (T('home.play'), fa), 40, 'the first screen').text == fa:
+            self.shot('first-open'); self.press(T('home.settings', code='fa')); self.press('فارسی'); self.press('English'); self.see(T('lang.save')); self.home()
+
+    def loud(self, want, what):
+        """The emulator has no sound card, so this asks Android whether a player of the game is running."""
+        for _ in range(8 if want else 3):  # a sound may take a moment to start or fade
+            pid = self.sh('pidof ' + APP); on = [l for l in self.sh('dumpsys audio').splitlines() if re.search(r'u/pid:\d+/%s\b' % (pid or 'none'), l) and 'state:started' in l]
+            if bool(on) == want: return self.say('%s: %d players running' % (what, len(on)))
+            time.sleep(1)
+        raise Broken('%s is %s' % (what, 'silent' if want else 'not silent'))
 
     def allow(self):
         """The system's own permission question."""
@@ -151,6 +163,12 @@ def home(p):
     p.press(T('home.how')); p.see(T('how.ok')); p.shot('how-to'); p.press(T('how.ok')); p.see(T('home.play'))
 
 
+def sound(p):
+    time.sleep(5); p.loud(True, 'the menu tune'); p.press(T('home.settings')); tick = lambda n: n.text.startswith(T('set.sound') + '\n')
+    p.press(tick, scroll=True); time.sleep(1.5); p.loud(False, 'the menu with music switched off'); p.press(tick, scroll=True); time.sleep(1.5); p.loud(True, 'the tune switched on again')
+    p.sh('input keyevent 3'); time.sleep(2); p.loud(False, 'the phone after leaving the game'); p.sh('am start -W -n %s/com.flapjaw.game.MainActivity' % APP); p.home()
+
+
 def settings(p):
     p.press(T('home.settings')); p.see(T('set.mic.open')); p.shot('settings')
     p.press(lambda n: n.text == 'English'); p.see(T('lang.save')); p.shot('language')
@@ -162,7 +180,7 @@ def settings(p):
     p.see(lambda n: n.text in (T('mic.again'), T('rec.fail')), 25, 'the end of the clapping'); p.shot('mic-done')
     if p.has(T('rec.fail')): raise Broken('the microphone does not work')
     p.press(T('mic.play'), scroll=True); time.sleep(2); p.shot('mic-playback'); p.see(T('mic.again'), 20, scroll=True); p.back()
-    p.press(T('about.title')); p.see(T('about.privacy')); p.shot('about')
+    p.press(T('about.title'), scroll=True); p.see(T('about.privacy')); p.shot('about')
     if BAZAAR:
         if p.has(T('about.check')): raise Broken('the store version offers updates')
     else: p.press(T('about.check')); p.see(lambda n: n.text in (T('about.latest'), T('about.offline')) or n.text == T('about.install'), 30, 'the answer about updates'); p.shot('about-checked')
@@ -293,7 +311,7 @@ def record(p, who, tag):
         p.see(T('card.watch'), 20)
         if turn == 0: p.shot(tag + 'role')
         if turn == 0 and not tag:
-            p.press(T('card.watch')); time.sleep(3); p.shot('watch'); p.press(T('tape.skip'))
+            p.press(T('card.watch')); time.sleep(3); p.loud(True, 'the film before recording'); p.shot('watch'); p.press(T('tape.skip'))
         else: p.press(T('card.record.now'))
         time.sleep(1)
         if turn == 0 and p.sh('dumpsys package %s | grep "RECORD_AUDIO: granted=true"' % APP) == '': p.press(T('mic.allow')); p.allow()
@@ -334,6 +352,12 @@ def versus(p):
     names(p, who); rules(p, T('scenes.portrait.title'), True); play(p, who, 'versus-'); p.press(T('final.again')); p.see(T('lobby.start')); p.home()
 
 
+def shop(p):
+    """The store version, once the free rounds of the two games before are used up. An emulator has no Bazaar to pay with."""
+    p.press(T('home.play')); p.press(T('lobby.start')); p.see(T('shop.over')); p.shot('shop')
+    p.press(T('shop.restore'), scroll=True); p.see(T('shop.noBazaar'), 40, scroll=True); p.shot('shop-no-bazaar'); p.home()
+
+
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument('--serial'); a.add_argument('--apk'); a.add_argument('--fresh', action='store_true'); a.add_argument('--bazaar', action='store_true'); a.add_argument('--video'); a.add_argument('--only', default='')
@@ -343,7 +367,7 @@ def main():
     if o.fresh: p.sh('pm clear ' + APP)
     p.sh('input keyevent 224'); p.sh('wm dismiss-keyguard'); p.adb('logcat', '-c', check=False)
     p.sh('am force-stop ' + APP)
-    parts = [('home', home), ('settings', settings), ('films', films), ('room', room), ('game', game), ('versus', versus)]
+    parts = [('home', home), ('sound', sound), ('settings', settings), ('films', films), ('room', room), ('game', game), ('versus', versus)] + ([('shop', shop)] if BAZAAR else [])
     if o.video: parts.insert(3, ('video', lambda q: video(q, o.video)))
     bad = []
     for name, part in parts:

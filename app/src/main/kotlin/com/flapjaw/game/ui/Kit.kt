@@ -14,6 +14,7 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.*
+import com.flapjaw.game.audio.Sfx
 import com.flapjaw.game.MainActivity
 import com.flapjaw.game.T
 
@@ -81,10 +82,12 @@ class Ticket(private val fill: Int, private val u: Float, private val shift: Flo
 abstract class Screen(val act: MainActivity) {
     abstract val color: Int
     abstract fun content(): View
+    /** Whether the menu tune goes with this page. */
+    open val music get() = true
     private var frame: FrameLayout? = null
     var visible = false; private set
     fun build(): View = FrameLayout(act).also { frame = it; it.setBackgroundColor(color); it.addView(content(), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
-    fun refresh() { val f = frame ?: return; if (visible) { act.hideKeyboard(); f.removeAllViews(); f.setBackgroundColor(color); f.addView(content(), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) } }
+    fun refresh() { val f = frame ?: return; if (visible) { act.hideKeyboard(); f.removeAllViews(); f.setBackgroundColor(color); f.addView(content(), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)); act.tune() } }
     fun shown() { visible = true; onShow() }
     fun hide() { if (visible) { visible = false; onHide() } }
     open fun onShow() {}
@@ -138,7 +141,7 @@ abstract class Screen(val act: MainActivity) {
         setTextColor(if (fill == C.INK) C.WHITE else C.INK); background = Ticket(fill, act.dp(1).toFloat()); stateListAnimator = null
         minHeight = act.dp(56); minimumHeight = act.dp(56); setPadding(act.dp(18), act.dp(8), act.dp(20), act.dp(10))
         isEnabled = enabled; alpha = if (enabled) 1f else 0.45f
-        setOnClickListener { onTap() }
+        isSoundEffectsEnabled = false; setOnClickListener { Sfx.play(Sfx.Kind.TAP); onTap() }
         setOnTouchListener { v, e -> when (e.action) { MotionEvent.ACTION_DOWN -> { v.translationX = act.dp(2).toFloat(); v.translationY = act.dp(2).toFloat() }; MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { v.translationX = 0f; v.translationY = 0f } }; false }
     }
     fun input(hint: String, value: String = "", max: Int = 16, onChange: (String) -> Unit): EditText = EditText(act).apply {
