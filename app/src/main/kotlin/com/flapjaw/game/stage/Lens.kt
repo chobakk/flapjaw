@@ -7,8 +7,8 @@ import java.nio.ByteOrder
 object Lens {
     /** Patterns for sets, besides those in Pattern. GLASS is for props with glass = true: clear in the middle, bright at the rim. BANDS runs in soft layers along y, like a big planet. */
     const val GLASS = 20f; const val BANDS = 21f
-    /** MOON shines by itself, with grey seas, and no fog gets in front of it (build it as a ball of size 1). An eye with a glow shines in its own colours. COBBLES are wet stones on level ground that mirror both lamps of the set. PLASTER lets no light into itself: shadows on it are as dark as they get. */
-    const val MOON = 22f; const val COBBLES = 23f; const val PLASTER = 24f
+    /** MOON shines by itself, with grey seas, and no fog gets in front of it (build it as a ball of size 1). An eye with a glow shines in its own colours. COBBLES are wet stones on level ground that mirror both lamps of the set. PLASTER lets no light into itself: shadows on it are as dark as they get. COTTON is for clouds: far too big and too far away for anybody's shadow. */
+    const val MOON = 22f; const val COBBLES = 23f; const val PLASTER = 24f; const val COTTON = 25f
 
     private fun String.swap(old: String, new: String): String { check(split(old).size == 2) { "the puppets' shader changed: no longer finds $old" }; return replace(old, new) }
 
@@ -20,7 +20,8 @@ object Lens {
         .swap("out vec4 outColor;", """out vec4 outColor; uniform vec4 uAir[8]; uniform vec4 uBalls[${Frame.BALLS}];
 void bulb(vec4 at, vec3 tint, vec3 N, float soft, inout vec3 d) { vec3 l = at.xyz - vPos; float q = dot(l, l); l *= inversesqrt(max(q, 1e-6)); float a = 1.0/(1.0 + q/(at.w*at.w + 1e-6)); d += tint*a*a*4.0*max(0.0, (dot(N, l) + soft)/(1.0 + soft)); }""")
         .swap("grain(at*mix(.75, 2.6, felt)", "grain(at*uAir[6].x*mix(.75, 2.6, felt)").swap("grain(at*.19", "grain(at*uAir[6].x*.19")
-        .swap("*.34*(1.0 - metal)", "*.34*(1.0 - metal)*(pat == 24 ? 0.0 : 1.0)")
+        .swap("*.34*(1.0 - metal)", "*.34*(1.0 - metal)*(pat == 24 ? 0.0 : mix(.12, 1.0, dark))") // a thrown shadow is no edge of the shade: without this, orange faces get red stains
+        .swap("float dark = uL[1].w > 0.0 ?", "float dark = uL[1].w > 0.0 && pat != 25 ?")
         .swap("shadow(vPos, normalize(vN))", "shadow(vPos + normalize(vN)*uAir[6].y, normalize(vN))")
         .swap("  base = mix(base, base*vec3(1.15, .52, .5)", """  if (pat == 21) { float y = at.y + (texture(uNoise, vec2(atan(at.x, at.z)*.16, at.y*.5)).g - .5)*.10; float s = sin(y*13.0) + .6*sin(y*29.0 + 1.0); base = mix(base, vB.rgb, smoothstep(-.7, .9, s)); base *= .88 + .24*smoothstep(-.2, .2, sin(y*61.0)); }
   if (pat == 23) { vec2 g = at.xz*vec2(1.7, 2.1); g += (texture(uNoise, at.xz*.07).rg - .5)*.8; g.x += .5*mod(floor(g.y), 2.0); vec2 id = floor(g), f = fract(g) - .5; float r = fract(sin(dot(id, vec2(12.99, 78.23)))*43758.5), wet = smoothstep(.42, .66, texture(uNoise, at.xz*.045 + .2).g);

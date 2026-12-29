@@ -235,7 +235,7 @@ class FogLane : Play(*CUES) {
     private fun lights(f: Frame, t: Float, dark: Float, home: Float) {
         val shadow = t in 5.4f..13.75f
         when {
-            shadow -> f.key(LX, LY, LZ, LX + .3f, 4.0f, WALL, 6.4f, 0xFFFFC080.toInt(), 1.5f + .12f * sin(t * 31f) * sin(t * 17f), 1.5f)
+            shadow -> f.key(LX, LY, LZ, LX + .3f, 4.0f, WALL, 6.4f, if (t in 8.6f..10.4f) 0xFFFFD2A4.toInt() else 0xFFFFC080.toInt(), (if (t in 8.6f..10.4f) 1.0f else 1.5f) + .12f * sin(t * 31f) * sin(t * 17f), 1.5f)
             t < 2.6f -> f.key(9f, 26f, -34f, -1f, 0f, 1f, 9f, NIGHT, 2.4f)
             t < 5.4f -> f.key(-2.6f, 6.2f, 11f, -1.2f, 1.7f, 3.2f, 4.2f, 0xFFFFE2BE.toInt(), 2.0f, 1.2f)
             t < 18f -> f.key(5f, 6.4f, 9.6f, 0f, 1.9f, 3f, 4.2f, 0xFFFFE2BE.toInt(), 2.0f, 1.2f)
@@ -280,7 +280,7 @@ class FogLane : Play(*CUES) {
         // Halos: light that hangs in the fog around every lamp
         for (i in 0..3) { val k = on(i, t); if (k > .02f) { val x = POSTS[i * 3]; val z = POSTS[i * 3 + 1]; q.add(Puffs.GLOW, x, TALL - .1f, z + .4f, 1.1f, WARM, 1.0f, .45f * k, soft = .99f); q.add(Puffs.GLOW, x, TALL - .3f, z + .5f, 3.6f, WARM, .22f, .45f * k, soft = .99f) } }
         val u = t - LIT; if (u in 0f..0.6f) { q.add(Puffs.GLOW, POSTS[0], TALL - .1f, POSTS[1] + .5f, 3f + 5f * u, 0xFFFFE0A0.toInt(), 2.4f, .8f * (1 - u / .6f), soft = .99f); for (i in 0 until 10) { val a = i * .628f; val s = .5f + 1.6f * rush(0f, .5f, u); q.add(Puffs.STREAK, POSTS[0] + cos(a) * s, TALL + sin(a) * s, POSTS[1] + .6f, .03f, 0xFFFFE9A0.toInt(), 4f, 1 - u / .5f, 0f, .3f, cos(a) * .5f, sin(a) * .5f, 0f) } }
-        if (lantern.seen) { val l = lantern.bones; q.add(Puffs.GLOW, l.x(0, 0f, -.6f, 0f), l.y(0, 0f, -.6f, 0f), l.z(0, 0f, -.6f, 0f) - .3f, 1.2f, WARM, .5f, if (t in 12f..13.75f) .2f else .5f, soft = .99f) }
+        if (lantern.seen) { val l = lantern.bones; q.add(Puffs.GLOW, l.x(0, 0f, -.6f, 0f), l.y(0, 0f, -.6f, 0f), l.z(0, 0f, -.6f, 0f) - .3f, 1.2f, WARM, .5f, if (t in 12f..13.75f) .07f else .5f, soft = .99f) }
         // Round the moon
         if (t < 20.9f) q.add(Puffs.GLOW, 5f, 84.5f, -160f, 50f, 0xFF9DBBFF.toInt(), .30f, .5f, soft = .99f)
         // Banks of fog that drift over the stones

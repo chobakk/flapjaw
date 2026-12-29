@@ -22,7 +22,7 @@ internal class Part(val key: String, val color: Int, val kind: Int)
 
 /**
  * A film acted by the 3D puppets, see stage/Director.kt. ui/StagePicture.kt shows it through the theatre behind the pages.
- * [draw] is for phones without 3D: photos of the film (assets/films, see [Stills]) with the speakers' heads in front, moving their jaws.
+ * [draw] is for phones without 3D: photos of the film (assets/films, see [Stills]) with the speakers' heads coming up in front for their lines.
  */
 internal open class Acted(private val id: String, private val lengthMs: Int, val play: () -> Play, private val cues: Array<IntArray>, private vararg val parts: Part, private val score: Band.() -> Unit) : Scene {
     override val clip get() = Clip(id, T("scenes.$id.title"), T("scenes.$id.premise"), lengthMs, parts.mapIndexed { r, v ->
@@ -30,6 +30,9 @@ internal open class Acted(private val id: String, private val lengthMs: Int, val
     override fun sound(): ShortArray = Band(lengthMs).apply(score).print()
 
     private fun speaks(role: Int, t: Int): Boolean { val c = cues[role]; for (i in c.indices step 2) if (t >= c[i] - 150 && t < c[i + 1]) return true; return false }
+
+    /** 0..1: how far the head of this role is up, for its lines. */
+    private fun up(role: Int, t: Int): Float { val c = cues[role]; var m = 0f; for (i in c.indices step 2) m = maxOf(m, minOf((t - c[i] + 280) / 200f, (c[i + 1] + 280 - t) / 200f)); return m.coerceIn(0f, 1f).let { it * it * (3 - 2 * it) } }
 
     /** The pointer over the head of the role this player speaks: [x], [y] is where its tip hangs, on a picture 800 wide. */
     fun arrow(c: Canvas, role: Int, x: Float, y: Float, t: Int) { val on = speaks(role, t); val s = if (on) 1.25f + .12f * sin(t * .012f) else 1f; val h = y.coerceAtLeast(74f * s) - (if (on) 10f * abs(sin(t * .006f)) else 0f)
@@ -43,7 +46,7 @@ internal open class Acted(private val id: String, private val lengthMs: Int, val
     override fun draw(c: Canvas, tMs: Int, mouths: FloatArray, focus: Int) {
         c.save(); c.clipRect(0f, 0f, 800f, 600f); if (!photo(c, tMs, -1)) c.drawColor(NIGHT)
         val s = 168f; val gap = 24f; var x = 400f - (parts.size * s + (parts.size - 1) * gap) / 2
-        for ((r, v) in parts.withIndex()) { val m = mouths.getOrElse(r) { 0f }; val on = speaks(r, tMs); val y = 600f - s * (if (on) 1.10f else .96f)
+        for ((r, v) in parts.withIndex()) { val m = mouths.getOrElse(r) { 0f }; val y = 600f - s * (.42f + .66f * up(r, tMs))
             synchronized(p) { p.style = Paint.Style.FILL; p.color = C.INK; c.drawCircle(x + s / 2, y + s / 2, s * .60f, p); p.color = v.color; c.drawCircle(x + s / 2, y + s / 2, s * .56f, p) }
             Puppet.draw(c, x + s * .04f, y + s * .02f, s * .92f, v.color, v.kind, m); if (r == focus) arrow(c, r, x + s / 2, y - 14f, tMs); x += s + gap }
         c.restore()

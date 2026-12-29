@@ -26,6 +26,8 @@ class AfterYou : Play(*CUES) {
         private const val SX = 1.62f; private const val GY = 1.5f; private const val GZ = -3f
         private const val RED = 0xFFE8302A.toInt(); private const val YELLOW = 0xFFFFB81F.toInt(); private const val CREAM = 0xFFFFF1D8.toInt(); private const val LEATHER = 0xFF7A3F22.toInt(); private const val BRASS = 0xFFF0B24A.toInt()
         private const val CLOUDS = 28
+        /** Seven lumps make a cloud: x, height, size. */
+        private val HEAPS = floatArrayOf(-1.02f, 0f, .27f, -.60f, 0f, .42f, -.05f, .02f, .52f, .52f, 0f, .44f, .98f, 0f, .28f, -.28f, .34f, .40f, .26f, .44f, .34f)
     }
     private val pilot = Actor(0xFFFF6B52.toInt(), 0, 0).apply { paints.paint(P.SUIT, 0xFF8A4A28.toInt(), .45f, felt = .25f, bump = .16f).paint(P.COLLAR, CREAM, .9f, felt = 1f, bump = .5f).paint(P.PALE, CREAM, .9f, felt = 1f, bump = .4f) }
     private val gent = Actor(C.LIME, 1, 3)
@@ -80,11 +82,11 @@ class AfterYou : Play(*CUES) {
 
         // Four lumps of cotton, seven of each
         val puff = Clay().apply { for (b in 0 until CLOUDS) { val r = java.util.Random((b % 4) * 7 + 3L); val n = 7
-            for (k in 0 until n) { val x = (k / (n - 1f) - .5f) * 2f; val big = (.27f + .36f * (1 - x * x)) * (.85f + .3f * r.nextFloat()); set(x * 1.0f + .1f * r.nextFloat(), big * .70f - .30f, (r.nextFloat() - .5f) * .55f); val p1 = r.nextFloat() * 6; val p2 = r.nextFloat() * 6
-                sheet(b, 0, 18, 11) { u, v, o -> val a = u * TAU; val c = (v - .5f) * TAU / 2; val q = big * (1 + .045f * sin(a * 3 + p1) * cos(c) + .05f * sin(c * 4 + a * 2 + p2) * cos(c)); o[0] = q * cos(c) * cos(a); o[1] = q * sin(c) * if (c < 0) .42f else 1.05f; o[2] = q * cos(c) * sin(a) } }
+            for (k in 0 until n) { val x = HEAPS[k * 3] * (.9f + .2f * r.nextFloat()) * (if (b % 2 == 0) 1 else -1); val big = HEAPS[k * 3 + 2] * (.85f + .3f * r.nextFloat()); set(x, HEAPS[k * 3 + 1] + big * .70f - .30f, (r.nextFloat() - .5f) * .55f); val p1 = r.nextFloat() * 6; val p2 = r.nextFloat() * 6
+                sheet(b, 0, 17, 10) { u, v, o -> val a = u * TAU; val c = (v - .5f) * TAU / 2; val q = big * (1 + .045f * sin(a * 3 + p1) * cos(c) + .05f * sin(c * 4 + a * 2 + p2) * cos(c)); o[0] = q * cos(c) * cos(a); o[1] = q * sin(c) * if (c < 0) .42f else 1.05f; o[2] = q * cos(c) * sin(a) } }
             dim(b, 0) { x, y, _ -> mix(.35f, 1f, ease(-.45f, .5f, y + .1f * sin(x * 7))) } } }.fire()
-        clouds = Prop(puff, CLOUDS, paints(1).paint(0, 0xFF8F96C8.toInt(), .95f, felt = 1f, bump = .32f), shades = false, grain = 3.4f)
-        heaven = Prop(clouds.mesh, clouds.bones, paints(1).paint(0, 0xFFFFF0E4.toInt(), .95f, felt = 1f, bump = .45f, glow = .10f), shades = false, grain = 2.4f)
+        clouds = Prop(puff, CLOUDS, paints(1).paint(0, 0xFF8F96C8.toInt(), .95f, pattern = Lens.COTTON, felt = 1f, bump = .32f), shades = false, grain = 3.4f)
+        heaven = Prop(clouds.mesh, clouds.bones, paints(1).paint(0, 0xFFFFF0E4.toInt(), .95f, pattern = Lens.COTTON, felt = 1f, bump = .45f, glow = .10f), shades = false, grain = 2.4f)
         bolts = Prop(Clay().apply { for (b in 0..1) { val r = java.util.Random(b * 5 + 2L); set(); val n = 9; val main = FloatArray(n * 3) { i -> when (i % 3) { 0 -> if (i < 3) 0f else (r.nextFloat() - .5f) * 7f; 1 -> (i / 3) * 5f; else -> (r.nextFloat() - .5f) * 2f } }
             zig(b, main, .30f); for (k in 0..2) { val o = 6 + k * 6; val side = if (k % 2 == 0) 1f else -1f; zig(b, floatArrayOf(main[o], main[o + 1], main[o + 2], main[o] + side * 2.4f, main[o + 1] - 1.6f, 0f, main[o] + side * 2.9f, main[o + 1] - 4f, 0f, main[o] + side * 5f, main[o + 1] - 6f, 0f), .15f) } } }.fire(), 2,
             paints(1).paint(0, 0xFFFFF3B0.toInt(), .8f, felt = .4f, glow = 9f), shades = false)
@@ -172,7 +174,7 @@ class AfterYou : Play(*CUES) {
             else -> { val down = mix(34f, 0f, fall(t)) + yoyo(t); val u = drop(SNAP, THUD, t); val settle = ease(SNAP, THUD, t); c.move(0, .15f * sin((t - TWANG) * 2.1f) * (1 - settle), mix(10.9f, 4.1f, u) + down, -2.2f); c.turnZ(0, .07f * sin((t - TWANG) * 2.1f) * (1 - settle)); c.turnX(0, mix(.62f, .02f, u) + .05f * yoyo(t) - .12f * jolt(t, THUD, .4f) * sin((t - THUD) * 20f)); c.move(0, 0f, -2.6f, 3f) }
         } }
     /** Whose turn the bag is: -1 the pilot holds it, 1 the gentleman does. */
-    private fun offer(t: Float): Float { val a = mix(-.42f, .32f, spring(6.5f, 6.95f, t)); val b = mix(a, -.36f, spring(8.02f, 8.35f, t)); val c = mix(b, .45f, spring(11.7f, 12.1f, t)); val d = mix(c, -.60f, spring(13.95f, 14.25f, t)); return if (t > 14.5f && t < 15.6f) d + .55f * abs(sin((t - 14.5f) * 7.5f)) else if (t >= 15.6f) .12f * sin(t * 3f) else d }
+    private fun offer(t: Float): Float { val a = mix(-.42f, .32f, spring(5.95f, 6.35f, t)); val b = mix(a, -.36f, spring(8.02f, 8.35f, t)); val c = mix(b, .45f, spring(11.7f, 12.1f, t)); val d = mix(c, -.60f, spring(13.95f, 14.25f, t)); return if (t > 14.5f && t < 15.6f) d + .55f * abs(sin((t - 14.5f) * 7.5f)) else if (t >= 15.6f) .12f * sin(t * 3f) else d }
 
     // ---- acting ----
     override fun act(i: Int, a: Actor, t: Float) { a.here.jump(1f); a.tipX = 0f; a.tipZ = 0f; a.on = craft; when (i) { PILOT -> flier(a, t); GENT -> gentleman(a, t); else -> granny(a, t) } }
@@ -214,7 +216,7 @@ class AfterYou : Play(*CUES) {
                 val p = during(t, 8.15f, 10.2f, .15f); if (p > 0) { a.face(.10f, .18f, .62f, .85f, p); a.bow.to = .20f * during(t, 8.7f, 9.7f, .25f); a.arm(1, .22f, 1.05f, .92f, -1.15f, .2f, p); a.roll.to = .09f * sin(t * 4f) * p }
                 // Off goes the propeller; he looks after it, and back to what matters
                 val w = during(t, PROP + .12f, 11.05f, .1f); if (w > 0) { a.watch(3f, 2f + 9f * (t - PROP), 8f, w); a.face(.15f, .3f, 1.1f, 0f, w) } }
-            3 -> { a.turned = -.15f; a.eye(-1f); a.face(.12f, .25f, .85f, .55f); a.arm(1, .8f, 1.0f, .8f, 1.0f); give(ease(12.0f, 12.3f, t)); a.roll.to = -.06f * sin(t * 4f); val w = during(t, TAIL + .1f, TAIL + .55f, .1f); a.watch(3f, 3f, -6f, w * .6f) }
+            3 -> { a.turned = .22f; a.eye(-1f); a.face(.12f, .25f, .85f, .55f); a.arm(1, .8f, 1.0f, .8f, 1.0f); give(ease(12.0f, 12.3f, t)); a.roll.to = -.06f * sin(t * 4f); val w = during(t, TAIL + .1f, TAIL + .55f, .1f); a.watch(3f, 3f, -6f, w * .6f) }
             4 -> { a.turned = -.20f; a.eye(-1f); a.face(.09f, .15f, .66f, .85f); give(); a.arm(1, .22f, 1.05f, .92f, -1.15f, .2f); a.roll.to = .08f * sin(t * 5f)
                 // He lifts his hat to be even politer. Upside down, that was that
                 val l = during(t, 14.35f, HAT + .1f, .15f); a.arm(1, .85f, 2.95f, .35f, -.5f, 0f, l); val w = ease(HAT + .1f, HAT + .3f, t); a.arm(1, .9f, 3.3f, .4f, .1f, 0f, w); a.watch(2f, 9f, 3f, w * .7f * (1 - ease(15.1f, 15.3f, t))) }
@@ -282,16 +284,17 @@ class AfterYou : Play(*CUES) {
         0 -> { val u = ease(.2f, 2.5f, t); f.look(7f, -3.5f, 24f, -3f, 6f, -40f, .40f); f.to(u, 5.5f, -1.2f, 21f, 0f, 2.6f, 0f, .40f); f.hand(t, .010f); f.shake(t, .035f * jolt(t, BOLT, .5f) + .004f); f.focus = 26f }
         1 -> { val u = ease(2.55f, 4.7f, t); f.look(-2.6f, 3.2f, 12.6f, -.9f, 2.25f, 0f, .29f); f.to(u, -2.2f, 3.0f, 11.2f, -1.1f, 2.25f, 0f, .27f); f.hand(t, .018f); f.shake(t, .006f + .012f * heat[PILOT]); f.blur = .014f }
         2 -> { val u = ease(5.1f, 10.2f, t); f.look(.8f, 4.5f, 15.0f, 0f, 2.55f, 0f, .245f); f.to(u, -.4f, 4.3f, 13.8f, 0f, 2.50f, 0f, .235f); 
-            // For his answer, over to him; and back in time to lose the propeller
+            // Each gets his own picture for his line; and back in time to lose the propeller
+            if (t > 5.86f && t <= 8.04f) { val v = ease(5.86f, 8.04f, t); f.look(3.9f, 3.4f, 11.8f, -1.2f, 2.45f, 0f, .205f); f.to(v, 3.4f, 3.3f, 10.8f, -1.2f, 2.45f, 0f, .195f) }
             if (t > 8.04f && t < 10.24f) { val v = ease(8.04f, 10.24f, t); f.look(-3.9f, 3.4f, 11.6f, 1.25f, 2.55f, 0f, .205f); f.to(v, -3.4f, 3.3f, 10.6f, 1.25f, 2.55f, 0f, .195f) }
             f.hand(t, .006f); f.shake(t, .02f * jolt(t, PROP, .4f)); f.blur = .012f }
         3 -> { val u = ease(11.3f, 13.5f, t); f.look(4.6f, 4.6f, 13.6f, -.4f, 2.7f, -.4f, .28f); f.to(u, 3.6f, 4.3f, 12.6f, -.4f, 2.6f, -.2f, .27f); f.hand(t, .010f); f.tilt += .10f; f.shake(t, .02f * jolt(t, TAIL, .4f)); f.blur = .012f }
         4 -> { val u = ease(13.5f, 15.6f, t); f.look(-1.6f, .2f, 13.4f, 0f, -.62f, 0f, .27f); f.to(u, .6f, 0f, 12.2f, .1f, -.72f, 0f, .265f); f.hand(t, .010f) }
         5 -> { val u = ease(15.7f, 17.0f, t); f.look(.3f, 4.6f, 10.5f, 0f, 3.0f, -2.4f, .25f); f.to(u, .1f, 4.4f, 9.0f, 0f, 3.05f, -2.6f, .235f); f.hand(t, .006f); f.blur = .018f }
-        6 -> { val u = ease(18.3f, 19.35f, t); f.look(17f, 4f, 21f, 0f, 1.5f, -1f, .34f); f.to(u, 18f, 6f, 24f, 0f, 6.4f, -3f, .50f); f.hand(t, .012f); f.shake(t, .012f) }
+        6 -> { val u = ease(18.3f, 19.35f, t); f.look(17f, 4f, 21f, 0f, 1.5f, -1f, .34f); f.to(u, 18f, 6f, 24f, 0f, 7.6f, -3f, .53f); f.hand(t, .012f); f.shake(t, .012f) }
         7 -> { val u = ease(19.35f, 21.5f, t); f.look(-3.4f, .6f, 17f, .2f, 1.9f, 0f, .30f); f.to(u, -1.2f, .9f, 13.0f, .1f, 1.2f, 0f, .27f); f.hand(t, .005f); f.blur = .008f }
         8 -> { val u = ease(21.5f, 23.3f, t); f.look(1.0f, 11.2f, 8.4f, .1f, 2.5f, .5f, .245f); f.to(u, -.8f, 9.8f, 7.2f, .05f, 2.65f, .5f, .245f); f.shake(t, .012f + .016f * u); f.hand(t, .02f); f.tilt += .14f * sin((t - 21.5f) * 1.6f); f.blast = .03f }
-        else -> { val u = ease(23.8f, 25.4f, t); f.look(2.2f, 2.4f, 21f, -1.0f, 4.6f, 0f, .32f); f.to(u, .8f, 2.8f, 19.5f, -.4f, 4.9f, 0f, .315f); f.to(ease(24.35f, 25.0f, t), .6f, 4.8f, 18.5f, .12f, 7.1f, 0f, .24f); f.to(ease(SNAP - .12f, THUD + .25f, t), .8f, 3.6f, 22f, .4f, 4.3f, 0f, .355f); f.to(ease(28.4f, 29.5f, t), .5f, 3.4f, 21f, .25f, 3.4f, 0f, .295f); f.hand(t, .004f); f.shake(t, .02f * jolt(t, TWANG, .3f) + .035f * jolt(t, THUD, .5f) + .02f * jolt(t, WING, .3f) + .004f * jolt(t, PLOP, .2f)); f.blur = .004f }
+        else -> { val u = ease(23.8f, 25.4f, t); f.look(2.2f, 2.4f, 21f, -1.0f, 4.6f, 0f, .32f); f.to(u, .8f, 2.8f, 19.5f, -.4f, 4.9f, 0f, .315f); f.to(ease(24.35f, 25.0f, t), .6f, 5.4f, 18.5f, .12f, 7.75f, 0f, .19f); f.to(ease(SNAP - .12f, THUD + .25f, t), .8f, 3.6f, 22f, .4f, 4.3f, 0f, .355f); f.to(ease(28.4f, 29.5f, t), .5f, 3.4f, 21f, .25f, 3.4f, 0f, .295f); f.hand(t, .004f); f.shake(t, .02f * jolt(t, TWANG, .3f) + .035f * jolt(t, THUD, .5f) + .02f * jolt(t, WING, .3f) + .004f * jolt(t, PLOP, .2f)); f.blur = .004f }
     } }
 
     /** Something that left the plane at [since] seconds of age flies off: where to, and how it turns. */

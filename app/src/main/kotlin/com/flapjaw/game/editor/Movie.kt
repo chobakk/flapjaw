@@ -16,6 +16,7 @@ import android.view.Surface
 import com.flapjaw.game.audio.Codec
 import com.flapjaw.game.model.Clip
 import com.flapjaw.game.model.ClipKind
+import com.flapjaw.game.scenes.Acted
 import com.flapjaw.game.scenes.SceneBook
 import com.flapjaw.game.ui.at
 import java.io.File
@@ -36,7 +37,7 @@ object Movie {
             val pcm = Codec.decode(sound); if (pcm.isEmpty()) throw IOException("no sound")
             val voices = File(dir, "sound.m4a"); MediaKit.writeSound(pcm, voices, dir); step(0.05f)
             val drawn = File(dir, "picture.mp4"); val far = { x: Float -> step(0.05f + 0.85f * x) }
-            val picture = if (clip.kind == ClipKind.VIDEO) filmed(ctx, clip, drawn, far) else { draw(clip, mouths, drawn, far); drawn }
+            val picture = if (clip.kind == ClipKind.VIDEO) filmed(ctx, clip, drawn, far) else { draw(ctx, clip, mouths, drawn, far); drawn }
             val whole = File(dir, "film.mp4"); join(picture, clip.lengthMs * 1000L, voices, whole); step(0.95f)
             return publish(ctx, whole, clip.title).also { step(1f) }
         } finally { dir.deleteRecursively() }
@@ -51,18 +52,20 @@ object Movie {
     }
 
     /** The picture of a drawn film, frame by frame. */
-    private fun draw(clip: Clip, mouths: List<FloatArray>, out: File, step: (Float) -> Unit) {
+    private fun draw(ctx: Context, clip: Clip, mouths: List<FloatArray>, out: File, step: (Float) -> Unit) {
+        val acted = SceneBook.scene(clip.id) as? Acted
+        if (acted != null && Reshoot.can(ctx)) try { return draw(clip, mouths, out, 1280, 960, step, acted) } catch (e: Exception) { android.util.Log.w("flapjaw", "photos instead of 3D", e) }
         try { draw(clip, mouths, out, 1280, 960, step) } catch (e: Exception) { android.util.Log.w("flapjaw", "a smaller picture", e); draw(clip, mouths, out, 640, 480, step) }
     }
-    private fun draw(clip: Clip, mouths: List<FloatArray>, out: File, w: Int, h: Int, step: (Float) -> Unit) {
-        var enc: MediaCodec? = null; var mux: MediaMuxer? = null; var surface: Surface? = null; var paint: Repaint? = null
+    private fun draw(clip: Clip, mouths: List<FloatArray>, out: File, w: Int, h: Int, step: (Float) -> Unit, acted: Acted? = null) {
+        var enc: MediaCodec? = null; var mux: MediaMuxer? = null; var surface: Surface? = null; var paint: Repaint? = null; var shoot: Reshoot? = null
         try {
             enc = MediaCodec.createEncoderByType("video/avc")
             enc.configure(MediaFormat.createVideoFormat("video/avc", w, h).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
                 setInteger(MediaFormat.KEY_BIT_RATE, w * h * 5); setInteger(MediaFormat.KEY_FRAME_RATE, FPS); setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
             }, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            surface = enc.createInputSurface(); enc.start(); paint = Repaint(surface, w, h); mux = MediaMuxer(out.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            surface = enc.createInputSurface(); enc.start(); if (acted != null) shoot = Reshoot(acted, surface, w, h) else paint = Repaint(surface, w, h); mux = MediaMuxer(out.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             val b = MediaCodec.BufferInfo(); var to = -1
             fun drain(end: Boolean) {
                 val since = SystemClock.elapsedRealtime()
@@ -78,12 +81,14 @@ object Movie {
             val scene = SceneBook.scene(clip.id); val n = clip.lengthMs * FPS / 1000
             for (i in 0 until n) {
                 val t = i * 1000 / FPS; val open = FloatArray(clip.roles.size) { mouths.getOrNull(it)?.at(t) ?: 0f }
-                val c = try { paint.input.lockHardwareCanvas() } catch (e: IllegalStateException) { paint.input.lockCanvas(null) }
-                try { c.scale(w / 800f, h / 600f); scene.draw(c, t, open, -1) } finally { paint.input.unlockCanvasAndPost(c) }
-                paint.pass(i * 1_000_000_000L / FPS); drain(false); step(i.toFloat() / n)
+                if (shoot != null) shoot.shoot(t, open, i * 1_000_000_000L / FPS)
+                else { val p = paint!!; val c = try { p.input.lockHardwareCanvas() } catch (e: IllegalStateException) { p.input.lockCanvas(null) }
+                    try { c.scale(w / 800f, h / 600f); scene.draw(c, t, open, -1) } finally { p.input.unlockCanvasAndPost(c) }
+                    p.pass(i * 1_000_000_000L / FPS) }
+                drain(false); step(i.toFloat() / n)
             }
             enc.signalEndOfInputStream(); drain(true); mux.stop()
-        } finally { runCatching { enc?.release() }; runCatching { paint?.release() }; runCatching { surface?.release() }; runCatching { mux?.release() } }
+        } finally { runCatching { enc?.release() }; runCatching { paint?.release() }; runCatching { shoot?.release() }; runCatching { surface?.release() }; runCatching { mux?.release() } }
     }
 
     /** One file from the picture of one and the sound of the other, both cut at [endUs]. */
