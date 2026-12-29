@@ -42,10 +42,9 @@ object Movie {
         } finally { dir.deleteRecursively() }
     }
 
-    /** The picture of an own video. Its file can start before the film does; only new frames get rid of that. */
+    /** The picture of an own video, drawn anew: its file can start before the film does, and old Android shifts copied frames against the sound. */
     private fun filmed(ctx: Context, clip: Clip, out: File, step: (Float) -> Unit): File {
         val video = File(clip.dir, "video.mp4"); val info = MediaKit.probe(video) ?: throw IOException("no picture"); val offset = ClipStore.offsetMs(ctx, clip.dir!!)
-        if (info.mime == "video/avc" && offset == 0) return video
         try { MediaKit.shrink(ctx, Uri.fromFile(video), info, offset * 1000L, (offset + clip.lengthMs) * 1000L, out, step); return out
         } catch (e: Exception) { if (offset > 0) throw e; android.util.Log.w("flapjaw", "can't re-encode, copying", e); return video }
     }
