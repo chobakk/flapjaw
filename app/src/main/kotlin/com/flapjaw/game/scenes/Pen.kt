@@ -9,7 +9,6 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
-import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Shader.TileMode.CLAMP
@@ -100,7 +99,7 @@ internal class Pen {
     private lateinit var base: Light
     private val rigs = HashMap<Light, SparseArray<Shader>>()
     private lateinit var tones: SparseArray<Shader>
-    private val halos = SparseArray<Shader>(); private val fogs = SparseArray<Shader>(); private val cones = SparseArray<Bitmap>(); private val lenses = SparseArray<Bitmap>()
+    private val halos = SparseArray<Bitmap>(); private val fogs = SparseArray<Shader>(); private val cones = SparseArray<Bitmap>(); private val lenses = SparseArray<Bitmap>()
     private val add = PorterDuffXfermode(PorterDuff.Mode.ADD)
     /** Where the lamp is right now; a film may swing it. */
     var lampX = 0f; var lampY = 0f
@@ -160,7 +159,7 @@ internal class Pen {
     // ---- light and air ----
     private fun tone(color: Int): Shader = tones.get(color) ?: run {
         val l = light; val hi = blend(blend(color, WHITE, 0.08f), l.key, l.warm); val lo = lit(color, blend(WHITE, l.dusk, l.cool))
-        ComposeShader(BitmapShader(Paper.fibre, REPEAT, REPEAT), LinearGradient(-60f, -210f, 50f, 60f, hi, lo, CLAMP), PorterDuff.Mode.MULTIPLY).also { tones.put(color, it) }
+        LinearGradient(-60f, -210f, 50f, 60f, hi, lo, CLAMP).also { tones.put(color, it) }
     }
     /** Until [plain], shapes are filled with these colours from (x0, y0) to (x1, y1). Only for flats: it makes a new shader. */
     fun tint(x0: Float, y0: Float, x1: Float, y1: Float, vararg colors: Int) { wash = ComposeShader(BitmapShader(Paper.fibre, REPEAT, REPEAT), LinearGradient(x0, y0, x1, y1, colors, null, CLAMP), PorterDuff.Mode.MULTIPLY) }
@@ -178,8 +177,11 @@ internal class Pen {
     /** A soft smudge: shade under feet, cheeks, smoke. */
     fun puff(x: Float, y: Float, rx: Float, ry: Float, color: Int, a: Float = 1f) {
         if (a <= 0.01f || rx <= 0f || ry <= 0f) return
-        p.shader = halos.get(color) ?: RadialGradient(0f, 0f, 100f, intArrayOf(color.fade(1f), color.fade(0.62f), color.fade(0.2f), color.fade(0f)), floatArrayOf(0f, 0.3f, 0.65f, 1f), CLAMP).also { halos.put(color, it) }
-        p.style = Paint.Style.FILL; p.color = INK.fade(a); c.save(); c.translate(x, y); c.scale(rx / 100, ry / 100); c.drawCircle(0f, 0f, 100f, p); c.restore(); p.shader = null
+        rect.set(x - rx, y - ry, x + rx, y + ry); airy(halos.get(color) ?: Paper.halo(color).also { if (halos.size() > 24) halos.clear(); halos.put(color, it) }, a)
+    }
+    /** Lays [b] over rect. So soft a picture needs no smoothing, which without a graphics chip is most of its cost. */
+    private fun airy(b: Bitmap, a: Float) {
+        p.shader = null; p.style = Paint.Style.FILL; p.color = INK.fade(a); p.isFilterBitmap = c.isHardwareAccelerated; c.drawBitmap(b, null, rect, p); p.isFilterBitmap = true
     }
     fun shade(x: Float, y: Float, rx: Float, ry: Float, a: Float = 0.5f) = puff(x, y, rx, ry, light.drop, a)
     /** Air over the picture from y0, where it is thickest, to y1, where it ends. */
@@ -192,8 +194,7 @@ internal class Pen {
     fun beam(x0: Float, y0: Float, x1: Float, y1: Float, w: Float, color: Int, a: Float) {
         if (a <= 0.01f) return
         c.save(); c.translate(x0, y0); c.rotate(kotlin.math.atan2(y1 - y0, x1 - x0) * 180 / PI.toFloat())
-        rect.set(0f, -w / 2, hypot(x1 - x0, y1 - y0), w / 2); p.shader = null; p.style = Paint.Style.FILL; p.color = INK.fade(a); p.xfermode = add
-        c.drawBitmap(cones.get(color) ?: Paper.cone(color).also { cones.put(color, it) }, null, rect, p); p.xfermode = null; c.restore()
+        rect.set(0f, -w / 2, hypot(x1 - x0, y1 - y0), w / 2); p.xfermode = add; airy(cones.get(color) ?: Paper.cone(color).also { cones.put(color, it) }, a); p.xfermode = null; c.restore()
     }
     /** Specks floating in the light. */
     fun dust(l: Float, t0: Float, r: Float, b: Float, count: Int, color: Int, a: Float, d: Float = 3.5f, seed: Int = 0, vx: Float = 7f, vy: Float = -5f) {
@@ -368,10 +369,12 @@ internal class Pen {
     fun grain(t: Float) {
         val f = floor(t * 12).toInt() % 97; p.style = Paint.Style.FILL; p.color = INK
         val k = light.drop xor (light.edge * 100).toInt()
-        rect.set(0f, 0f, 800f, 600f); c.drawBitmap(lenses.get(k) ?: Paper.lens(light).also { lenses.put(k, it) }, null, rect, p)
-        val x = floor(250 * rnd(f)); val y = floor(250 * rnd(f + 9)); p.shader = grain; c.save(); c.translate(-x, -y); c.drawRect(x, y, x + 800f, y + 600f, p); c.restore(); p.shader = null
+        rect.set(0f, 0f, 800f, 600f); airy(lenses.get(k) ?: Paper.lens(light).also { lenses.put(k, it) }, 1f); p.color = INK
+        val x = floor(250 * rnd(f)); val y = floor(250 * rnd(f + 9)); p.shader = grain; c.save(); c.translate(-x, -y); c.drawRect(x, y, x + 800f, y + 600f, p); c.restore()
+        // fibres that move with the set; to give each shape its own costs three times as much
+        val u = (camX + 1000) % 256; val v = (camY + 1000) % 256; p.shader = weave; c.save(); c.translate(-floor(u), -floor(v)); c.drawRect(u, v, u + 801f, v + 601f, p); c.restore(); p.shader = null
     }
-    private val grain = BitmapShader(Paper.grain, REPEAT, REPEAT)
+    private val grain = BitmapShader(Paper.grain, REPEAT, REPEAT); private val weave = BitmapShader(Paper.weave, REPEAT, REPEAT)
     /** Points at a role's head; bigger and in the role's colour while it should be talking. */
     fun marker(role: Int, color: Int, talking: Boolean, t: Float) {
         val x = marks[role * 2]; val y = marks[role * 2 + 1]

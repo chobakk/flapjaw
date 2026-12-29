@@ -62,29 +62,34 @@ internal class Flat(val l: Float, val t: Float, val r: Float, val b: Float, priv
 
 /** What every film shares: the fibres of the paper, the grain of the film, beams and dark corners. */
 internal object Paper {
-    val fibre: Bitmap by lazy {
-        val n = 256; val q = IntArray(n * n) { val g = 249 + (rnd(it) * 7).toInt(); Color.rgb(g, g, g) }
-        val m = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888); m.setPixels(q, 0, n, 0, 0, n, n)
+    val fibre: Bitmap by lazy { Bitmap.createBitmap(IntArray(N * N) { val g = 249 + (rnd(it) * 7).toInt(); Color.rgb(g, g, g) }, N, N, Bitmap.Config.ARGB_8888).copy(Bitmap.Config.ARGB_8888, true).also { threads(it, 0x30FFFFFF, 0x0E302040) } }
+    /** Only the threads, to lay over everything that moves. */
+    val weave: Bitmap by lazy { Bitmap.createBitmap(N, N, Bitmap.Config.ARGB_8888).also { threads(it, 0x13FFFFFF, 0x0F302040) } }
+    private const val N = 256
+    private fun threads(m: Bitmap, light: Int, dark: Int) {
         val c = Canvas(m); val p = Paint(Paint.ANTI_ALIAS_FLAG); p.strokeCap = Paint.Cap.ROUND
         for (i in 0 until 420) {
-            val x = rnd(i) * n; val y = rnd(i + 500) * n; val a = rnd(i + 900) * 6.283f; val s = 4f + 9 * rnd(i + 1300); p.strokeWidth = 0.7f + 0.9f * rnd(i + 1700); p.color = if (i % 3 == 0) 0x30FFFFFF else 0x0E302040
+            val x = rnd(i) * N; val y = rnd(i + 500) * N; val a = rnd(i + 900) * 6.283f; val s = 4f + 9 * rnd(i + 1300); p.strokeWidth = 0.7f + 0.9f * rnd(i + 1700); p.color = if (i % 3 == 0) light else dark
             // drawn over all edges, so that the tile repeats without a seam
-            for (dx in -1..1) for (dy in -1..1) { val u = x + dx * n; val v = y + dy * n; if (u > -20 && u < n + 20 && v > -20 && v < n + 20) c.drawLine(u, v, u + kotlin.math.cos(a) * s, v + kotlin.math.sin(a) * s, p) }
+            for (dx in -1..1) for (dy in -1..1) { val u = x + dx * N; val v = y + dy * N; if (u > -20 && u < N + 20 && v > -20 && v < N + 20) c.drawLine(u, v, u + kotlin.math.cos(a) * s, v + kotlin.math.sin(a) * s, p) }
         }
-        m
     }
     val grain: Bitmap by lazy {
         val n = 256; val r = java.util.Random(7); val q = IntArray(n * n) { val g = r.nextGaussian(); val a = min(40.0, abs(g) * 9).toInt(); if (g < 0) Color.argb(a, 20, 10, 40) else Color.argb(a, 255, 250, 235) }
         Bitmap.createBitmap(q, n, n, Bitmap.Config.ARGB_8888)
     }
+    /** A round pool of light or smoke. */
+    fun halo(color: Int): Bitmap = Bitmap.createBitmap(N, N, Bitmap.Config.ARGB_8888).also { m ->
+        val p = Paint(); p.shader = android.graphics.RadialGradient(N / 2f, N / 2f, N / 2f, intArrayOf(color.fade(1f), color.fade(0.62f), color.fade(0.2f), color.fade(0f)), floatArrayOf(0f, 0.3f, 0.65f, 1f), android.graphics.Shader.TileMode.CLAMP); Canvas(m).drawPaint(p)
+    }
     /** A beam of light: opens from an eighth of its height to all of it, left to right, and thins out on the way. */
     fun cone(color: Int): Bitmap {
-        val w = 160; val h = 96
+        val w = 320; val h = 192
         return Bitmap.createBitmap(IntArray(w * h) {
             val u = it % w / (w - 1f); val v = abs(it / w - (h - 1) / 2f) / (h / 2f) / (0.12f + 0.88f * u)
-            color.fade((1 - ease(v, 0.35f, 1f)) * (1 - ease(u, 0.45f, 1f)) * (0.55f + 0.45f * (1 - u)) * min(1f, u * 30))
+            color.fade((1 - ease(v, 0.35f, 1f)) * (1 - ease(u, 0.45f, 1f)) * (0.55f + 0.45f * (1 - u)) * min(1f, u * 9))
         }, w, h, Bitmap.Config.ARGB_8888)
     }
     /** The dark corners of the picture. */
-    fun lens(l: Light): Bitmap = Bitmap.createBitmap(IntArray(200 * 150) { val x = (it % 200 - 99.5f) / 135; val y = (it / 200 - 71f) / 135; l.drop.fade(ease(kotlin.math.hypot(x, y), 0.5f, 1.02f) * l.edge) }, 200, 150, Bitmap.Config.ARGB_8888)
+    fun lens(l: Light): Bitmap = Bitmap.createBitmap(IntArray(400 * 300) { val x = (it % 400 - 199.5f) / 270; val y = (it / 400 - 142f) / 270; l.drop.fade(ease(kotlin.math.hypot(x, y), 0.5f, 1.02f) * l.edge) }, 400, 300, Bitmap.Config.ARGB_8888)
 }

@@ -55,7 +55,7 @@ internal object Lift : Film("lift", 22300,
         push()
         val close = during(t, 8.2f, 10.4f, 0.5f); val gaze = during(t, 14.8f, 17f, 0.8f); val squeeze = ease(t, 17f, 18.8f)
         // down to the plant, out into the stars, and squeezed closer as the lift fills up
-        camera(400f + 9 * jolt(t, JERK, 1f), mix(300f, 390f, close) + 18 * jolt(t, JERK, 0.8f, 9f) + 1.5f * (if (t < JERK || t > 20.9f) wave(t, 7f) else 0f) - 14 * gaze + 10 * squeeze, 1.04f + 0.48f * close + 0.09f * gaze + 0.05f * squeeze, 2.4f * jolt(t, JERK, 1.2f, 3f) + (if (stuck) 0.7f * wave(t, 0.23f) else 0f))
+        camera(400f + 9 * jolt(t, JERK, 1f), mix(300f, 390f, close) + 18 * jolt(t, JERK, 0.8f, 9f) + 1.5f * (if (t < JERK || t > 20.9f) wave(t, 7f) else 0f) - 14 * gaze + 10 * squeeze, 1.04f + 0.48f * close + 0.09f * gaze + 0.05f * squeeze, 2.4f * jolt(t, JERK, 1.2f, 3f))
         cabin(t, open, stuck)
         // the light from outside falls into the lift
         if (open > 0f) { glow(400f, 300f, 300f, 0xFF4A3AA0.toInt(), 0.75f * open); beam(400f, 210f, 400f, 720f, 640f * open, 0xFFB8A8FF.toInt(), 0.55f * open) }

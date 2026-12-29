@@ -69,7 +69,7 @@ internal object Driving : Film("driving", 22500,
 
     private fun Pen.drive(t: Float) {
         val x = road(t); val moving = ease(t, GO, GO + 0.6f); val go = during(t, GO, 5.6f)
-        push(); camera(400f - 26 * go, 300f + 5 * jolt(t, 5.5f, 0.4f) + 9 * jolt(t, 8.42f, 0.7f), 1.12f + 0.06f * during(t, 0.3f, 4f, 0.5f) - 0.05f * during(t, 5.4f, 12.3f, 1.2f) + 0.04f * during(t, 8.35f, 9.4f, 0.12f), 0.7f * moving * wave(t, 2.3f) + 1.6f * jolt(t, 8.42f, 0.6f, 6f))
+        push(); camera(400f - 26 * go, 300f + 5 * jolt(t, 5.5f, 0.4f) + 9 * jolt(t, 8.42f, 0.7f), 1.12f + 0.06f * during(t, 0.3f, 4f, 0.5f) - 0.05f * during(t, 5.4f, 12.3f, 1.2f) + 0.04f * during(t, 8.35f, 9.4f, 0.12f), 1.6f * jolt(t, 8.42f, 0.6f, 6f))
         flat(sky, 0.1f)
         plane(0.3f) { for (i in 0..3) cloud(wrap(i * 300f - x * 0.05f - 6 * t, 1200f), 70f + 50 * rnd(i), 0.8f + 0.4f * rnd(i + 4)) }
         plane(0.5f) { for (i in 0..3) at(wrap(i * 330f - x * 0.18f, 1320f), 0f) { put(hills[i % 2]) } }

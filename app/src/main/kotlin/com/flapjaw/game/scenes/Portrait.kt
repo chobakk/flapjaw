@@ -21,7 +21,9 @@ internal object Portrait : Film("portrait", 23000,
     /** The little lamp over a picture on a wall at night. */
     private val gallery = Light(400f, -60f, 0xFFFFDC90.toInt(), 0.26f, 0xFF5A4AA8.toInt(), 0.5f, 0xFFFFEDC0.toInt(), 0xFF0C0626.toInt(), 0.85f)
 
-    private val room = Flat(-90f, -70f, 890f, 720f, 1f, solid = true) {
+    private val room = Flat(-90f, -70f, 890f, 720f, 1f, solid = true) { studioWall() }
+    private val set = Flat(-90f, -70f, 890f, 720f, 1f, solid = true) { studioWall(); fog(520f, 500f, light.drop, 0.3f, 330f, 800f); fog(60f, 40f, light.drop, 0.2f, 330f, 800f); hanging() }
+    private fun Pen.studioWall() {
         tint(-90f, 0f, 890f, 300f, 0xFF8CDCCB.toInt(), 0xFF6CC2B4.toInt(), 0xFF3C8E92.toInt()); box(-90f, -90f, 890f, 520f, 0xFF7ACFC0.toInt(), 0f); plain(); gleam = 0.25f
         for (i in 0..13) box(-90f + i * 72, -90f, -62f + i * 72, 420f, 0x14FFFFFF, 0f)
         tint(0f, 418f, 0f, 494f, 0xFF9FE0D0.toInt(), 0xFF4FA59C.toInt()); box(-100f, 418f, 900f, 500f, 0xFF7ACFC0.toInt(), 5f); plain(); box(-100f, 410f, 900f, 424f, 0xFFA8E8D8.toInt(), 5f)
@@ -32,7 +34,8 @@ internal object Portrait : Film("portrait", 23000,
         tint(0f, 492f, 0f, 700f, 0xFFB82C1E.toInt(), C.TOMATO, 0xFFFF6A4A.toInt()); box(-100f, 492f, 900f, 760f, C.TOMATO, 7f); plain(); dots(-60f, 520f, 880f, 700f, 50f, 7f, 0xFFD43320.toInt()); fog(492f, 540f, light.drop, 0.4f)
         puff(520f, 590f, 380f, 90f, 0xFFFFC890.toInt(), 0.3f)
     }
-    private val scenery = Flat(296f, 10f, 830f, 516f, 1.1f, off = 20f) {
+    private val scenery = Flat(296f, 10f, 830f, 516f, 1f, off = 20f) { hanging() }
+    private fun Pen.hanging() {
         rod(300f, 34f, 826f, 34f, 14f, WOOD); for (x in floatArrayOf(302f, 824f)) ball(x, 34f, 11f, 11f, C.MUSTARD, 5f)
         tint(0f, 38f, 0f, 500f, 0xFF7EC4EE.toInt(), C.SKY, 0xFFFFE9C4.toInt()); shape(C.SKY, 7f) { moveTo(322f, 38f); lineTo(790f, 38f); lineTo(790f, 494f); quadTo(730f, 510f, 670f, 498f); quadTo(600f, 488f, 530f, 502f); quadTo(420f, 512f, 322f, 496f); close() }; plain()
         push(); c.clipPath(android.graphics.Path(path)); puff(700f, 120f, 190f, 190f, 0xFFFFE890.toInt(), 0.75f); for (i in 0..11) at(700f, 120f, i * 30f) { poly(0x40FFF0A0, 0f, -7f, -58f, 7f, -58f, 0f, -92f) }; tint(670f, 80f, 730f, 160f, 0xFFFFE070.toInt(), C.MUSTARD); ball(700f, 120f, 38f, 38f, C.MUSTARD, 5f); plain()
@@ -82,14 +85,13 @@ internal object Portrait : Film("portrait", 23000,
         val baby = during(t, 5.6f, 7.9f, 0.8f); val snout = ease(t, 9.9f, 10.95f) * (1 - ease(t, 11.02f, 11.14f)); val family = during(t, 2.4f, 4.6f, 0.7f); val rush = ease(t, 17.4f, 19f)
         if (live < 0) camera(400f, 300f, 1.02f)
         else camera(400f + 22 * baby + 34 * snout + 16 * family + 12 * rush + 12 * jolt(t, SHOT2 - 0.28f, 0.6f), 300f + 26 * baby - 24 * snout + 10 * family + 4 * rush, 1.03f + 0.13f * baby + 0.13f * snout + 0.05f * family + 0.07f * rush, 0.8f * jolt(t, SHOT2 - 0.28f, 0.6f, 7f))
-        flat(room, 0.85f)
+        // the cloth hangs still until somebody sneezes at it, and swings for a while after
         val gale = choo(t)
-        plane(0.92f) { turn(1.3f * wave(t, 0.13f) * 0.3f + 5 * gale + 5 * follow(t, 11.3f, 0.8f, 0.8f), 560f, 20f); size(1f, 1f - 0.05f * gale, 0f, 34f); put(scenery) }
+        if (t !in 11f..15f) flat(set, 0.85f) else { flat(room, 0.85f); plane(0.85f) { turn(5 * gale + 5 * follow(t, 11.3f, 0.8f, 0.8f) * (1 - ease(t, 13f, 15f)), 560f, 20f); size(1f, 1f - 0.05f * gale, 0f, 34f); put(scenery) } }
         shade(690f, 584f, 120f, 26f); shade(436f, 586f, 120f, 24f); shade(560f, 592f, 96f, 20f, 0.6f)
         uncle(t); granny(t); baby(t)
         if (gale > 0.05f) storm(t, gale)
         val sniff = ahh(t); if (sniff > 0.1f) for (i in 0..9) { val u = 1 - (t * 1.6f + rnd(i)) % 1f; val a = -2.7f + 2.1f * rnd(i + 4) - 0.6f; val d = 40 + 230 * u; val x = 540f + kotlin.math.cos(a) * d; val y = 190f - kotlin.math.sin(a) * d * 0.8f; line(x, y, x + kotlin.math.cos(a) * 34 * u, y - kotlin.math.sin(a) * 27 * u, 4f, 0xFFFFFFFF.toInt().fade(0.7f * sniff * u)) }
-        beam(60f, 60f, 700f, 520f, 620f, 0xFFFFF0C8.toInt(), 0.2f)
         camera0(t, live)
         photographer(t, live)
         dust(60f, 60f, 760f, 480f, 20, 0xFFFFF4D0.toInt(), 0.5f)
