@@ -50,3 +50,8 @@ internal fun Pen.flame(x: Float, y: Float, s: Float, t: Float, seed: Int = 0, le
     at(x, y, 0f, s) { glow(0f, -14f, 46f, 0xFFFF8A2B.toInt(), 0.6f); shining = true
         blob(0xFFFF8A2B.toInt(), 0f, w, -32f * h, 9f + w * 0.3f, -12f, 0f, 1f, -9f + w * 0.3f, -12f); blob(0xFFFFE680.toInt(), 0f, w * 0.6f, -21f * h, 5f, -8f, 0f, 0f, -5f, -8f); shining = false }
 }
+/** Velvet: upright folds from l to r inside [outline], lit from one side. For flats. */
+internal inline fun Pen.velvet(l: Float, t: Float, r: Float, b: Float, folds: Int, hi: Int, mid: Int, lo: Int, outline: android.graphics.Path.() -> Unit) {
+    val q = IntArray(folds * 4 + 1) { when (it % 4) { 0 -> lo; 1 -> mid; 2 -> hi; else -> mid } }
+    tint(l, 0f, r, 24f, *q); shape(mid, 8f, outline); plain(); push(); c.clipPath(path); fog(b + 40, t + (b - t) * 0.45f, 0xFF1A0620.toInt(), 0.55f, l - 200, r + 200); fog(t - 30, t + 130, 0xFF1A0620.toInt(), 0.5f, l - 200, r + 200); pop()
+}
