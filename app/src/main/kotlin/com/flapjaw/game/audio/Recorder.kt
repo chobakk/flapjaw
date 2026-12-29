@@ -106,6 +106,18 @@ internal fun trimTake(raw: ShortArray, delay: Int, length: Int): ShortArray {
     return out
 }
 
+/** Silences the take outside [open] (milliseconds, in order), with short fades inside the edges. */
+internal fun keepOnly(pcm: ShortArray, open: List<IntRange>) {
+    val fade = msToSamples(60); var at = 0
+    for (r in open) {
+        val a = msToSamples(r.first).coerceAtMost(pcm.size); val b = msToSamples(r.last + 1).coerceAtMost(pcm.size)
+        if (a > at) pcm.fill(0, at, a)
+        for (i in a until b) { val k = min(i - a, b - 1 - i); if (k < fade) pcm[i] = (pcm[i] * k / fade).toShort() }
+        at = max(at, b)
+    }
+    if (at < pcm.size) pcm.fill(0, at, pcm.size)
+}
+
 /** Smooth time from reads that arrive in lumps. The earliest start any read implies is the true one; the others were just late. */
 internal class CaptureClock {
     private var startNs = Long.MAX_VALUE; private var gotMs = 0.0; private var last = 0

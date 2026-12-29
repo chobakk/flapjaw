@@ -24,5 +24,21 @@ class Clip(
     val author: String = "",
 )
 
+/**
+ * When the player of [role] is recorded: in the role's own lines, and a moment around them, so that a late last word
+ * isn't cut. That moment ends where somebody else's line starts, but for a tenth of a second to fade in.
+ */
+fun Clip.micOpen(role: Int): List<IntRange> {
+    val others = roles.filterIndexed { i, _ -> i != role }.flatMap { it.cues }; val open = ArrayList<IntRange>()
+    for (q in roles[role].cues.sortedBy { it.startMs }) {
+        val before = others.filter { it.startMs < q.startMs }.maxOfOrNull { it.endMs } ?: 0
+        val after = others.filter { it.endMs > q.endMs }.minOfOrNull { it.startMs } ?: lengthMs
+        val a = (q.startMs - (q.startMs - before).coerceIn(100, 250)).coerceAtLeast(0); val b = (q.endMs + (after - q.endMs).coerceIn(100, 400)).coerceAtMost(lengthMs)
+        val last = open.lastOrNull()
+        if (last != null && a <= last.last + 1) open[open.size - 1] = last.first..maxOf(last.last, b - 1) else open += a until b
+    }
+    return open
+}
+
 const val MAX_CLIP_MS = 210_000
 const val MAX_PLAYERS = 8

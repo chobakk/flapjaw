@@ -139,7 +139,9 @@ internal class Loudness(pcm: ShortArray) {
         val noise = if (s.isEmpty()) 0f else s[s.size / 5]
         // A phone's recognition source puts quiet talk near 0.005 and a quiet room below 0.0005. A flat, faint take is a fan, not a voice.
         val silent = top < 0.0015f || (top < 2 * noise && top < 0.02f)
-        gate = if (silent) Float.MAX_VALUE else (3 * noise).coerceIn(top * 0.03f, top * 0.2f)
+        // The stretches a take was silenced in say nothing about the room
+        val from = s.indexOfFirst { it > 0f }.coerceAtLeast(0); val room = if (s.isEmpty()) 0f else s[from + (s.size - from) / 5]
+        gate = if (silent) Float.MAX_VALUE else (3 * room).coerceIn(top * 0.03f, top * 0.2f)
         var e = 0.0; var k = 0
         if (!silent) for (v in rms) if (v >= top * 0.2f) { e += v.toDouble() * v; k++ }
         talk = if (k == 0) 0f else sqrt(e / k).toFloat()

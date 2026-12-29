@@ -250,6 +250,20 @@ class UiTest {
         r.took(ShortArray(msToSamples(6000)) { (it % 5).toShort() }); settle(); sees("review.quiet")
     }
 
+    /** Talking all through the film leaves only the player's own lines, and the page says when the microphone is on. */
+    @Test fun nobodyRecordsOverTheOthers() {
+        start("w-"); val s = FakeSession(act, true, ""); s.addPlayer("Mira"); Game(act, s, true).open(); s.cast(); s.startRecording(); val r = on<RecordScreen>(); val p = r.part!!
+        val clip = SceneBookClip(s); val open = clip.micOpen(p.role)
+        r.took(voice(clip.lengthMs)); settle(); val pcm = g(r).takes[p.id]!!.pcm
+        for (ms in 0 until clip.lengthMs step 20) if (open.none { ms in it }) assertEquals("at $ms ms", 0, pcm[msToSamples(ms)].toInt())
+        assertTrue(clip.roles[p.role].cues.all { q -> pcm.copyOfRange(msToSamples(q.startMs), msToSamples(q.endMs)).any { it > 3000 } })
+        val only = voice(clip.lengthMs); for (w in open) only.fill(0, msToSamples(w.first), msToSamples(w.last + 1)); r.took(only); settle(); sees("review.missed")
+        tap("review.redo"); val hush = Shot.hush(); var n = 0; while (r.step == RecordScreen.Step.COUNT && n++ < 200) ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS); assertEquals(RecordScreen.Step.TAPE, r.step)
+        fun up() = listOf("tape.on", "tape.off").filter { find(T(it)) != null } // find() skips what is hidden
+        r.follow(open[0].first + 5); val on = up(); r.follow(open.last().last + 5); val off = up(); act.root.run { measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)); layout(0, 0, width, height) }; shot("11-record-off", still = true); hush.countDown()
+        assertEquals(listOf("tape.on"), on); assertEquals(listOf("tape.off"), off)
+    }
+
     /** A film whose sound could not be kept says so instead of flashing by. */
     @Test fun emptyReelSaysSo() {
         start("w-"); val c = com.flapjaw.game.scenes.SceneBook.scenes[0].clip; val f = File(act.cacheDir, "none.aac").apply { writeBytes(ByteArray(0)) }
