@@ -11,7 +11,7 @@
 - **اینترنت:** نسخهٔ کافه‌بازار خودش به اینترنت وصل نمی‌شود. نسخهٔ گیت‌هاب روزی یک بار از گیت‌هاب می‌پرسد که نسخهٔ تازه‌ای هست یا نه.
 - **پرداخت (فقط نسخهٔ کافه‌بازار):** خرید اشتراک را برنامهٔ بازار انجام می‌دهد. بازی فقط از آن می‌پرسد که اشتراک فعال هست یا نه و جواب را روی گوشی نگه می‌دارد. اطلاعات کارت یا حساب شما به بازی نمی‌رسد.
 - **تبلیغ، ردیابی، حساب کاربری:** هیچ‌کدام نیست.
-- **پاک کردن:** با پاک کردن بازی، هر چه ذخیره کرده هم پاک می‌شود.
+- **پاک کردن:** با پاک کردن بازی، هر چه ذخیره کرده هم پاک می‌شود، جز ویدیوهایی که خودتان در گالری ذخیره کرده‌اید.
 
 </div>
 
@@ -26,4 +26,4 @@ This covers the game Ververoo (ورورو), from Cafe Bazaar or from GitHub.
 - **Internet:** the Cafe Bazaar version makes no internet connection of its own. The GitHub version asks GitHub once a day whether there is a new version.
 - **Payment (Cafe Bazaar version only):** the Bazaar app sells the subscription. The game only asks it whether one is active and keeps the answer on the phone. Your card and account details never reach the game.
 - **Ads, tracking, accounts:** none.
-- **Deleting:** remove the game and everything it saved goes with it.
+- **Deleting:** remove the game and everything it saved goes with it, except the videos you saved to your gallery.

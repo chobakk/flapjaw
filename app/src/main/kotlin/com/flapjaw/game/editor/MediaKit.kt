@@ -118,9 +118,9 @@ object MediaKit {
         } finally { ex.release(); runCatching { mux?.release() } }
     }
 
-    /** Decoder draws straight onto the encoder's input surface: same size, far fewer bytes, a full frame every second. */
-    private fun shrink(ctx: Context, uri: Uri, info: VideoInfo, startUs: Long, endUs: Long, out: File, step: (Float) -> Unit) {
-        val ex = MediaExtractor(); var dec: MediaCodec? = null; var enc: MediaCodec? = null; var mux: MediaMuxer? = null; var surface: Surface? = null
+    /** From the decoder through [Repaint] to the encoder: same size, far fewer bytes, a full frame every second. */
+    internal fun shrink(ctx: Context, uri: Uri, info: VideoInfo, startUs: Long, endUs: Long, out: File, step: (Float) -> Unit) {
+        val ex = MediaExtractor(); var dec: MediaCodec? = null; var enc: MediaCodec? = null; var mux: MediaMuxer? = null; var surface: Surface? = null; var paint: Repaint? = null
         try {
             ex.setDataSource(ctx, uri, null)
             val t = track(ex, "video/"); val fmt = pictures(ex, t)
@@ -133,10 +133,10 @@ object MediaKit {
                 setInteger(MediaFormat.KEY_BIT_RATE, (info.width * info.height * 2).coerceIn(800_000, room))
                 setInteger(MediaFormat.KEY_FRAME_RATE, 30); setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
             }, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            surface = enc.createInputSurface(); enc.start()
+            surface = enc.createInputSurface(); enc.start(); paint = Repaint(surface)
             fmt.setInteger("rotation-degrees", 0) // the muxer notes the rotation; don't turn the picture twice
             fmt.setInteger("color-transfer-request", 3) // API 31, ignored before: turn HDR into ordinary colour
-            dec = MediaCodec.createDecoderByType(info.mime); dec.configure(fmt, surface, null, 0); dec.start()
+            dec = MediaCodec.createDecoderByType(info.mime); dec.configure(fmt, paint.input, null, 0); dec.start()
             mux = MediaMuxer(out.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4); if (info.rotation != 0) mux.setOrientationHint(info.rotation)
             val b = MediaCodec.BufferInfo(); var to = -1; var fed = false; var drawn = false; var shownUs = -1_000_000L; var bytes = 0L; var done = 0f; var alive = SystemClock.uptimeMillis()
             while (true) {
@@ -150,7 +150,7 @@ object MediaKit {
                     alive = SystemClock.uptimeMillis()
                     val last = b.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0 || b.presentationTimeUs >= endUs
                     val at = b.presentationTimeUs - startUs
-                    if (b.size > 0 && at in 0 until endUs - startUs && keep(at, shownUs)) { shownUs = at; dec.releaseOutputBuffer(o, at * 1000) } else dec.releaseOutputBuffer(o, false)
+                    if (b.size > 0 && at in 0 until endUs - startUs && keep(at, shownUs)) { shownUs = at; dec.releaseOutputBuffer(o, true); paint.pass(at * 1000) } else dec.releaseOutputBuffer(o, false)
                     if (last) { enc.signalEndOfInputStream(); drawn = true }
                 } }
                 while (true) {
@@ -170,7 +170,7 @@ object MediaKit {
                 if (SystemClock.uptimeMillis() - alive > STALL_MS) throw IOException("codec stalled")
             }
         } finally {
-            ex.release(); runCatching { dec?.release() }; runCatching { enc?.release() }; runCatching { surface?.release() }; runCatching { mux?.release() }
+            ex.release(); runCatching { dec?.release() }; runCatching { enc?.release() }; runCatching { paint?.release() }; runCatching { surface?.release() }; runCatching { mux?.release() }
         }
     }
 
