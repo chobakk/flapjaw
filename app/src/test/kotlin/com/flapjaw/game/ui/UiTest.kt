@@ -129,6 +129,9 @@ class UiTest {
         act.go(com.flapjaw.game.mini.MiniScreen(act, s)); shot("05-mini"); act.back()
         act.go(com.flapjaw.game.update.AboutScreen(act)); shot("06-about"); act.back(); act.go(SettingsScreen(act)); shot("07-settings"); act.back()
         act.go(com.flapjaw.game.editor.ClipsScreen(act)); shot("08-films"); act.back(); act.go(LanguageScreen(act)); shot("09-language"); act.back(); act.go(MicScreen(act)); shot("10-mic")
+        // The gold of a slider grows from the right, where its knob comes from
+        val bar = all().filterIsInstance<android.widget.SeekBar>().first(); bar.progress = bar.max / 2; val b = android.graphics.Bitmap.createBitmap(bar.width, bar.height, android.graphics.Bitmap.Config.ARGB_8888); bar.draw(android.graphics.Canvas(b))
+        assertEquals(listOf(C.INK, C.MUSTARD), listOf(bar.width / 4, bar.width * 3 / 4).map { b.getPixel(it, bar.height / 2) })
     }
 
     /** Pages that only several phones have, as host and as guest. */

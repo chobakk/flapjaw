@@ -346,10 +346,11 @@ fun Screen.slider(max: Int, value: Int, label: String, onChange: (Int) -> Unit):
     this.max = max; progress = value; contentDescription = label; minimumHeight = act.dp(48); splitTrack = false
     progressDrawable = object : Drawn() {
         private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
+        // From left to right always: a SeekBar mirrors its bar for Persian by itself
         override fun draw(c: Canvas) {
-            val y = bounds.exactCenterY(); val a = bounds.left.toFloat(); val b = bounds.right.toFloat(); val rtl = bar.layoutDirection == View.LAYOUT_DIRECTION_RTL; val x = a + (b - a) * (bar.progress / bar.max.toFloat()).let { if (rtl) 1 - it else it }
+            val y = bounds.exactCenterY(); val a = bounds.left.toFloat(); val b = bounds.right.toFloat(); val x = a + (b - a) * bar.progress / bar.max
             p.color = C.INK; p.strokeWidth = 10 * u; c.drawLine(a, y, b, y, p)
-            p.color = C.MUSTARD; p.strokeWidth = 5 * u; c.drawLine(if (rtl) b else a, y, x, y, p)
+            p.color = C.MUSTARD; p.strokeWidth = 5 * u; c.drawLine(a, y, x, y, p)
         }
         override fun onLevelChange(l: Int): Boolean { invalidateSelf(); return true }
     }
