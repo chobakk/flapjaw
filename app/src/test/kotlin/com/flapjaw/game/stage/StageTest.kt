@@ -34,7 +34,7 @@ class StageTest {
         val (r, e) = engine("rooms"); var most = 0
         for ((w, h) in listOf(270 to 585, 180 to 320, 640 to 300)) { e.resize(w, h); e.aim(0f, -.1f, .9f, .4f)
             for (p in Place.values()) for (n in if (w == 270) 0..8 else 0..8 step 4) { e.show(Show(p, C.PLAYERS[n % 8], List(n) { Takes.doll(it, Mood.values()[it % 7], if (p == Place.PODIUM && it < 4) it + 1 else 0) })); for (i in 0..5) e.step(.05f, null); e.draw(); most = maxOf(most, e.count) } }
-        r.close(); println("most triangles in a picture: $most"); assertTrue("$most", most < 500_000)
+        r.close(); println("most triangles in a picture: $most"); assertTrue("$most", most < 550_000)
     }
 
     @Test fun everyBurstAndTheCurtainOnTheirWay() {

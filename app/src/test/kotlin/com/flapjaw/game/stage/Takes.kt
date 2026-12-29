@@ -34,13 +34,14 @@ object Takes {
         "slow" to { r, n -> r.canvas(540, 1170); val e = engine(r); e.resize(540, 1170); e.aim(0f, -.15f, .95f, .45f); e.show(Show(Place.JURY, C.SKY, List(4) { doll(it) })); run(e, 1.5f); for (l in listOf(3, 5)) { e.level = l; shot(r, e, "$n$l") } },
         "poke" to { r, n -> r.canvas(600, 800); val e = engine(r); e.level = 0; e.resize(600, 800); e.aim(0f, 0f, .9f, .8f); e.show(Show(Place.FOYER, C.PINK, listOf(doll(4)))); run(e, 1.5f); e.poke(0f, 0f); for (i in 0..5) { run(e, .11f); shot(r, e, "$n$i") } },
         "travel" to { r, n -> r.canvas(360, 780); val e = engine(r); e.resize(360, 780); page(e, Place.FOYER, 1, 2); e.show(Show(Place.FOYER, C.MUSTARD, listOf(Doll(C.TOMATO, 1, Mood.WAVE)))); run(e, 2f); page(e, Place.DRESSING, 1, 2); e.show(Show(Place.DRESSING, C.TEAL, listOf(Doll(C.TOMATO, 1), doll(3), doll(4)))); for (i in 0..11) { run(e, .11f); shot(r, e, "$n${'a' + i}") } },
+        "back" to { r, n -> r.canvas(360, 780); val e = engine(r); e.resize(360, 780); page(e, Place.PODIUM, 1, 2); e.show(Show(Place.PODIUM, C.PINK, cast(Place.PODIUM, 3))); run(e, 2f); e.show(Show(Place.DRESSING, C.TEAL, calm = true), moves = true); e.aim(0f, -.2f, .9f, .5f); for (i in 0..9) { run(e, .17f); shot(r, e, "$n$i") } },
         "curtain" to { r, n -> r.canvas(360, 780); val e = engine(r); e.resize(360, 780); page(e, Place.CINEMA, 1, 2); e.show(Show(Place.CINEMA, C.INK, cast(Place.CINEMA, 3))); run(e, 2f); for (shut in listOf(true, false)) { e.curtain(shut, true); for (i in 0..5) { run(e, .15f); shot(r, e, "$n${if (shut) 'a' else 'b'}$i") } } },
         "bursts" to { r, n -> r.canvas(360, 780); val e = engine(r); e.resize(360, 780); page(e, Place.PODIUM, 1, 2); e.show(Show(Place.PODIUM, C.PINK, cast(Place.PODIUM, 3))); run(e, 2f); for (b in Burst.values()) { e.burst(b); for (i in 0..3) { run(e, if (b == Burst.FLASH) .05f else .55f); shot(r, e, "$n-${b.name.lowercase()}$i") }; run(e, 7f) } },
         "menu" to { r, n -> r.canvas(540, 1170); val e = engine(r); e.resize(540, 1170); e.show(Show(Place.DRESSING, C.TEAL, calm = true), moves = false); e.aim(0f, -.2f, .9f, .5f); e.step(.016f, null); shot(r, e, n) })
     init { places("tall", 540, 1170); places("small", 360, 640); places("wide", 1000, 450) }
 
     private fun run(e: Engine, s: Float) { for (i in 0 until (s * 60).toInt()) e.step(1 / 60f, null) }
-    private fun shot(r: Recorder, e: Engine, name: String) { e.draw(); r.snap(name) }
+    private fun shot(r: Recorder, e: Engine, name: String) { e.draw(); r.snap(name); if (!e.cutout) println("$name: ${e.count} triangles") }
 
     @JvmStatic fun main(a: Array<String>) { val r = Recorder(File(a[0])); for ((n, f) in list) if (n in a.drop(1) || a.size == 1 && n != "faces") f(r, n); r.close(); println("${r.calls} calls, corners " + shapes.map { (it?.corners?.capacity() ?: 0) / 24 }) }
 }

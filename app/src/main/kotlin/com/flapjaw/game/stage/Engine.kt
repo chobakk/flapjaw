@@ -348,7 +348,7 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
             gl.cullFace(G.GL_FRONT); start(solid, flip); puppets(solid, true, few = true); put(solid, risers, risers.bones, risers.paints, few = true)
             start(room, flip); for (i in 0..5) { val r = rooms[i]; if (r != null && near(i)) { gl.uniform4fv(room.at.getValue("uAir"), 8, r.air); for (t in r.body) if (t.twin) put(room, t, t.bones, t.paints, few = true) } }; gl.cullFace(G.GL_BACK)
         }
-        start(solid, see); puppets(solid, true, few = cast.size > 5); if (cutout) return // more than five are small enough for the coarser cover
+        start(solid, see); puppets(solid, true, few = cast.size > 3); if (cutout) return // more than three are small enough for the coarser cover
         put(solid, risers, risers.bones, risers.paints); start(room, see)
         for (i in 0..5) { val r = rooms[i]; if (r == null || !near(i)) continue; gl.uniform4fv(room.at.getValue("uAir"), 8, r.air); for (t in r.body) put(room, t, t.bones, t.paints)
             if (mirror) { gl.enable(G.GL_BLEND); gl.blendFunc(G.GL_SRC_ALPHA, G.GL_ONE_MINUS_SRC_ALPHA) }; put(room, r.floor, r.floor.bones, r.floor.paints); gl.disable(G.GL_BLEND) }
