@@ -1,0 +1,171 @@
+package com.flapjaw.game.editor
+
+import android.content.Context
+import android.graphics.*
+import android.graphics.drawable.Drawable
+import android.net.Uri
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.*
+import com.flapjaw.game.MainActivity
+import com.flapjaw.game.T
+import com.flapjaw.game.audio.*
+import com.flapjaw.game.model.Clip
+import com.flapjaw.game.ui.*
+import java.io.File
+import kotlin.concurrent.thread
+
+/** A screen that can lay a sheet or a progress card over its page. */
+abstract class Layered(act: MainActivity) : Screen(act) {
+    private var layer: FrameLayout? = null
+    private var shade: View? = null
+    private var stopJob: (() -> Unit)? = null
+    abstract fun page(): View
+    final override fun content(): View = FrameLayout(act).also { layer = it; shade = null; it.addView(page(), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
+
+    fun sheet(box: View) {
+        closeSheet(); val l = layer ?: return
+        val s = FrameLayout(act).apply { setBackgroundColor(0xCC1C1633.toInt()); isClickable = true }
+        s.addView(scroll(FrameLayout(act).apply { addView(box, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER).apply { val m = act.dp(16); setMargins(m, m, m, m) }) }))
+        shade = s; l.addView(s)
+    }
+    fun closeSheet() { shade?.let { layer?.removeView(it) }; shade = null }
+
+    /**
+     * Runs [work] off the main thread under a progress card with a cancel button. It reports (what it is doing, 0..1), and
+     * that call throws [Cancelled] once the player has had enough. [then] gets null as result when it failed.
+     */
+    fun <R : Any> task(label: String, work: (step: (String, Float) -> Unit) -> R, then: (R?, Throwable?) -> Unit) {
+        val say = text(label, 19, bold = true); val bar = Bar(act)
+        var off = false
+        sheet(panel(say, bar.size(h = 28), button(T("app.cancel")) { stopJob?.invoke() }, gap = 16))
+        stopJob = { off = true; stopJob = null; closeSheet() }
+        var last = 0L
+        thread(name = "clip work", priority = Thread.NORM_PRIORITY - 1) {
+            var r: R? = null; var bad: Throwable? = null
+            // OutOfMemoryError is expected here on small phones with long clips, so catch more than exceptions
+            try { r = work { s, f ->
+                if (off) throw Cancelled()
+                val now = System.nanoTime()
+                if (now - last > 50_000_000) { last = now; act.runOnUiThread { say.text = s; bar.part = f } }
+            } } catch (e: Throwable) { bad = e; if (e !is Cancelled) android.util.Log.w("flapjaw", "clip work", e) }
+            act.runOnUiThread { if (!off) { stopJob = null; closeSheet(); then(r, bad) } }
+        }
+    }
+
+    override fun backPressed(): Boolean {
+        stopJob?.let { it(); return true }
+        if (shade != null) { closeSheet(); return true }
+        return false
+    }
+    override fun closed() { stopJob?.invoke() }
+
+    fun icon(kind: Int, label: String, fill: Int = C.WHITE, onTap: () -> Unit) = button("", fill, onTap = onTap).apply { contentDescription = label; foreground = Glyph(kind, if (fill == C.INK) C.WHITE else C.INK, act.dp(1).toFloat()) }.size(56, 56)
+
+    /** Plus or minus. */
+    fun sign(s: String, label: String, onTap: () -> Unit) = button(s, sp = 26, onTap = onTap).apply { contentDescription = label; setPadding(0, 0, act.dp(3), act.dp(5)) }.size(56, 56)
+
+    /** Less padding, for several buttons in a row. */
+    fun Button.snug(): Button = apply { setPadding(act.dp(6), act.dp(6), act.dp(9), act.dp(9)) }
+    fun LinearLayout.snug(): LinearLayout = apply { for (i in 0 until childCount) (getChildAt(i) as? Button)?.snug() }
+
+    /** Label, minus, value, plus. One tap is a tenth of a second; holding repeats. */
+    fun stepper(label: String, less: String, more: String, value: () -> String, onStep: (Int) -> Unit): Pair<View, () -> Unit> {
+        val v = text(value(), 19, bold = true).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_GRAVITY; minWidth = act.dp(76) }
+        fun b(s: String, desc: String, by: Int) = sign(s, desc) { onStep(by); v.text = value() }.apply {
+            setOnLongClickListener { b -> b.postOnAnimation(object : Runnable { override fun run() { if (b.isPressed && b.isAttachedToWindow) { onStep(by); v.text = value(); b.postDelayed(this, 60) } } }); true }
+        }
+        return row(text(label, 17, bold = true).stretch(), b("−", less, -100), v, b("+", more, 100), gap = 6) to { v.text = value() }
+    }
+}
+
+/** Play, pause and undo, drawn in the same ink as everything else. */
+class Glyph(private val kind: Int, private val color: Int, private val u: Float) : Drawable() {
+    companion object { const val PLAY = 0; const val PAUSE = 1; const val UNDO = 2 }
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun draw(c: Canvas) {
+        val x = bounds.exactCenterX() - 1.5f * u; val y = bounds.exactCenterY() - 1.5f * u; p.color = color; p.style = Paint.Style.FILL
+        when (kind) {
+            PLAY -> c.drawPath(Path().apply { moveTo(x - 7 * u, y - 10 * u); lineTo(x + 11 * u, y); lineTo(x - 7 * u, y + 10 * u); close() }, p)
+            PAUSE -> { c.drawRect(x - 9 * u, y - 10 * u, x - 3 * u, y + 10 * u, p); c.drawRect(x + 3 * u, y - 10 * u, x + 9 * u, y + 10 * u, p) }
+            else -> {
+                p.style = Paint.Style.STROKE; p.strokeWidth = 3.5f * u
+                c.drawArc(RectF(x - 7 * u, y - 6 * u, x + 10 * u, y + 9 * u), -110f, 200f, false, p)
+                p.style = Paint.Style.FILL; c.drawPath(Path().apply { moveTo(x - 12 * u, y - 4 * u); lineTo(x, y - 12 * u); lineTo(x, y + 3 * u); close() }, p)
+            }
+        }
+    }
+    override fun setAlpha(a: Int) {}
+    override fun setColorFilter(f: ColorFilter?) {}
+    @Deprecated("platform") override fun getOpacity() = PixelFormat.TRANSLUCENT
+}
+
+/** Progress as a filling strip. */
+class Bar(ctx: Context) : View(ctx) {
+    var part = 0f; set(v) { field = v.coerceIn(0f, 1f); invalidate() }
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val u = ctx.dp(1).toFloat()
+    override fun onDraw(c: Canvas) {
+        val w = width - 4 * u; val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        p.style = Paint.Style.FILL; p.color = C.TOMATO
+        if (rtl) c.drawRect(2 * u + w * (1 - part), 4 * u, width - 2 * u, height - u, p) else c.drawRect(2 * u, 4 * u, 2 * u + w * part, height - u, p)
+        p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f * u; p.color = C.INK; c.drawRect(2 * u, 2 * u, width - 2 * u, height - 3 * u, p)
+    }
+}
+
+class Slider(ctx: Context, value: Float, label: String, onChange: (Float) -> Unit) : SeekBar(ctx) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val u = ctx.dp(1).toFloat()
+    private val knob = Ticket(C.TOMATO, u, 2f, 5f)
+    init {
+        max = 100; progress = (value * 100).toInt(); contentDescription = label; background = null
+        layoutDirection = LAYOUT_DIRECTION_LTR // low is left everywhere, like the time strips
+        setPadding(ctx.dp(18), 0, ctx.dp(18), 0)
+        setOnSeekBarChangeListener(object : OnSeekBarChangeListener {
+            override fun onProgressChanged(b: SeekBar, v: Int, user: Boolean) { if (user) onChange(v / 100f) }
+            override fun onStartTrackingTouch(b: SeekBar) {}
+            override fun onStopTrackingTouch(b: SeekBar) {}
+        })
+    }
+    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), context.dp(52))
+    override fun onDraw(c: Canvas) {
+        val y = height / 2f; val l = paddingLeft.toFloat(); val r = width - l; val x = l + (r - l) * progress / max
+        p.style = Paint.Style.FILL; p.color = C.WHITE; c.drawRect(l, y - 7 * u, r, y + 7 * u, p); p.color = C.MUSTARD; c.drawRect(l, y - 7 * u, x, y + 7 * u, p)
+        p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f * u; p.color = C.INK; c.drawRect(l, y - 7 * u, r, y + 7 * u, p)
+        knob.setBounds((x - 15 * u).toInt(), (y - 22 * u).toInt(), (x + 17 * u).toInt(), (y + 24 * u).toInt()); knob.draw(c)
+    }
+}
+
+/** Plays sound with the picture on its clock. */
+class Reel(private val stage: StageView, private val onTick: (Int) -> Unit, private val onStop: () -> Unit) {
+    private val player = PcmPlayer(); private var from = 0
+    var playing = false; private set
+    /** [pcm] is the sound of the whole clip. */
+    fun play(pcm: ShortArray, fromMs: Int) {
+        stop(); from = fromMs; playing = true
+        player.play(if (fromMs == 0) pcm else pcm.copyOfRange(msToSamples(fromMs).coerceAtMost(pcm.size), pcm.size)) { if (playing) stop() }
+        stage.run { from + player.positionMs }; stage.postOnAnimation(tick)
+    }
+    fun stop() { if (!playing) return; playing = false; player.stop(); stage.halt(); onStop() }
+    private val tick = object : Runnable { override fun run() { if (playing) { onTick(from + player.positionMs); stage.postOnAnimation(this) } } }
+}
+
+/** The film as it will sound in the game, with nonsense where the players go. Slow. */
+fun trial(bed: ShortArray, clip: Clip): ShortArray = Mixer.mix(bed, clip.roles.mapIndexed { i, r -> Mumble.voice(r, clip.lengthMs, i + 1) })
+
+/** One picture from a clip, for lists. Video stills are made once and kept next to the clip. */
+fun poster(ctx: Context, clip: Clip): View {
+    val at = clip.roles.flatMap { it.cues }.minByOrNull { it.startMs }?.let { (it.startMs + it.endMs) / 2 } ?: 0
+    val dir = clip.dir ?: return StageView(ctx).apply { load(clip); still(at) }
+    return object : ImageView(ctx) { override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), MeasureSpec.getSize(w) * 3 / 4) }.apply {
+        setBackgroundColor(C.INK); scaleType = ImageView.ScaleType.FIT_CENTER
+        val f = File(dir, "still.jpg"); val offset = ClipStore.offsetMs(ctx, dir)
+        thread(name = "poster") {
+            if (!f.exists()) MediaKit.frames(ctx, Uri.fromFile(File(dir, "video.mp4")), listOf(at + offset), 320, true) { _, b ->
+                // Under another name first, so a half-written picture is never picked up
+                runCatching { val t = File.createTempFile("still", null, dir); t.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 85, it) }; t.renameTo(f) }
+            }
+            val b = if (f.exists()) f.readBytes().let { BitmapFactory.decodeByteArray(it, 0, it.size) } else null; if (b != null) post { setImageBitmap(b) }
+        }
+    }
+}
