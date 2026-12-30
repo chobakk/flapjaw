@@ -334,7 +334,7 @@ class UiTest {
     }
 
     @Test fun everyTextExists() {
-        start("z-"); val used = File("app/src/main/kotlin/com/flapjaw/game/ui").listFiles()!!.flatMap { f -> Regex("\"((?:home|how|set|lang|mic|door|open|join|leave|lobby|chat|rules|cast|film|gate|card|tape|rec|busy|review|booth|wait|premiere|cinema|credits|reels|save|vote|results|final|app)\\.[a-z0-9.]+)\"").findAll(f.readText()).map { it.groupValues[1] } }.toSet()
+        start("z-"); val used = File("app/src/main/kotlin/com/flapjaw/game/ui").listFiles()!!.flatMap { f -> Regex("\"((?:home|how|set|lang|mic|door|open|join|leave|lobby|chat|rules|cast|film|gate|card|tape|rec|busy|review|booth|wait|premiere|cinema|toss|credits|reels|save|vote|results|final|app)\\.[a-z0-9.]+)\"").findAll(f.readText()).map { it.groupValues[1] } }.toSet()
         assertTrue(used.size > 150); assertEquals(emptyList<String>(), used.filter { it !in T.english() && it != "lang.code" })
     }
 

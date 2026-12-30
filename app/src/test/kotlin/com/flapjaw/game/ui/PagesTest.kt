@@ -51,6 +51,8 @@ class PagesTest {
     @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun enTallFilms() = start("en-tall") { films(mira.take(4)) }
     @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun enSmallFilms() = start("en-small") { films(mira.take(2)) }
 
+    /** Everybody throws; some of it has landed when the picture is taken and some is still in the air. */
+    private fun Cinema.storm(ids: List<Int>, turn: () -> Unit = {}) = listOf(.22f to .3f, .5f to .5f, .78f to .24f, .35f to .5f, .62f to .72f, .7f to .4f, .3f to .3f, .55f to .3f, .85f to .5f).forEachIndexed { i, (x, y) -> turn(); thrown(Toss(ids[i % ids.size], i % 2 == 1, x, y)); settle(if (i < 6) 270 else 135) }
     private fun settle(ms: Int = 700) = repeat(ms / 45) { ShadowLooper.idleMainLooper(45, TimeUnit.MILLISECONDS) }
     private fun all(v: View = act.root): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
     private fun mark(s: Screen, name: String) = Screen::class.java.getDeclaredField(name).apply { isAccessible = true }.get(s) as View?
@@ -126,8 +128,8 @@ class PagesTest {
         // The film is only kept, and can only be saved, once its voices are mixed
         var w = 0; while (g.reels.isEmpty() && w++ < 240) { Thread.sleep(250); settle(50) }; assertTrue(g.reels.isNotEmpty())
         val f = s.state.films[0]; val cast = s.state.players.associateBy { it.id }; var c: Cinema? = null
-        act.go(object : Screen(act) { override val color = C.INK; override fun content() = Cinema(this, clip, f, cast) {}.also { c = it }.view; override val show get() = Show(Place.CINEMA, color, c?.dolls.orEmpty()) }); film(); c!!.wave(at, clip.roles.size); snap("26-film"); act.back()
-        (act.top as PremiereScreen).finished(); snap("27-credits"); s.openVoting(); snap("29-vote")
+        act.go(object : Screen(act) { override val color = C.INK; override fun content() = Cinema(this, clip, f, cast, who = { listOfNotNull(cast[it]) }) {}.also { c = it }.view; override val show get() = Show(Place.CINEMA, color, c?.dolls.orEmpty()) }); film(); c!!.wave(at, clip.roles.size); snap("26-film"); c!!.storm(cast.keys.toList()); snap("26-throws", wait = 90); act.back()
+        s.tossed = 12 to 5; (act.top as PremiereScreen).finished(); snap("27-credits"); s.openVoting(); snap("29-vote")
         s.state.players.dropLast(1).forEach { s.votes[it.id] = f.parts[0].id }; s.poke { it.copy(voted = it.players.drop(1).map { p -> p.id }) }
         s.poke { it.copy(phase = Phase.RESULTS, films = it.films.map { q -> q.copy(parts = q.parts.mapIndexed { i, p -> if (p.playerId < 0) p else p.copy(timing = if (i == 1) 87 else 60) }) }, tally = mapOf(f.parts[0].id to 2, (f.parts.getOrNull(1) ?: f.parts[0]).id to 1), players = it.players.mapIndexed { i, p -> p.copy(score = if (i == 0) 2 else if (i == 1) 1 else 0) }) }; snap("31-results", burst = Burst.CONFETTI, wait = 6500)
         s.poke { it.copy(phase = Phase.FINAL, players = it.players.mapIndexed { i, p -> p.copy(score = maxOf(0, 7 - 2 * i)) }) }; snap("32-final", burst = Burst.FIREWORKS, wait = 5000)
@@ -162,8 +164,8 @@ class PagesTest {
             // Without the microphone, which has nothing to say here and would end the page
             RecordScreen::class.java.getDeclaredMethod("quiet").apply { isAccessible = true }.invoke(r); r.strip.film(Waves.of(act, clip).getOrNull(mine)); r.strip.mine = ::late; r.follow(at); film(); all().filterIsInstance<Meter>().forEach { it.level = .7f }; snap("${k + 4}-$tag-tape", wait = 0); hush.countDown()
             val f = s.state.films[0]; val cast = s.state.players.associateBy { it.id }; var c: Cinema? = null
-            act.go(object : Screen(act) { override val color = C.INK; override fun content() = Cinema(this, clip, f, cast) {}.also { c = it }.view; override val show get() = Show(Place.CINEMA, color, c?.dolls.orEmpty(), c?.calm == true) }); settle(); film(-1); c!!.wave(at, clip.roles.size); snap("${k + 5}-$tag-film")
-            c!!.full(true); val w = act.root.width; val h = act.root.height; film(-1); act.root.run { measure(View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY)); layout(0, 0, h, w) }; snap("${k + 6}-$tag-full", wait = 0); act.root.layout(0, 0, w, h); act.home()
+            act.go(object : Screen(act) { override val color = C.INK; override fun content() = Cinema(this, clip, f, cast, who = { listOfNotNull(cast[it]) }) {}.also { c = it }.view; override val show get() = Show(Place.CINEMA, color, c?.dolls.orEmpty(), c?.calm == true) }); settle(); film(-1); c!!.wave(at, clip.roles.size); snap("${k + 5}-$tag-film"); c!!.storm(cast.keys.toList()); snap("${k + 5}-$tag-throws", wait = 90)
+            c!!.full(true); val w = act.root.width; val h = act.root.height; film(-1); val turn = { act.root.run { all().forEach { it.forceLayout() }; measure(View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY)); layout(0, 0, h, w) } }; turn(); snap("${k + 6}-$tag-full", wait = 0); c!!.storm(cast.keys.toList(), turn); turn(); snap("${k + 6}-$tag-throws-full", wait = 0); act.root.layout(0, 0, w, h); act.home()
         }
     }
     private companion object { var n = 0 }

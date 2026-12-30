@@ -436,6 +436,7 @@ class DeviceTests : Instrumentation() {
             until("every voice everywhere", 30) { voices.keys.all { h.performance(it) != null && g.performance(it) != null } }; say("  sessions: ${voices.size} voices on both phones after ${SystemClock.elapsedRealtime() - t2} ms")
             for ((id, v) in voices) for (s in listOf(h, g)) { val x = s.performance(id)!!; near("voice length", x.pcm.size, v.size, 0); near("voice shift", lag(v, x.pcm, 600).first, 0, 1); must(x.fx == listOf(FxSlot("giant"))) { "effects got lost: ${x.fx}" } }
             main { h.showFilm(0) }; until("the film on both", 12) { h.state.playCount == 1 && g.state.playCount == 1 }
+            main { for (s in listOf(h, g)) s.toss(Toss(s.localPlayers[0].id, s === g, .5f, .5f)) }; until("a rose and a tomato on both", 5) { h.tossed == 1 to 1 && g.tossed == 1 to 1 }
             main { h.openVoting() }; until("voting", 5) { g.state.phase == Phase.VOTING }
             main { for (s in listOf(h, g)) for (p in s.localPlayers) s.state.votesFor(p.id).firstOrNull()?.let { s.vote(p.id, it) } }; until("results on both", 8) { h.state.phase == Phase.RESULTS && g.state.phase == Phase.RESULTS }
             must(h.state.tally == g.state.tally && h.state.tally.values.sum() == 3) { "votes: ${h.state.tally} and ${g.state.tally}" }

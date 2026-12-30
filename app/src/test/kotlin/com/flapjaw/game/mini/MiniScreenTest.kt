@@ -22,6 +22,7 @@ class FakeRoom(vararg names: String, far: Int = 0) : Session {
     override var state = RoomState(players = names.mapIndexed { i, n -> Player(i + 1, n, C.PLAYERS[i], if (i < names.size - far) "here" else "far") })
     override val isHost = true
     override val problem: String? = null
+    override fun toss(t: Toss) = false; override val tossed = 0 to 0; override var onToss: ((Toss) -> Unit)? = null
     val ls = ArrayList<() -> Unit>(); val sent = ArrayList<String>(); var seed = 11L
     fun set(s: RoomState) { state = s; ls.toList().forEach { it() } }
     override fun listen(l: () -> Unit) { ls += l }
