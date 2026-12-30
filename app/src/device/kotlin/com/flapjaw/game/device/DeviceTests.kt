@@ -2,6 +2,9 @@ package com.flapjaw.game.device
 
 import android.app.Activity
 import android.app.Instrumentation
+import android.app.job.JobInfo
+import android.app.job.JobScheduler
+import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
@@ -27,6 +30,8 @@ import com.flapjaw.game.play.*
 import com.flapjaw.game.scenes.SceneBook
 import com.flapjaw.game.ui.StageView
 import com.flapjaw.game.ui.mixFilm
+import com.flapjaw.game.update.FetchJob
+import com.flapjaw.game.update.Updater
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -49,6 +54,8 @@ class DeviceTests : Instrumentation() {
 
     override fun onStart() {
         say("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), ${Build.MANUFACTURER} ${Build.MODEL}, ${Runtime.getRuntime().availableProcessors()} cores, heap ${Runtime.getRuntime().maxMemory() shr 20} MB")
+        // The tests build their own downloads; a public release must not arrive in the middle of them
+        app.getSharedPreferences("update", 0).edit().putBoolean("auto", false).commit()
         act = startActivitySync(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
         check("codec", ::codec); check("player", ::player); check("recorder", ::recorder); check("bed", ::bed); check("mediaSound", ::mediaSound)
         check("importTurned") { import("turned.mp4", 2500, 9000) }
@@ -60,6 +67,7 @@ class DeviceTests : Instrumentation() {
         check("acted", ::acted)
         for (id in SceneBook.scenes.map { it.clip.id }) check("frames.$id") { frames(id) }
         check("importLong", ::importLong); check("memory", ::memory); check("voices", ::voices); check("scout", ::scout)
+        check("update", ::update)
         say("RESULT passed $passed, failed ${failed.size} $failed")
         finish(if (failed.isEmpty()) Activity.RESULT_OK else 1, Bundle())
     }
@@ -103,6 +111,31 @@ class DeviceTests : Instrumentation() {
         val on = AtomicBoolean(true); var top = 0L
         val t = thread(name = "heap") { while (on.get()) { top = max(top, rt.totalMemory() - rt.freeMemory()); Thread.sleep(10) } }
         try { return f() to (top shr 20) } finally { on.set(false); t.join() }
+    }
+
+    // ---- updates ----
+    /** The public release 0.2.2, really from GitHub: cut off, then carried on by Android's job alone with the game off the screen. Comes last, and installs nothing. */
+    private fun update() {
+        val sha = "b87a90eb1a969246fa35724f2e6df45c5eacc1fc96f048bcccf81a649958b88f"; val size = 26_812_902L; val dir = File(app.filesDir, "update"); val part = File(dir, "$sha.part"); val whole = File(dir, "$sha.apk")
+        val p = app.getSharedPreferences("update", 0); val before = p.getString("latest", null); val jobs = app.getSystemService(JobScheduler::class.java)!!
+        val json = """{"versionCode":99999,"version":"0.2.2","apk":"ververoo-0.2.2.apk","size":$size,"sha256":"$sha"}"""
+        fun field(name: String) = Updater::class.java.getDeclaredField(name).apply { isAccessible = true }
+        fun sh(c: String) = uiAutomation.executeShellCommand(c).let { android.os.ParcelFileDescriptor.AutoCloseInputStream(it).use { i -> i.readBytes().decodeToString().trim() } }
+        fun there() = if (whole.exists()) whole.length() else part.length()
+        try {
+            sh("input keyevent 3"); until("the game to leave the screen", 20) { !act.front }
+            p.edit().putString("latest", json).putBoolean("auto", true).commit(); field("found").set(Updater, Updater.parse(json)); main { Updater.get() }
+            val end = SystemClock.elapsedRealtime() + 90_000; while (there() == 0L && SystemClock.elapsedRealtime() < end) Thread.sleep(2)
+            if (there() == 0L) return say("  update: NOT TESTED, this phone doesn't reach GitHub (${Updater.wait})")
+            // The way Android itself takes the time away
+            jobs.cancel(1); Updater::class.java.declaredMethods.single { it.name.startsWith("halt") }.invoke(Updater); until("the download to stop", 40) { field("worker").get(Updater) == null }
+            Thread.sleep(2000); val had = there(); must(had in 1 until size) { "$had bytes when it was cut" }
+            jobs.schedule(JobInfo.Builder(1, ComponentName(app, FetchJob::class.java)).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).build())
+            say("  update: cut at ${had / 1024} KB. " + sh("cmd jobscheduler run -f ${app.packageName} 1")); var least = had; val t = SystemClock.elapsedRealtime()
+            while (!whole.exists()) { val n = there(); must(n >= least || whole.exists()) { "started over: $n after $least" }; least = max(n, least); must(SystemClock.elapsedRealtime() - t < 240_000) { "only $least bytes; ${Updater.wait}" }; Thread.sleep(20) }
+            near("the file", whole.length(), size, 0); until("the job's end", 20) { jobs.allPendingJobs.none { it.id == 1 } }
+            say("  update: the job brought the rest in ${SystemClock.elapsedRealtime() - t} ms")
+        } finally { p.edit().putBoolean("auto", false).remove("asked").putString("latest", before).commit(); field("found").set(Updater, null); main { Updater.auto = false } }
     }
 
     // ---- sound ----

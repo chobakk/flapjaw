@@ -56,9 +56,9 @@ jobs:
         only: ["home,sound,settings", "video,own", "films,room", "game", "versus"]
         include:
           - { phone: new, only: "inside codec,player,recorder,bed,mediaSound,own,acted,frames,voices,scout" }
-          - { phone: new, only: "inside import,video,movie,pack,sessions,memory" }
+          - { phone: new, only: "inside import,video,movie,pack,sessions,memory,update" }
           - { phone: old, only: "inside codec,player,recorder,bed,mediaSound,own,acted,frames,voices,scout" }
-          - { phone: old, only: "inside import,video,movie,pack,sessions,memory" }
+          - { phone: old, only: "inside import,video,movie,pack,sessions,memory,update" }
           - { phone: bazaar, only: "game,versus,shop" }
           - { phone: persian, only: "video,own" }
           - { phone: persian, only: "films,room,versus" }
