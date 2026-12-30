@@ -83,10 +83,10 @@ class LobbyScreen(g: Game) : GameScreen(g) {
 
     private fun rulesTicket(): View {
         val r = st.rules
-        val facts = listOfNotNull(T("rules.rounds.n", r.rounds), T(if (r.mode == GameMode.PARTY) "rules.party" else "rules.versus"),
+        val facts = listOfNotNull(T("rules.rounds.n", r.rounds),
             if (g.shared) null else T(if (r.recordMode == RecordMode.TOGETHER) "rules.together" else "rules.turns"),
             T(if (r.casting == Casting.RANDOM) "rules.random" else "rules.host"),
-            if (r.secretNotes) T("rules.notes") else null, if (r.effects) T("rules.effects") else null,
+            if (r.effects) T("rules.effects") else null,
             if (r.clipIds.isEmpty()) T("rules.films.all") else T("rules.films.n", r.clipIds.size))
         val top = title(T("rules.title"), 25)
         return panel(if (session.isHost) row(top.stretch(), tag(T("rules.change"), C.MUSTARD)) else top,
@@ -139,9 +139,9 @@ class RulesScreen(private val g: Game) : Screen(g.act) {
     override fun content(): View {
         fun pick(head: String, key: () -> Any, options: List<Pair<String, Rules>>, chosen: () -> Int) = Slot(act, key) {
             val now = chosen()
-            panel(title(T(head), 25), choice(options.map { T(it.first) }, now) { i -> set(options[i].second.let { o -> when (head) {
-                "rules.mode" -> rules.copy(mode = o.mode); "rules.record" -> rules.copy(recordMode = o.recordMode); else -> rules.copy(casting = o.casting) } }) }
-                .apply { for (i in 0 until childCount) getChildAt(i).layoutParams.height = LinearLayout.LayoutParams.MATCH_PARENT }, text(T(if (options[now].second.mode == GameMode.VERSUS && g.session.state.players.size < 3) "rules.versus.need" else options[now].first + ".more"), 15), gap = 8)
+            panel(title(T(head), 25), choice(options.map { T(it.first) }, now) { i -> set(options[i].second.let { o ->
+                if (head == "rules.record") rules.copy(recordMode = o.recordMode) else rules.copy(casting = o.casting) }) }
+                .apply { for (i in 0 until childCount) getChildAt(i).layoutParams.height = LinearLayout.LayoutParams.MATCH_PARENT }, text(T(options[now].first + ".more"), 15), gap = 8)
         }
         val rounds = Slot(act, { rules.rounds }) {
             panel(row(title(T("rules.rounds"), 25).stretch(), square(Glyph.MINUS, T("rules.fewer"), enabled = rules.rounds > 1) { set(rules.copy(rounds = rules.rounds - 1)) },
@@ -154,13 +154,11 @@ class RulesScreen(private val g: Game) : Screen(g.act) {
                 Flow(act, act.dp(10)).set(all.mapIndexed { i, c -> film(c, i == 0 && !wordy) }), pad = 0, gap = 8)
         }
         slots = listOfNotNull(rounds, again,
-            pick("rules.mode", { rules.mode }, listOf("rules.party" to Rules(), "rules.versus" to Rules(mode = GameMode.VERSUS))) { rules.mode.ordinal },
             if (g.shared) null else pick("rules.record", { rules.recordMode }, listOf("rules.together" to Rules(), "rules.turns" to Rules(recordMode = RecordMode.IN_TURNS))) { rules.recordMode.ordinal },
             pick("rules.casting", { rules.casting }, listOf("rules.random" to Rules(), "rules.host" to Rules(casting = Casting.HOST))) { rules.casting.ordinal },
             films)
-        val ticks = listOf(toggle(T("rules.notes"), T("rules.notes.more"), rules.secretNotes) { set(rules.copy(secretNotes = it)) },
-            toggle(T("rules.effects"), T("rules.effects.more"), rules.effects) { set(rules.copy(effects = it)) })
-        return page(bar(T("rules.title")), column(*(slots.dropLast(1) + ticks + films).toTypedArray(), pad = 0, gap = 14), button(T("ok"), C.INK, 26) { act.back() })
+        val effects = toggle(T("rules.effects"), T("rules.effects.more"), rules.effects) { set(rules.copy(effects = it)) }
+        return page(bar(T("rules.title")), column(*(slots.dropLast(1) + effects + films).toTypedArray(), pad = 0, gap = 14), button(T("ok"), C.INK, 26) { act.back() })
     }
 
     /** [first]: as wide as the page, like the poster beside a cinema's door. */

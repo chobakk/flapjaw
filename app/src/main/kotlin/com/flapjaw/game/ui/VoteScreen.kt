@@ -15,7 +15,7 @@ import com.flapjaw.game.play.votesFor
 import com.flapjaw.game.stage.*
 
 /** Parts that can get votes this round. */
-fun RoomState.ballot(): List<Part> = films.flatMap { f -> f.parts.filter { it.playerId >= 0 && (f.duelRole < 0 || it.role == f.duelRole) } }
+fun RoomState.ballot(): List<Part> = films.flatMap { it.parts }.filter { it.playerId >= 0 }
 
 /** Just the spoken stretches of a take, one after the other. */
 fun spoken(pcm: ShortArray, cues: List<Cue>): ShortArray {
@@ -54,7 +54,7 @@ class VoteScreen(g: Game) : GameScreen(g) {
     override fun body(): View {
         val v = voter ?: return waiting()
         val cards = st.ballot().map { p -> slot({ (chosen == p.id) to (hearing == p.id) }) { card(p, v) } }
-        return page(head(""), column(Poster(act, T(if (st.rules.mode == GameMode.VERSUS) "vote.duel" else "vote.title", v.name), 50, C.WHITE, 3, true),
+        return page(head(""), column(Poster(act, T("vote.title", v.name), 50, C.WHITE, 3, true),
             text(if (session.localPlayers.size > 1) T("vote.pass", v.name) else T("vote.more"), 17, bold = true).centered(), *cards.toTypedArray(), *(if (act.world.view == null && tall) arrayOf(bow(st.ballot().mapNotNull { st.player(it.playerId) })) else crowd()), pad = 0, gap = 10),
             slot({ chosen }) { button(if (chosen < 0) T("vote.pick") else T("vote.go", st.part(chosen)?.let { name(it.playerId) } ?: ""), C.INK, 28, enabled = chosen >= 0) { cast(v) } })
     }
@@ -88,8 +88,8 @@ class VoteScreen(g: Game) : GameScreen(g) {
     }
 
     private fun waiting() = page(head(""), column(Poster(act, T("vote.wait"), 56, C.WHITE, 2, true), *crowd(),
-        slot({ st.voted to st.players }) { panel(*st.players.map { p -> val done = p.id in st.voted; val sits = !done && st.votesFor(p.id).isEmpty()
-            row(face(p).size(62, 62), title(p.name, 24).stretch(), tag(T(if (done) "vote.done" else if (sits) "vote.sits" else if (p.connected) "vote.thinking" else "wait.away"), if (done) C.LIME else C.WHITE, 15)) }.toTypedArray(), fill = C.VELVET, gap = 4) }, pad = 0),
+        slot({ st.voted to st.players }) { panel(*st.players.map { p -> val done = p.id in st.voted
+            row(face(p).size(62, 62), title(p.name, 24).stretch(), tag(T(if (done) "vote.done" else if (p.connected) "vote.thinking" else "wait.away"), if (done) C.LIME else C.WHITE, 15)) }.toTypedArray(), fill = C.VELVET, gap = 4) }, pad = 0),
         slot({ session.isHost }) { if (session.isHost) button(T("vote.skip"), sp = 20) { ask(T("vote.skip.ask"), T("vote.skip.more"), T("wait.skip.yes")) { session.skipWaiting() } } else null })
 
     override fun paused() { hush(); if (visible) super.changed() }
@@ -127,7 +127,7 @@ class ResultsScreen(g: Game) : GameScreen(g) {
     override val color = C.MUSTARD
     private var revealed = false; private var sung = false
     private val encore = Encore(this)
-    /** With two people there was nothing to vote on: the page only gives the secret notes away. */
+    /** With two people there was nothing to vote on: the page only says who played whom. */
     private val counted = st.tally.isNotEmpty() || st.contest()
     private fun best() = (st.tally.values.maxOrNull() ?: 0).let { top -> st.ballot().filter { top > 0 && st.tally[it.id] == top } }
     override val show get() = best().map { it.playerId }.let { won -> Show(Place.JURY, color, st.players.map { p -> Doll(p.color, p.kind, if (!revealed) Mood.NERVOUS else if (p.id in won || !counted) Mood.CHEER else Mood.IDLE) { encore.jaw(p.id) } }) }
@@ -164,8 +164,7 @@ class ResultsScreen(g: Game) : GameScreen(g) {
         val role = session.clip(f.clipId)?.roles?.getOrNull(p.role)?.name ?: ""
         val votes = if (!counted) null else Rosettes(act, n, if (best) 34 else 26, stamps).apply { contentDescription = T("results.votes", n) }.size(-2)
         return panel(row(who?.let { (if (wordy) 44 else if (best) 104 else 60).let { s -> face(it, chatter = best, spot = best).size(s, s) } }, column(
-            if (best) text(T("results.best"), 15, bold = true) else null, title(who?.name ?: T("nobody"), if (best) 36 else 24), text(T("vote.as", role), 15), pad = 0, gap = 0).stretch(), votes, gap = 8),
-            if (p.note.isEmpty()) null else text(T("results.note", T(p.note)), 15, bold = true), gap = 6).apply {
+            if (best) text(T("results.best"), 15, bold = true) else null, title(who?.name ?: T("nobody"), if (best) 36 else 24), text(T("vote.as", role), 15), pad = 0, gap = 0).stretch(), votes, gap = 8)).apply {
             if (best) { background = Ticket(C.MUSTARD, act.dp(1).toFloat(), 5f, 12f, true, act.moves()); setPadding(act.dp(18), act.dp(16), act.dp(18), act.dp(22)) }
         }
     }

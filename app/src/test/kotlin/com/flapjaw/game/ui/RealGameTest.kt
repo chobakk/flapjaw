@@ -35,13 +35,13 @@ class RealGameTest {
     private fun all(v: View = act.root): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
     private fun tap(key: String, vararg a: Any) { settle(); val v = all().last { it is TextView && it.isShown && it.text.toString() == T(key, *a) }; assertTrue(v.isEnabled); v.performClick(); settle() }
 
-    private fun play(mode: GameMode, films: List<String> = emptyList()) {
+    private fun play(films: List<String> = emptyList()) {
         val rounds = if (films.isEmpty()) 2 else films.size
         ShadowChoreographer.setPaused(true); ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(40))
         act = Shot.app(); assumeTrue(SceneBook.scenes.isNotEmpty())
         s = try { Sessions.local(act) } catch (e: NotImplementedError) { assumeTrue(false); return }
-        listOf("Mira", "Jonas", "Tilly", "Ed").forEach { s.addPlayer(it) }; s.setRules(Rules(rounds = rounds, mode = mode, clipIds = films))
-        Game(act, s, true).open(); val m = if (films.isEmpty()) mode.name.lowercase() else "four"; shot("$m-0-lobby")
+        listOf("Mira", "Jonas", "Tilly", "Ed").forEach { s.addPlayer(it) }; s.setRules(Rules(rounds = rounds, clipIds = films))
+        Game(act, s, true).open(); val m = if (films.isEmpty()) "party" else "four"; shot("$m-0-lobby")
         repeat(rounds) { round ->
             if (round == 0) tap("lobby.start") else tap("results.next")
             until("cast") { act.top is CastScreen }; if (films.isNotEmpty()) s.state.films.single().let { f -> assertEquals(films[round], f.clipId); assertEquals("one role each", (1..4).toList(), f.parts.map { it.playerId }.sorted()) }
@@ -74,8 +74,7 @@ class RealGameTest {
         assertEquals("every film is kept", true, (act.top as FinalScreen).g.reels.isNotEmpty())
         tap("final.again"); until("lobby") { act.top is LobbyScreen }; assertEquals(4, s.state.players.size); act.home()
     }
-    @Test fun party() = play(GameMode.PARTY)
-    @Test fun versus() = play(GameMode.VERSUS)
+    @Test fun party() = play()
     /** Every film for four, played by four, start to end. */
-    @Test fun filmsForFour() = play(GameMode.PARTY, listOf("tahdig", "penalty", "heist"))
+    @Test fun filmsForFour() = play(listOf("tahdig", "penalty", "heist"))
 }

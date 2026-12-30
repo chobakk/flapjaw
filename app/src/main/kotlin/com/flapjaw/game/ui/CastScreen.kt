@@ -29,7 +29,6 @@ class CastScreen(g: Game) : GameScreen(g) {
     private val swaps get() = session.isHost && st.rules.casting == Casting.HOST
 
     override fun body(): View {
-        val versus = st.rules.mode == GameMode.VERSUS
         val mine = slot({ listOf(st.films, st.players, st.films.map { session.clip(it.clipId) != null }) }) {
             val me = session.localPlayers.singleOrNull()
             val roles = st.films.flatMap { f -> f.parts.filter { it.playerId == me?.id }.mapNotNull { session.clip(f.clipId)?.roles?.getOrNull(it.role)?.name } }
@@ -49,14 +48,8 @@ class CastScreen(g: Game) : GameScreen(g) {
             }
             panel(top, parts, gap = 10)
         }
-        val duel = slot({ st.films }) {
-            val f = st.films.firstOrNull { it.duelRole >= 0 }
-            val names = st.films.mapNotNull { x -> x.parts.firstOrNull { it.role == x.duelRole && it.playerId >= 0 }?.let { name(it.playerId) } }
-            if (!versus || f == null || names.size < 2) null
-            else panel(title(T("cast.duel", names[0], names[1]), 28), text(T("cast.duel.more", session.clip(f.clipId)?.roles?.getOrNull(f.duelRole)?.name ?: "…")), fill = C.MUSTARD, gap = 2)
-        }
         return page(head(T("cast.title", maxOf(1, st.round), st.rules.rounds)),
-            column(mine, duel, *(if (swaps) arrayOf(text(T("cast.swap"), bold = true)) else emptyArray()), *films.toTypedArray(),
+            column(mine, *(if (swaps) arrayOf(text(T("cast.swap"), bold = true)) else emptyArray()), *films.toTypedArray(),
                 *(if (tall && films.size == 1) crowd(if (st.films[0].parts.size > 3) 100 else 180) else emptyArray()), pad = 0, gap = 14),
             slot({ session.isHost to hostName }) { hostButton(T("cast.go"), "cast.wait", icon = Glyph.MIC) { session.startRecording() } })
     }
@@ -65,7 +58,7 @@ class CastScreen(g: Game) : GameScreen(g) {
         val role = session.clip(f.clipId)?.roles?.getOrNull(p.role)
         val player = st.player(p.playerId)
         val head = if (wordy) null else Stills.head(f.clipId, p.role)?.let { b -> View(act).apply { background = Medal(b) }.size(48, 48) }
-        return row(head, column(title(role?.name ?: "…", 21), *(if (f.duelRole == p.role) arrayOf(text(T("cast.contested"), 13, bold = true)) else emptyArray()), pad = 0, gap = 0).stretch(),
+        return row(head, title(role?.name ?: "…", 21).stretch(),
             *(if (player == null) arrayOf<View>(tag(T("nobody"))) else arrayOf(tag(player.name, player.color).apply { maxWidth = act.dp(130); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, face(player).size(48, 48))), gap = if (head == null) 4 else 8).apply {
             minimumHeight = act.dp(50)
             if (swaps) { isFocusable = true; contentDescription = T("cast.swap.one", role?.name ?: "", name(p.playerId)); setOnClickListener { choose(p, role) } }

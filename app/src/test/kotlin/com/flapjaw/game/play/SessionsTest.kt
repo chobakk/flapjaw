@@ -64,7 +64,7 @@ class SessionsTest {
     private fun voicesArrived(h: Session) {
         val parts = h.state.films.flatMap { it.parts }.filter { it.done }
         wait("voices on all phones") { open.all { s -> !s.loading && parts.all { s.performance(it.id) != null } } }
-        for (s in open) for (p in parts) { val want = voice(h.state.twins(p.id)[0]); val got = s.performance(p.id)!!; assertArrayEquals(want.pcm, got.pcm); assertEquals(want.fx, got.fx) }
+        for (s in open) for (p in parts) { val want = voice(p); val got = s.performance(p.id)!!; assertArrayEquals(want.pcm, got.pcm); assertEquals(want.fx, got.fx) }
     }
 
     /** host with two people, a guest phone with two, another with one */
@@ -75,8 +75,8 @@ class SessionsTest {
         wait("five players") { h.state.players.size == 5 }; assertEquals(ids.toSet(), h.state.players.drop(2).map { it.id }.toSet()); same("players")
         a.chat(ids[0], "hello"); a.renamePlayer(ids[1], "Dee"); b.chat(ids[0], "not mine"); wait("chat") { h.state.chat.isNotEmpty() && h.state.players.any { it.name == "Dee" } }
         a.setRules(Rules(rounds = 9)); a.advance()
-        for ((mode, record) in listOf(GameMode.PARTY to RecordMode.TOGETHER, GameMode.VERSUS to RecordMode.IN_TURNS)) {
-            h.setRules(Rules(rounds = 2, mode = mode, recordMode = record, clipIds = listOf("vid", "a2")))
+        for (record in RecordMode.values()) {
+            h.setRules(Rules(rounds = 2, recordMode = record, clipIds = listOf("vid", "a2")))
             repeat(2) { round ->
                 h.advance(); assertEquals(round + 1, h.state.round); same("casting"); h.startRecording(); same("recording")
                 wait("all parts") { open.forEach { if (h.state.phase == Phase.RECORDING) record(it) }; h.state.phase == Phase.PREMIERE }
@@ -84,7 +84,7 @@ class SessionsTest {
                 h.openVoting(); same("voting")
                 open.forEach { s -> s.localPlayers.forEach { p -> s.state.votesFor(p.id).firstOrNull()?.let { s.vote(p.id, it) } } }
                 wait("results") { h.state.phase == Phase.RESULTS }; same("results")
-                assertEquals(if (mode == GameMode.PARTY) 5 else 3, h.state.tally.values.sum())
+                assertEquals(5, h.state.tally.values.sum())
             }
             h.advance(); assertEquals(Phase.FINAL, h.state.phase); same("final"); h.advance()
         }
@@ -124,6 +124,34 @@ class SessionsTest {
         o.leave(); h.leave()
     }
 
+    /** A phone with 0.2.2 comes to our room in the middle of a round: it is told to update, whatever else it says is ignored, and the game goes on. */
+    @Test fun olderGuest() {
+        val (h, dial) = host(); val ana = h.addPlayer("Ana"); h.addPlayer("Bo"); h.setRules(Rules(clipIds = listOf("a2"))); h.advance(); h.startRecording(); val before = h.state; val part = before.films[0].parts.first { it.playerId == ana }.id
+        val old = dial(); var answer: JSONObject? = null; val from = java.io.DataInputStream(old.getInputStream())
+        old.say("""{"t":"hello","v":1,"device":"old","key":"12345678","room":"","have":[]}""")
+        runCatching { for (m in listOf("""{"t":"add","id":5000,"name":"Cy"}""", """{"t":"got","parts":[$part]}""", """{"t":"blob","blob":1,"size":4,"kind":"voice","part":$part,"fx":[]}""", """{"t":"vote","id":$ana,"part":$part}""")) old.say(m) }
+        kotlin.concurrent.thread { runCatching { while (answer == null) Pipe.readFrame(from).let { if (it.isNotEmpty()) answer = JSONObject(it.decodeToString(1)) } } }
+        wait("the answer") { answer != null }; assertEquals("bye", answer!!.getString("t")); assertEquals("version", answer!!.getString("why"))
+        repeat(50) { wait("quiet") { true } }; assertEquals(before, h.state); record(h); assertEquals(Phase.PREMIERE, h.state.phase); old.close(); h.leave()
+    }
+
+    /** We come to a host with 0.2.2 that plays versus with secret notes. It says goodbye at once; even its picture of that game would not hurt us. */
+    @Test fun olderHost() {
+        val bye = """{"t":"bye","why":"version"}"""
+        val game = """{"t":"state","s":{"code":"BCDF","host":"old","phase":"RECORDING","round":1,"rules":{"rounds":2,"mode":"VERSUS","record":"TOGETHER","casting":"RANDOM","notes":true,"fx":true,"clips":[]},
+            "players":[{"id":1,"name":"P0","color":-38062,"device":"old","on":true,"score":0},{"id":2,"name":"P1","color":-13647955,"device":"old","on":true,"score":0},{"id":3,"name":"P2","color":-543957,"device":"old","on":true,"score":0}],
+            "films":[{"index":0,"clip":"a2","duel":0,"parts":[{"id":1,"role":0,"player":1,"note":"note.38","done":false},{"id":2,"role":1,"player":3,"note":"note.39","done":false}]},
+            {"index":1,"clip":"a2","duel":0,"parts":[{"id":3,"role":0,"player":2,"note":"note.38","done":false},{"id":4,"role":1,"player":3,"note":"note.39","done":false}]}],
+            "open":[1,2,3],"film":0,"plays":0,"voted":[],"tally":{},"chat":[],"mini":""}}"""
+        for (says in listOf(listOf(bye), listOf(game, bye))) {
+            val server = java.net.ServerSocket(0); var hello: JSONObject? = null; var failed = ""
+            kotlin.concurrent.thread { val s = server.accept(); hello = JSONObject(Pipe.readFrame(java.io.DataInputStream(s.getInputStream())).decodeToString(1)); says.forEach { s.say(it) } }
+            val g = GuestSession(gear("new")) { _, _ -> Socket("127.0.0.1", server.localPort) }; g.start({}, { failed = it })
+            wait("the goodbye") { failed.ifEmpty { g.problem } == "play.version" }; assertNotEquals("0.2.2 turns away whoever doesn't say 1", 1, hello!!.getInt("v")); assertEquals(says.size == 2, failed.isEmpty())
+            g.leave(); server.close()
+        }
+    }
+
     @Test fun roomTakesEightPhones() {
         val (h, dial) = host()
         repeat(7) { guest("g$it", dial = dial) }
@@ -132,7 +160,7 @@ class SessionsTest {
     }
 
     private fun Socket.say(s: String) = Pipe.writeFrame(getOutputStream(), byteArrayOf(1) + s.toByteArray())
-    private val badHello = """{"t":"hello","v":1,"device":"liar","key":"12345678","room":"","have":[]}"""
+    private val badHello = """{"t":"hello","v":$PROTOCOL,"device":"liar","key":"12345678","room":"","have":[]}"""
 
     /** JSON nested so deep that the parser runs out of stack ended the app; a huge chat line fills the memory. */
     @Test fun poisonedJson() {
@@ -215,13 +243,13 @@ class SessionsTest {
         val part = h.state.films[0].parts.first { it.playerId == mine }.id; val before = h.state
         fun frame(w: Socket, b: ByteArray) = Pipe.writeFrame(w.getOutputStream(), b)
         fun say(w: Socket, s: String) = frame(w, byteArrayOf(1) + s.toByteArray())
-        val hello = """{"t":"hello","v":1,"device":"liar","key":"12345678","room":"","have":[]}"""
+        val hello = """{"t":"hello","v":$PROTOCOL,"device":"liar","key":"12345678","room":"","have":[]}"""
         for (attack in listOf<(Socket) -> Unit>(
             { w -> say(w, """{"t":"chat","id":$mine,"text":"no hello"}""") },
             { w -> say(w, hello); listOf("""{"t":"remove","id":$mine}""", """{"t":"rename","id":$goodId,"name":"x"}""", """{"t":"vote","id":$mine,"part":$part}""", """{"t":"giveUp","part":$part}""",
                 """{"t":"blob","blob":1,"size":4,"kind":"voice","part":$part,"fx":[]}""", """{"t":"clip","id":"c3"}""", """{"t":"nope"}""").forEach { say(w, it) }; frame(w, byteArrayOf(2, 0, 0, 0, 1, 1, 2, 3, 4)) },
             { w -> say(w, hello); say(w, """{"t":"add","id":"x"}""") }, { w -> say(w, "[") }, { w -> w.getOutputStream().write(byteArrayOf(127, 0, 0, 0)) }, { w -> say(w, "{}") }, { w -> frame(w, byteArrayOf(9, 9)) },
-            { w -> say(w, hello); say(w, """{"t":"blob"}""") }, { w -> say(w, """{"t":"hello","v":1,"device":"host","key":"12345678","room":"","have":[]}""") },
+            { w -> say(w, hello); say(w, """{"t":"blob"}""") }, { w -> say(w, """{"t":"hello","v":$PROTOCOL,"device":"host","key":"12345678","room":"","have":[]}""") },
         )) { val w = dial(); runCatching { attack(w) }; Thread.sleep(150); wait("quiet") { true }; w.close() }
         wait("nothing changed") { h.state.players == before.players && h.state.films == before.films && h.state.chat.isEmpty() }
         assertNull(good.problem); good.chat(goodId, "still here"); wait("chat") { h.state.chat.size == 1 }
@@ -265,7 +293,6 @@ class SessionsTest {
 
     @Test fun everyTextExists() {
         val texts = JSONObject(File("app/src/main/assets/lang/en/play.json").readText())
-        for (i in 0 until NOTE_COUNT) assertTrue(texts.getString("note.$i").length > 5)
         for (f in listOf("play", "net").flatMap { File("app/src/main/kotlin/com/flapjaw/game/$it").listFiles()!!.toList() })
             Regex("\"(play\\.\\w+)\"").findAll(f.readText()).forEach { assertTrue("${it.value} in $f", texts.has(it.groupValues[1])) }
     }

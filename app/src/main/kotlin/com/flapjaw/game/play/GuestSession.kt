@@ -118,7 +118,7 @@ class GuestSession(gear: Gear, private val patience: Long = 300_000_000_000L, pr
     private fun noFilm(id: String) { unplayable += id; passOn() }
 
     private fun expect(head: JSONObject, size: Long): OutputStream? = when (head.getString("kind")) {
-        "voice" -> if (size <= MAX_VOICE && head.getJSONArray("parts").ints().any { seen.part(it) != null }) Bytes() else null
+        "voice" -> if (size <= MAX_VOICE && seen.part(head.getInt("part")) != null) Bytes() else null
         "clip" -> head.getString("id").let { id -> when {
             size > MAX_FLAP || id !in asked -> null
             gear.cache.usableSpace <= size * 3 -> { ui { noFilm(id) }; null }
@@ -133,13 +133,13 @@ class GuestSession(gear: Gear, private val patience: Long = 300_000_000_000L, pr
             ui { head.getString("id").let { if (c != null) keepClip(it, c) else noFilm(it) }; tell() }
         }
         else {
-            val ids = head.getJSONArray("parts").ints(); val fx = RoomJson.readFx(head.getJSONArray("fx"))
+            val id = head.getInt("part"); val fx = RoomJson.readFx(head.getJSONArray("fx"))
             work {
                 val pcm = decode((out as Bytes).toByteArray())
                 ui {
-                    if (pcm == null) broken += ids else Performance(fit(ids[0], pcm), fx).let { p -> ids.forEach { takes[it] = p } }
+                    if (pcm == null) broken += id else takes[id] = Performance(fit(id, pcm), fx)
                     forgetOldTakes()
-                    say("got") { put("parts", JSONArray(ids)) }
+                    say("got") { put("part", id) }
                     tell()
                 }
             }
@@ -165,7 +165,7 @@ class GuestSession(gear: Gear, private val patience: Long = 300_000_000_000L, pr
     override fun submit(partId: Int, performance: Performance) {
         val part = state.part(partId) ?: return
         if (part.done || state.player(part.playerId)?.device != device) return
-        state.twins(partId).forEach { takes[it.id] = performance }
+        takes[partId] = performance
         work {
             val bytes = runCatching { gear.encode(performance.pcm) }.getOrNull()
             ui {

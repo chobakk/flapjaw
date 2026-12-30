@@ -2,7 +2,6 @@ package com.flapjaw.game.play
 
 import com.flapjaw.game.model.*
 import com.flapjaw.game.net.*
-import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
@@ -30,7 +29,7 @@ class HostSession(gear: Gear, private val hub: Hub?, rnd: Random = Random.Defaul
         val taking: MutableSet<Int> = Collections.newSetFromMap(ConcurrentHashMap<Int, Boolean>())
         val inbox = Inbox({ head, size -> expect(this, head, size) }, { head, out -> received(this, head, (out as Bytes).toByteArray()) })
     }
-    private class Voice(val parts: List<Int>, val blob: Blob)
+    private class Voice(val part: Int, val blob: Blob)
 
     private val peers = ConcurrentHashMap<Int, Peer>()
     private val keys = HashMap<String, String>()
@@ -50,7 +49,7 @@ class HostSession(gear: Gear, private val hub: Hub?, rnd: Random = Random.Defaul
         val r = engine.f()
         if (state !== shown) {
             shown = state
-            forgetOldTakes(); voices.removeAll { v -> v.parts.none { it in takes } }
+            forgetOldTakes(); voices.removeAll { it.part !in takes }
             if (state.phase != Phase.PREMIERE) nextFilm = null
             hub?.send(guests().map { it.id }, snapshot())
             advertise()
@@ -78,24 +77,22 @@ class HostSession(gear: Gear, private val hub: Hub?, rnd: Random = Random.Defaul
 
     override fun submit(partId: Int, performance: Performance) = change {
         if (!submit(device, partId)) return@change
-        val ids = keep(partId, performance)
+        takes[partId] = performance
         if (hub != null) work {
             // When the encoder fails, one byte that is no voice: the other phones mumble this part and don't wait for it
             val bytes = runCatching { gear.encode(performance.pcm) }.getOrNull()?.takeIf { it.isNotEmpty() } ?: ByteArray(1)
-            ui { publish(ids, bytes, performance) }
+            ui { publish(partId, bytes, performance) }
         }
     }
 
-    private fun keep(partId: Int, p: Performance): List<Int> = state.twins(partId).map { it.id }.onEach { takes[it] = p }
-
-    private fun publish(ids: List<Int>, bytes: ByteArray, p: Performance) {
-        if (ids.none { takes[it] === p }) return
-        voices += Voice(ids, Blob(JSONObject().put("kind", "voice").put("parts", JSONArray(ids)).put("fx", RoomJson.writeFx(p.fx)), bytes))
+    private fun publish(id: Int, bytes: ByteArray, p: Performance) {
+        if (takes[id] !== p) return
+        voices += Voice(id, Blob(JSONObject().put("kind", "voice").put("part", id).put("fx", RoomJson.writeFx(p.fx)), bytes))
         spread()
     }
 
     /** Every phone gets every voice it doesn't have yet. */
-    private fun spread() = voices.forEach { v -> hub?.send(guests().filter { it.sent.addAll(v.parts) }.map { it.id }, v.blob) }
+    private fun spread() = voices.forEach { v -> hub?.send(guests().filter { it.sent.add(v.part) }.map { it.id }, v.blob) }
 
     /** Starts together: waits until all phones have the voices of this film, but no longer than ten seconds. */
     override fun showFilm(index: Int) {
@@ -160,7 +157,7 @@ class HostSession(gear: Gear, private val hub: Hub?, rnd: Random = Random.Defaul
             "mini" -> change { mini(dev, o.getInt("id"), o.getString("move")) }
             "vote" -> change { vote(dev, o.getInt("id"), o.getInt("part")) }
             "giveUp" -> change { giveUp(dev, o.getInt("part")) }
-            "got" -> { p.got += o.getJSONArray("parts").ints().filter { state.part(it) != null }; showWhenReady() }
+            "got" -> { o.getInt("part").let { if (state.part(it) != null) p.got += it }; showWhenReady() }
             "clip" -> sendClip(p, o.getString("id"))
             "leave" -> { p.device = ""; keys.remove(dev); hub?.drop(p.id); change { phoneLeft(dev) }; showWhenReady() }
         }
@@ -202,7 +199,7 @@ class HostSession(gear: Gear, private val hub: Hub?, rnd: Random = Random.Defaul
                 if (pcm == null) { change { giveUp(dev, id) }; return@ui }
                 val take = Performance(fit(id, pcm), if (state.rules.effects) fx else emptyList())
                 change {
-                    if (submit(dev, id)) { val ids = keep(id, take); p.sent += ids; p.got += ids; publish(ids, bytes, take) }
+                    if (submit(dev, id)) { takes[id] = take; p.sent += id; p.got += id; publish(id, bytes, take) }
                 }
             }
         }

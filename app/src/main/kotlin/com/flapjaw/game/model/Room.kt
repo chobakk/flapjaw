@@ -5,15 +5,12 @@ import com.flapjaw.game.audio.Shelf
 
 enum class RecordMode { TOGETHER, IN_TURNS }
 enum class Casting { RANDOM, HOST }
-enum class GameMode { PARTY, VERSUS }
 enum class Phase { LOBBY, CASTING, RECORDING, PREMIERE, VOTING, RESULTS, FINAL }
 
 data class Rules(
     val rounds: Int = 2,
-    val mode: GameMode = GameMode.PARTY,
     val recordMode: RecordMode = RecordMode.TOGETHER,
     val casting: Casting = Casting.RANDOM,
-    val secretNotes: Boolean = true,
     val effects: Boolean = true,
     /** Clip ids the host picked. Empty means shuffle everything that fits. */
     val clipIds: List<String> = emptyList(),
@@ -23,10 +20,10 @@ data class Rules(
 data class Player(val id: Int, val name: String, val color: Int, val device: String, val connected: Boolean = true, val score: Int = 0)
 
 /** One role in one film, voiced by one player. playerId -1: nobody, the app mumbles it. */
-data class Part(val id: Int, val film: Int, val role: Int, val playerId: Int, val note: String = "", val done: Boolean = false)
+data class Part(val id: Int, val film: Int, val role: Int, val playerId: Int, val done: Boolean = false)
 
-/** A performance of a clip. In VERSUS a round has two films of the same clip; [duelRole] is the contested role. */
-data class Film(val index: Int, val clipId: String, val parts: List<Part>, val duelRole: Int = -1)
+/** A performance of a clip. */
+data class Film(val index: Int, val clipId: String, val parts: List<Part>)
 
 data class ChatLine(val playerId: Int, val name: String, val text: String)
 
