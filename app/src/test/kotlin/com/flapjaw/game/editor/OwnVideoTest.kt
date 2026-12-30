@@ -199,4 +199,13 @@ class OwnVideoTest {
         for (ms in listOf(3000, 20_000, 90_000, 90_001, 7_200_000)) OwnVideo.plain(ms).let { l -> assertTrue(l.isNotEmpty()); for (s in l) assertTrue(s.fromMs >= 0 && s.toMs <= ms && s.toMs - s.fromMs in MIN_PART_MS..MAX_CLIP_MS) }
         for (n in 1..MAX_ROLES) for (ms in listOf(3000, MAX_CLIP_MS)) OwnVideo.turns(ms, n).let { r -> assertEquals(n, r.size); for (x in r) { assertTrue(x.cues.isNotEmpty()); assertEquals(x.cues, tidy(x.cues, ms)) } }
     }
+
+    /** On the full screen a video gets all the room there is, and shapes itself in it. */
+    @Test fun fullScreen() {
+        Fake.on(); try {
+            val act = com.flapjaw.game.Shot.fresh(); val v = com.flapjaw.game.ui.StageView(act).apply { load(Fake.film(act, 36_000, "Our film")) }
+            fun size(): Pair<Int, Int> { v.measure(android.view.View.MeasureSpec.makeMeasureSpec(1600, 1 shl 30), android.view.View.MeasureSpec.makeMeasureSpec(720, 1 shl 30)); return v.measuredWidth to v.measuredHeight }
+            assertEquals(960 to 720, size()); v.wide = true; assertEquals(1600 to 720, size())
+        } finally { Fake.off() }
+    }
 }

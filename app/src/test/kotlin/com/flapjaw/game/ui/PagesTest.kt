@@ -1,6 +1,7 @@
 package com.flapjaw.game.ui
 
 import android.Manifest
+import android.graphics.Rect
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
@@ -70,7 +71,7 @@ class PagesTest {
             if (v.width > v.height) intArrayOf(0, 0, v.width, v.height).copyInto(r.place, 4); val ms = r.ms
             for (k in 23 downTo 0) { r.ms = maxOf(0, ms - k * 40); for (i in 0 until r.roles) r.jaws[i] = .8f * r.play.said(i, r.ms / 1000f); q.stale = k == 0; q.show(v.width, v.height, 1, false, .05f) { e.draw() } }; r.ms = ms }
         // After the film, which says where its pointer goes
-        rec.snap(name); if (on == null) ShadowLooper.idleMainLooper() else settle(90); Shot.save(act.root, "../pages/flat/$name", 0); if (on != null) q.put(null); println("$name ${e.count}")
+        rec.snap(name); if (on == null) ShadowLooper.idleMainLooper() else { val w = v.width; val h = v.height; settle(90); if (w > h) { all().forEach { it.forceLayout() }; v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY)); v.layout(0, 0, w, h); all().forEach { (it.background as? Scrim)?.open(Rect(0, 0, w, h)) } } }; Shot.save(act.root, "../pages/flat/$name", 0); if (on != null) q.put(null); println("$name ${e.count}")
     }
 
     private fun start(set: String, pages: () -> Unit) {
@@ -144,7 +145,7 @@ class PagesTest {
             RecordScreen::class.java.getDeclaredMethod("quiet").apply { isAccessible = true }.invoke(r); r.follow(at); film(); all().filterIsInstance<Meter>().forEach { it.level = .7f }; snap("${k + 4}-$tag-tape", wait = 0); hush.countDown()
             val f = s.state.films[0]; val cast = s.state.players.associateBy { it.id }; var c: Cinema? = null
             act.go(object : Screen(act) { override val color = C.INK; override fun content() = Cinema(this, clip, f, cast) {}.also { c = it }.view; override val show get() = Show(Place.CINEMA, color, c?.dolls.orEmpty(), c?.calm == true) }); settle(); film(-1); snap("${k + 5}-$tag-film")
-            c!!.full(true); val w = act.root.width; val h = act.root.height; act.root.run { measure(View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY)); layout(0, 0, h, w) }; film(-1); snap("${k + 6}-$tag-full", wait = 0); act.root.layout(0, 0, w, h); act.home()
+            c!!.full(true); val w = act.root.width; val h = act.root.height; film(-1); act.root.run { measure(View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY)); layout(0, 0, h, w) }; snap("${k + 6}-$tag-full", wait = 0); act.root.layout(0, 0, w, h); act.home()
         }
     }
     private companion object { var n = 0 }
