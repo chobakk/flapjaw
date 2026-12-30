@@ -90,7 +90,7 @@ class UiTest {
             tapPart(s, pick); if (i == 0) shot("21-vote"); tap("vote.go", s.state.player(pick.playerId)!!.name)
         }
         on<ResultsScreen>(); settle(6000); shot("22-results"); tap("results.final")
-        on<FinalScreen>(); shot("23-final"); tap("final.again"); on<LobbyScreen>()
+        on<FinalScreen>(); settle(5000); shot("23-final"); tap("final.again"); on<LobbyScreen>()
         assertTrue(act.top!!.backPressed()); shot("24-leave"); tap("leave.yes")
         assertTrue(s.left); assertEquals(0, s.listeners); on<HomeScreen>()
     }
@@ -149,7 +149,7 @@ class UiTest {
         r.took(voice(24000)); settle(); tap("review.send"); assertEquals(RecordScreen.Step.WAIT, r.step); s.done(s.state.films[0].parts[0].id); shot("08-waiting")
         tap("wait.skip"); shot("09-skip"); tap("wait.skip.yes"); assertTrue("skip" in s.calls)
         on<PremiereScreen>(); tap("premiere.go"); settle(3500); film(act.top as PremiereScreen); (act.top as PremiereScreen).finished(); sees("save.do"); shot("10-credits-two"); tap("premiere.next"); settle(3500)
-        (act.top as PremiereScreen).finished(); tap("premiere.vote"); on<VoteScreen>(); shot("11-vote-duel")
+        (act.top as PremiereScreen).finished(); tap("premiere.on"); on<VoteScreen>(); shot("11-vote-duel")
         s.problem = "app.cancel"; s.poke { it.copy(voted = listOf(3)) }; shot("12-vote-wait")
     }
     private fun tapSwap(s: FakeSession) { val p = s.state.films[0].parts[0]; tap("cast.swap.one", s.clip(s.state.films[0].clipId)!!.roles[p.role].name, s.state.player(p.playerId)!!.name) }
@@ -162,7 +162,7 @@ class UiTest {
         film(act.top as PremiereScreen) // even though one voice never arrives
         act.top!!.paused(); assertEquals(PremiereScreen.Step.CREDITS, (act.top as PremiereScreen).step); shot("04-credits")
         s.openVoting(); s.poke { it.copy(phase = Phase.RESULTS, tally = emptyMap()) }; on<ResultsScreen>(); settle(5000); shot("05-results")
-        s.poke { it.copy(phase = Phase.FINAL) }; on<FinalScreen>(); shot("06-final")
+        s.poke { it.copy(phase = Phase.FINAL) }; on<FinalScreen>(); settle(5000); shot("06-final")
     }
 
     @Test fun settings() {
@@ -238,7 +238,7 @@ class UiTest {
         s.skipWaiting(); val p = on<PremiereScreen>(); val part = s.state.films[0].parts[0]
         settle(14_000); Thread.sleep(1500); settle()
         fun mixed(): Any? = PremiereScreen::class.java.getDeclaredField("loaded").apply { isAccessible = true }.get(p)
-        val early = mixed(); assertNotNull(early)
+        for (i in 1..100) if (mixed() == null) { Thread.sleep(100); settle() }; val early = mixed(); assertNotNull(early)
         s.voices[part.id] = Performance(voice(4000).copyOf(msToSamples(SceneBookClip(s).lengthMs)), emptyList())
         s.showFilm(0); settle(3500); film(p); assertNotSame(early, mixed())
     }

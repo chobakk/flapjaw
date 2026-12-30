@@ -278,7 +278,7 @@ object Rooms {
         return Room(floor(0xFF5E1A4C.toInt(), .18f), listOf(Thing(c.fire(), Bones(6), p, shades = false, twin = true), sky), 4) { f ->
             hang(sky, f); val s = f.size.coerceAtMost(1.9f); for (i in 0..1) { val e = i * 2 - 1; b.put(i, f.mid(-3.6f) + e * maxOf(f.half(-3.6f) - .55f * s, minOf(f.wide + .9f, f.half(-3.6f))), 0f, -3.6f, s) }
             // The cup comes down on two strings and turns over the winner's head
-            val y = f.tall * 2 - .75f + .06f * sin(f.t * 1.3f); val k = 1.12f * s.coerceAtMost(1.35f); b.put(2, f.cup, y, f.cupZ, k); b.turnZ(2, .06f * sin(f.t * 1.1f)); b.copy(2, 3); b.move(3, 0f, 1.3f, 0f); b.turnY(2, f.t * .9f)
+            val y = f.tall * 2 - 1.16f + .06f * sin(f.t * 1.3f); val k = s.coerceAtMost(1.35f); b.put(2, f.cup, y, f.cupZ, k); b.turnZ(2, .06f * sin(f.t * 1.1f)); b.copy(2, 3); b.move(3, 0f, 1.3f, 0f); b.turnY(2, f.t * .9f)
             set(0, 0f, .55f, .12f); set(1, .10f, .085f, .20f); set(2, .10f, .05f, .08f); set(3, f.cup, y + .5f, f.cupZ + 1.6f, 2.8f * s); set(4, 1.5f, .95f, .36f); set(5, 0f, 3.2f, -4.6f, 4.0f * s); set(6, .55f + f.tint[0] * .6f, .32f + f.tint[1] * .6f, .3f + f.tint[2] * .6f)
             for (i in 0..1) { val e = i * 2 - 1; val x = f.mid(-4.6f) + e * f.half(-4.6f) * .55f; val a = .34f * sin(f.t * .62f + i * 2.1f) - e * .16f; b.put(4 + i, x, .45f, -4.6f, s); b.turnZ(4 + i, -a); val l = maxOf(11f, f.top(-4.6f) * 1.15f)
                 beam(i, x + sin(a) * .3f, .45f + .3f, -4.6f, .20f, x + sin(a) * l, .45f + cos(a) * l, -4.9f, l * .15f, .16f + f.tint[0] * .5f, .14f + f.tint[1] * .5f, .18f + f.tint[2] * .5f, .9f)

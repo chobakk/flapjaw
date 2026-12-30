@@ -166,7 +166,7 @@ fun poster(ctx: Context, clip: Clip): View {
     val at = firstLine(clip.roles)
     if (clip.dir == null) return StageView(ctx).apply { load(clip); still(at); framed() }
     return object : ImageView(ctx) { override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), MeasureSpec.getSize(w) * 3 / 4) }.apply {
-        setBackgroundColor(C.INK)
+        setBackgroundColor(C.INK); cropToPadding = true // the cards around don't cut off what sticks out of them
         photo(ctx, clip) { b -> scaleType = if (b.width >= b.height) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER; background = Blur(b); setImageBitmap(b) }
         framed()
     }

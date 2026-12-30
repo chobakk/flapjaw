@@ -59,7 +59,7 @@ class Glyph(private val kind: Int, private val color: Int, private val u: Float,
     override fun draw(c: Canvas) {
         val k = box * u / 24; val off = state.isNotEmpty() && android.R.attr.state_enabled !in state; val dark = bright(color).not()
         c.save(); c.translate(bounds.exactCenterX() - lift * u, bounds.exactCenterY() - lift * u); c.scale(if (kind == REDO || T.rtl && (kind == BACK || kind == QUESTION)) -k else k, k); c.translate(-12f, -12f)
-        fun put(color: Int) { p.color = color; p.style = Paint.Style.FILL_AND_STROKE; p.strokeWidth = 1f; c.drawPath(solid, p); p.style = Paint.Style.STROKE; p.strokeWidth = pen; c.drawPath(lines, p) }
+        fun put(color: Int) { p.color = color; p.style = Paint.Style.FILL; c.drawPath(solid, p); p.style = Paint.Style.STROKE; p.strokeWidth = pen; c.drawPath(lines, p) }
         // Light catches the lower edge of what is pressed in; on dark cloth it is the other way round
         if (!off) { c.translate(0f, u / k); put(if (dark) C.WHITE.alpha(0.5f) else C.NIGHT.alpha(0.55f)); c.translate(0f, -u / k) }
         put(if (off) 0xFFD9CFE8.toInt() else color); c.restore()

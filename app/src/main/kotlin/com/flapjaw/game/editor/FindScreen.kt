@@ -150,7 +150,7 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
         val todo = Todo(this, (if (making) listOf("own.make_cut", "own.make_who", "own.make_hush", "own.make_save") else listOfNotNull(if (fetched > 0) "own.step_fetch" else null, "own.step_look", "own.step_cuts", "own.step_people")).map { T(it) }); list = todo
         val pic = still(if (making) shown else early.firstOrNull()); window = pic
         // Somebody to keep you company in front of the screen
-        val screen = FrameLayout(act).apply { addView(pic, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)); addView(PuppetView(act, C.TOMATO, 1, chatter = true, spot = true), FrameLayout.LayoutParams(act.dp(92), act.dp(92), Gravity.BOTTOM or Gravity.END)) }
+        val screen = FrameLayout(act).apply { addView(pic, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)); if (!tall) addView(PuppetView(act, C.TOMATO, 1, chatter = true, spot = true), FrameLayout.LayoutParams(act.dp(92), act.dp(92), Gravity.BOTTOM or Gravity.END)) }
         if (!making) turnPage()
         // Large text on a small phone: what is being done matters more than the picture
         val room = act.resources.configuration.run { screenHeightDp / fontScale > 420 }
@@ -159,7 +159,7 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
             val now = button(T("own.enough"), C.MUSTARD, 18) {}; now.setOnClickListener { Scout.hurry = true; now.isEnabled = false; now.text = T("own.enough_wait") }
             hand = button(T("own.part"), sp = 18) { byHand() }.apply { visibility = View.GONE }; enough = now.apply { visibility = View.GONE }; choices(); column(now, hand!!, pad = 0, gap = 8)
         }
-        return page(bar(T(if (making) "own.making" else "own.looking")), column(*listOfNotNull(if (room) screen else null, todo.view, wait, if (room) null else ways).toTypedArray(), pad = 0, gap = 14), if (ways == null || !room) cancel else column(ways, cancel, pad = 0, gap = 8))
+        return page(bar(T(if (making) "own.making" else "own.looking")), column(*listOfNotNull(if (room) screen else null, todo.view, wait, if (tall && room) PuppetView(act, C.TOMATO, 1, chatter = true, spot = true).size(168, 168).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER } else null, if (room) null else ways).toTypedArray(), pad = 0, gap = 14), if (ways == null || !room) cancel else column(ways, cancel, pad = 0, gap = 8))
     }
     /** The next of the early pictures every second and a half. */
     private fun turnPage() { val w = window ?: return; if (step != Step.LOOK || early.isEmpty()) return
@@ -242,7 +242,7 @@ fun Screen.length(ms: Int) = if (ms < 60_000) T("own.seconds", (ms + 500) / 1000
 /** A picture from a film in a brass frame, on ink: all of it in 16:9, or its middle filling 4:3 as a [portrait]. */
 fun Screen.still(b: Bitmap?, portrait: Boolean = false): ImageView = object : ImageView(act) { override fun onMeasure(w: Int, h: Int) = MeasureSpec.getSize(w).let { setMeasuredDimension(it, if (portrait) it * 3 / 4 else it * 9 / 16) }
     override fun setImageBitmap(b: Bitmap?) { super.setImageBitmap(b); if (b != null && !portrait) background = Blur(b) } }.apply {
-    setBackgroundColor(C.INK); scaleType = if (portrait) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER; setImageBitmap(b); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO; framed()
+    setBackgroundColor(C.INK); cropToPadding = true; scaleType = if (portrait) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER; setImageBitmap(b); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO; framed()
 }
 
 /** Steps of a job: done, going on, still to come. */

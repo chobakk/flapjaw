@@ -320,7 +320,7 @@ abstract class Screen(val act: MainActivity) {
         setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()), intArrayOf(0xFFD9CFE8.toInt(), if (main || bright(fill)) C.INK else C.PAPER))); background = Ticket(if (main) C.MUSTARD else fill, act.dp(1).toFloat(), if (grand) 5f else 4f, if (grand) 11f else 8f, grand, act.moves() && enabled); stateListAnimator = null
         val h = act.dp(if (grand) 66 else 56); minHeight = h; minimumHeight = h
         if (grand) setPadding(act.dp(20), act.dp(13), act.dp(20), act.dp(17)) else setPadding(act.dp(18), act.dp(8), act.dp(18), act.dp(12))
-        if (icon >= 0) sign(icon, if (grand) 32 else 26)
+        if (icon >= 0 && !wordy) sign(icon, if (grand) 32 else 26)
         isEnabled = enabled
         isSoundEffectsEnabled = false; setOnClickListener { sound?.let(Sfx::play); buzz(); onTap() }; springy()
     }

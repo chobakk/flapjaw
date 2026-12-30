@@ -271,7 +271,7 @@ class Balcony(ctx: Context, private val cast: List<Player>, val jaws: FloatArray
     }
     override fun onDraw(c: Canvas) {
         if (cast.isEmpty()) return
-        val w = width.toFloat(); val h = height.toFloat(); val each = w / cast.size; val s = minOf(each, 170 * u, h - ledge); val top = h - ledge; val now = SystemClock.uptimeMillis(); val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        val w = width.toFloat(); val h = height.toFloat(); val each = w / cast.size; val s = minOf(each * 1.18f, 190 * u, h - ledge); val top = h - ledge; val now = SystemClock.uptimeMillis(); val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
         jaws?.forEachIndexed { i, j -> if (j > 0.05f) spoke[i] = now }
         val busy = jaws != null && spoke.any { now - it < 350 }
         for (i in cast.indices) {

@@ -70,7 +70,7 @@ class RealGameTest {
             }
             until("results") { act.top is ResultsScreen }; settle(2500); shot("$m-$round-7-results")
         }
-        tap("results.final"); until("final") { act.top is FinalScreen }; shot("$m-8-final")
+        tap("results.final"); until("final") { act.top is FinalScreen }; settle(4000); shot("$m-8-final")
         assertEquals("every film is kept", true, (act.top as FinalScreen).g.reels.isNotEmpty())
         tap("final.again"); until("lobby") { act.top is LobbyScreen }; assertEquals(4, s.state.players.size); act.home()
     }

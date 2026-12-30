@@ -104,7 +104,7 @@ class OwnVideoTest {
         assertEquals("Our film 1", film().title); assertEquals(listOf("Low voice", "High voice", "Voice 1"), film().roles.map { it.name })
         // Same scene again: not made twice, and the names stay
         views().filterIsInstance<EditText>().first().setText("Grandma"); act.onBackPressed(); until("the scenes") { act.top is FindScreen }; assertEquals("Grandma", film().roles[0].name); assertEquals(0, beds); pick(1); assertEquals(1, made); assertEquals("Grandma", views().filterIsInstance<EditText>().first().text.toString())
-        tap("Same person as another", 0); tap("High voice"); tap("Undo"); tap("Same person as another", 0); tap("High voice")
+        tap(T("own.same"), 0); tap("High voice"); tap("Undo"); tap(T("own.same"), 0); tap("High voice")
         views().filterIsInstance<EditText>().let { it[0].setText("  "); it.last().setText("The wedding") }
         tap("Fewer people"); until("one person") { views().filterIsInstance<TalkStrip>().size == 1 }; assertEquals("the name stays", "Voice 2", views().filterIsInstance<EditText>().first().text.toString()); assertEquals(1, views().filterIsInstance<TalkStrip>().size); tap("More people"); until("two") { views().filterIsInstance<TalkStrip>().size == 2 }; assertEquals(2, views().filterIsInstance<TalkStrip>().size)
         tap("Play now"); until("the lobby") { act.top is LobbyScreen }; val c = film(); assertEquals("The wedding", c.title); assertEquals(2, c.roles.size); assertEquals(Rules(rounds = 1, clipIds = listOf(c.id)), act.session!!.state.rules); assertTrue(ClipStore.all(act).any { it.id == c.id })
@@ -205,7 +205,7 @@ class OwnVideoTest {
         Fake.on(); try {
             val act = com.flapjaw.game.Shot.fresh(); val v = com.flapjaw.game.ui.StageView(act).apply { load(Fake.film(act, 36_000, "Our film")) }
             fun size(): Pair<Int, Int> { v.measure(android.view.View.MeasureSpec.makeMeasureSpec(1600, 1 shl 30), android.view.View.MeasureSpec.makeMeasureSpec(720, 1 shl 30)); return v.measuredWidth to v.measuredHeight }
-            assertEquals(960 to 720, size()); v.wide = true; assertEquals(1600 to 720, size())
+            assertEquals("in its own shape", 1280 to 720, size()); v.wide = true; assertEquals(1600 to 720, size())
         } finally { Fake.off() }
     }
 }

@@ -134,6 +134,7 @@
 "cast.go": "Start recording",
 "cast.wait": "{0} starts the recording",
 "film.n": "{0}. {1}",
+"film.3d": "3D",
 "film.coming": "The film is on its way to this phone",
 "film.missing": "This film did not reach this phone. Watch it on a friend's.",
 "gate.title": "Hand the phone to {0}",

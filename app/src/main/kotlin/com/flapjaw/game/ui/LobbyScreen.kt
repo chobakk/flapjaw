@@ -71,7 +71,7 @@ class LobbyScreen(g: Game) : GameScreen(g) {
             val last = st.chat.lastOrNull()
             ticketRow(T("lobby.chat"), if (last == null) T("lobby.chat.none") else "${last.name}: ${last.text}", C.LILAC, one = true) { act.go(ChatScreen(g)) }
         }
-        return page(head(T("lobby.room")), column(code, *crowd(if (tall) 180 else 130), seats, row(chat, ticketRow(T("lobby.tables"), T("lobby.tables.more"), C.LIME) { act.go(MiniScreen(act, session)) }, gap = 8, even = true)
+        return page(head(T("lobby.room")), column(code, *crowd(if (tall) 180 else 110), seats, row(chat, ticketRow(T("lobby.tables"), T("lobby.tables.more"), C.LIME) { act.go(MiniScreen(act, session)) }, gap = 8, even = true)
             .apply { for (i in 0..1) getChildAt(i).layoutParams.height = ViewGroup.LayoutParams.MATCH_PARENT; (chat.getChildAt(0).layoutParams).height = ViewGroup.LayoutParams.MATCH_PARENT }, last(), free, rules, pad = 0, gap = if (tall) 14 else 10), foot)
     }
 
@@ -151,7 +151,7 @@ class RulesScreen(private val g: Game) : Screen(g.act) {
         val films = Slot(act, { rules.clipIds }) {
             val all = ClipStore.all(act).sortedByDescending { it.kind } // own videos first
             column(title(T("rules.films"), 25), button(T("own.title"), C.PINK, 20, icon = Glyph.CAMERA) { ownVideo() }, button(T("rules.films.all"), if (rules.clipIds.isEmpty()) C.MUSTARD else C.VELVET, 18) { set(rules.copy(clipIds = emptyList())) },
-                Flow(act, act.dp(10)).set(all.mapIndexed { i, c -> film(c, i == 0) }), pad = 0, gap = 8)
+                Flow(act, act.dp(10)).set(all.mapIndexed { i, c -> film(c, i == 0 && !wordy) }), pad = 0, gap = 8)
         }
         slots = listOfNotNull(rounds, again,
             pick("rules.mode", { rules.mode }, listOf("rules.party" to Rules(), "rules.versus" to Rules(mode = GameMode.VERSUS))) { rules.mode.ordinal },
@@ -171,9 +171,9 @@ class RulesScreen(private val g: Game) : Screen(g.act) {
         // A film from a video would need a decoder each to be drawn, so it shows a photo
         val picture: View = if (c.kind == ClipKind.DRAWN) still(c, SceneBook.poster(c)) else poster(act, c)
         val facts = T("rules.films.roles", c.roles.size, clockText(c.lengthMs)); val wide = w - act.dp(23)
-        val frame = FrameLayout(act).apply { clipChildren = true
+        val frame = FrameLayout(act).apply { addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> v.clipBounds = android.graphics.Rect(0, 0, v.width, v.height) }
             addView(picture, FrameLayout.LayoutParams(-1, wide * 3 / 4, Gravity.CENTER))
-            if (SceneBook.acted(c)) addView(tag("3D", C.MUSTARD, 13), FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { val m = act.dp(7); setMargins(m, m, m, m) })
+            if (SceneBook.acted(c)) addView(tag(T("film.3d"), C.MUSTARD, 13), FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { val m = act.dp(7); setMargins(m, m, m, m) })
             if (first) addView(column(title(c.title, 30, C.PAPER), text(facts, 15, C.PAPER, bold = true), pad = 0, gap = 0).apply { setPadding(act.dp(14), act.dp(40), act.dp(14), act.dp(10)); background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(C.NIGHT.alpha(0f), C.NIGHT.alpha(0.75f), C.NIGHT.alpha(0.95f))) }, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM)) }
             .apply { layoutParams = LinearLayout.LayoutParams(-1, wide * (if (first) 9 else 12) / 16) }
         return panel(frame, if (first) null else text(c.title, 16, bold = true).apply { setLines(2); ellipsize = android.text.TextUtils.TruncateAt.END }, if (first) null else text(facts, 14),
