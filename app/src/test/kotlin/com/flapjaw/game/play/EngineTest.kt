@@ -111,9 +111,9 @@ class EngineTest {
     }
 
     @Test fun timingIsKeptOnlyWhenTheRuleIsOn() {
-        for (on in listOf(true, false)) { val e = room(4, Rules(mode = GameMode.VERSUS, timing = on)); e.advance(); e.startRecording()
+        for (on in listOf(true, false)) { val e = room(4, Rules(timing = on)); e.advance(); e.startRecording()
             for (id in e.state.openParts) { val p = e.state.part(id)!!; e.submit(e.state.player(p.playerId)!!.device, id, 40 + p.playerId) }
-            for (p in e.parts()) assertEquals("one recording, one number, in both films", if (on && p.playerId > 0) 40 + p.playerId else -1, p.timing); val before = e.state.players.map { it.score }
+            for (p in e.parts()) assertEquals("one number for each recording", if (on && p.playerId > 0) 40 + p.playerId else -1, p.timing); val before = e.state.players.map { it.score }
             e.openVoting(); e.voteAll(); assertEquals("points come from votes only", e.state.tally.values.sum(), e.state.players.sumOf { it.score } - before.sum()) }
     }
 

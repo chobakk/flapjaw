@@ -21,7 +21,7 @@ internal class Biquad private constructor(a0: Double, b0: Double, b1: Double, b2
     fun run(x: FloatArray, y: FloatArray) {
         val b0 = b0; val b1 = b1; val b2 = b2; val a1 = a1; val a2 = a2
         var z1 = 0f; var z2 = 0f
-        for (i in x.indices) { val v = x[i]; val o = b0 * v + z1; z1 = b1 * v - a1 * o + z2; z2 = b2 * v - a2 * o; y[i] = o }
+        each(x) { i -> val v = x[i]; val o = b0 * v + z1; z1 = b1 * v - a1 * o + z2; z2 = b2 * v - a2 * o; y[i] = o }
     }
 
     companion object {
@@ -42,6 +42,8 @@ internal fun at(x: FloatArray, i: Int, t: Float): Float {
 
 /** Long work asks this now and then: whoever waited for it may want something else by now. */
 internal fun goOn() { if (Thread.currentThread().isInterrupted) throw InterruptedException() }
+/** Every sample of [x], and [goOn] now and then. */
+internal inline fun each(x: FloatArray, run: (Int) -> Unit) { for (i in x.indices) { if (i and 8191 == 0) goOn(); run(i) } }
 
 private const val HOP = RATE * 15 / 1000
 private const val REACH = RATE / 120

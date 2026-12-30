@@ -116,7 +116,7 @@ fun mixFilm(clip: Clip, film: Film, voices: Map<Int, Performance>, bed: () -> Sh
         val v = voices[p.id]?.let { FxRack.apply(it.pcm, it.fx) } ?: Mumble.voice(clip.roles[p.role], clip.lengthMs, p.id)
         mouths[p.role] = Mixer.mouth(v); v
     }
-    return Mixer.mix(msToSamples(clip.lengthMs), sound, bed) to mouths
+    return Mixer.mix(msToSamples(clip.lengthMs), sound, bed = bed) to mouths
 }
 
 /** Title card, film, credits; again for each film the host puts on. */
