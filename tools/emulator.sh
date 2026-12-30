@@ -18,7 +18,7 @@ sleep 10; pgrep -f qemu-system > /dev/null || { cat emulator.log; exit 1; }
 up() { timeout 300 adb wait-for-device && timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done' || { tail -50 emulator.log; exit 1; }; }
 up
 # The emulator picks this by itself; Android has to start over to take another
-adb root; sleep 3; adb wait-for-device; adb shell setprop dalvik.vm.heapsize "${HEAP}m"; adb shell setprop sys.boot_completed 0; adb shell stop; sleep 3; adb shell start; up
+for i in 1 2 3 4 5 6; do adb root && break; sleep 10; adb wait-for-device; done; sleep 3; adb wait-for-device; adb shell setprop dalvik.vm.heapsize "${HEAP}m"; adb shell setprop sys.boot_completed 0; adb shell stop; sleep 3; adb shell start; up
 adb unroot || true; sleep 3; adb wait-for-device
 adb shell settings put global hide_error_dialogs 1; adb shell settings put system screen_off_timeout 1800000; adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell getprop | grep -E 'dalvik.vm.heap|ro.build.fingerprint'; adb shell dumpsys SurfaceFlinger | grep GLES || true
