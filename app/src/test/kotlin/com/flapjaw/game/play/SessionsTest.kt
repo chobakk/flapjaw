@@ -124,17 +124,32 @@ class SessionsTest {
         o.leave(); h.leave()
     }
 
-    /** A phone with 0.2.2 and one of ours, either way round: both are told to update, and the room stays as it is. */
-    @Test fun olderVersion() {
-        val (h, dial) = host(); h.addPlayer("Ana"); val old = dial(); old.say("""{"t":"hello","v":1,"device":"old","key":"12345678","room":"","have":[]}""")
-        val from = java.io.DataInputStream(old.getInputStream()); var answer: JSONObject? = null
-        kotlin.concurrent.thread { while (answer == null) Pipe.readFrame(from).let { if (it.isNotEmpty()) answer = JSONObject(it.decodeToString(1)) } }
-        wait("the answer") { answer != null }; assertEquals("bye", answer!!.getString("t")); assertEquals("version", answer!!.getString("why")); assertEquals(1, h.state.players.size)
-        // What a host with 0.2.2 does with our hello
-        val server = java.net.ServerSocket(0); var said: JSONObject? = null
-        kotlin.concurrent.thread { val s = server.accept(); said = JSONObject(Pipe.readFrame(java.io.DataInputStream(s.getInputStream())).decodeToString(1)); s.say("""{"t":"bye","why":"version"}""") }
-        assertEquals("play.version", assertThrows(IllegalStateException::class.java) { guest("new") { Socket("127.0.0.1", server.localPort) } }.message); open.removeAt(open.size - 1)
-        assertNotEquals(1, said!!.getInt("v")); server.close(); old.close(); h.leave()
+    /** A phone with 0.2.2 comes to our room in the middle of a round: it is told to update, whatever else it says is ignored, and the game goes on. */
+    @Test fun olderGuest() {
+        val (h, dial) = host(); val ana = h.addPlayer("Ana"); h.addPlayer("Bo"); h.setRules(Rules(clipIds = listOf("a2"))); h.advance(); h.startRecording(); val before = h.state; val part = before.films[0].parts.first { it.playerId == ana }.id
+        val old = dial(); var answer: JSONObject? = null; val from = java.io.DataInputStream(old.getInputStream())
+        old.say("""{"t":"hello","v":1,"device":"old","key":"12345678","room":"","have":[]}""")
+        runCatching { for (m in listOf("""{"t":"add","id":5000,"name":"Cy"}""", """{"t":"got","parts":[$part]}""", """{"t":"blob","blob":1,"size":4,"kind":"voice","part":$part,"fx":[]}""", """{"t":"vote","id":$ana,"part":$part}""")) old.say(m) }
+        kotlin.concurrent.thread { runCatching { while (answer == null) Pipe.readFrame(from).let { if (it.isNotEmpty()) answer = JSONObject(it.decodeToString(1)) } } }
+        wait("the answer") { answer != null }; assertEquals("bye", answer!!.getString("t")); assertEquals("version", answer!!.getString("why"))
+        repeat(50) { wait("quiet") { true } }; assertEquals(before, h.state); record(h); assertEquals(Phase.PREMIERE, h.state.phase); old.close(); h.leave()
+    }
+
+    /** We come to a host with 0.2.2 that plays versus with secret notes. It says goodbye at once; even its picture of that game would not hurt us. */
+    @Test fun olderHost() {
+        val bye = """{"t":"bye","why":"version"}"""
+        val game = """{"t":"state","s":{"code":"BCDF","host":"old","phase":"RECORDING","round":1,"rules":{"rounds":2,"mode":"VERSUS","record":"TOGETHER","casting":"RANDOM","notes":true,"fx":true,"clips":[]},
+            "players":[{"id":1,"name":"P0","color":-38062,"device":"old","on":true,"score":0},{"id":2,"name":"P1","color":-13647955,"device":"old","on":true,"score":0},{"id":3,"name":"P2","color":-543957,"device":"old","on":true,"score":0}],
+            "films":[{"index":0,"clip":"a2","duel":0,"parts":[{"id":1,"role":0,"player":1,"note":"note.38","done":false},{"id":2,"role":1,"player":3,"note":"note.39","done":false}]},
+            {"index":1,"clip":"a2","duel":0,"parts":[{"id":3,"role":0,"player":2,"note":"note.38","done":false},{"id":4,"role":1,"player":3,"note":"note.39","done":false}]}],
+            "open":[1,2,3],"film":0,"plays":0,"voted":[],"tally":{},"chat":[],"mini":""}}"""
+        for (says in listOf(listOf(bye), listOf(game, bye))) {
+            val server = java.net.ServerSocket(0); var hello: JSONObject? = null; var failed = ""
+            kotlin.concurrent.thread { val s = server.accept(); hello = JSONObject(Pipe.readFrame(java.io.DataInputStream(s.getInputStream())).decodeToString(1)); says.forEach { s.say(it) } }
+            val g = GuestSession(gear("new")) { _, _ -> Socket("127.0.0.1", server.localPort) }; g.start({}, { failed = it })
+            wait("the goodbye") { failed.ifEmpty { g.problem } == "play.version" }; assertNotEquals("0.2.2 turns away whoever doesn't say 1", 1, hello!!.getInt("v")); assertEquals(says.size == 2, failed.isEmpty())
+            g.leave(); server.close()
+        }
     }
 
     @Test fun roomTakesEightPhones() {

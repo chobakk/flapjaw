@@ -5,7 +5,6 @@ import android.graphics.*
 import android.os.SystemClock
 import android.view.View
 import android.view.animation.AccelerateInterpolator
-import android.view.animation.OvershootInterpolator
 import android.widget.LinearLayout
 import com.flapjaw.game.T
 import com.flapjaw.game.audio.Sfx

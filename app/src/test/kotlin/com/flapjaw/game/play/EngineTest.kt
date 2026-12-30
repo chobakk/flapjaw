@@ -47,6 +47,22 @@ class EngineTest {
         }
     }
 
+    /** Films with two roles and up to eight people, picked by the host or not: enough films that everyone speaks once, and everyone votes. */
+    @Test fun twoRolesAndManyPeople() {
+        for (record in RecordMode.values()) for (picked in listOf(emptyList(), listOf("a2"))) for (n in 3..8) for (seed in 0..10) {
+            val e = room(n, Rules(recordMode = record, clipIds = picked), listOf(clip("a2", 2), clip("b2", 2)), seed)
+            repeat(2) {
+                e.advance(); val what = "$record $picked $n $seed"
+                assertEquals(what, (n + 1) / 2, e.state.films.size); assertEquals(what, (1..n).toList(), e.parts().map { it.playerId }.filter { it > 0 }.sorted())
+                assertTrue(what, e.state.films.all { f -> f.parts.any { it.playerId > 0 } })
+                e.startRecording(); e.submitAll(); assertEquals(what, n, e.parts().count { it.done })
+                e.openVoting(); assertEquals(what, Phase.VOTING, e.state.phase)
+                for (p in e.state.players) assertEquals(what, n - 1, e.state.votesFor(p.id).size)
+                e.voteAll(); assertEquals(what, Phase.RESULTS, e.state.phase); assertEquals(what, n, e.state.tally.values.sum())
+            }
+        }
+    }
+
     /** Two people can only vote for each other; someone who walks in later has a choice. */
     @Test fun lateGuestCanVote() {
         val e = room(2); e.advance(); e.startRecording(); e.submitAll()
