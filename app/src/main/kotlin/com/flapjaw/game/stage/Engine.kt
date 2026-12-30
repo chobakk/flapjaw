@@ -419,18 +419,18 @@ class Pace(private val best: Float) {
     var level = 1; private set
     /** The phone can't even do the last level: better a picture that stands still than a page that hangs. */
     var tired = false
-    private var frames = -20; private var slow = 0; private var good = 0; private var top = 0; private var crawl = 0
+    private var frames = -20; private var slow = 0; private var good = 0; private var top = 0; private var crawl = 0; private var late = 0
     /** Loading, a new page: don't judge the next frames. */
-    fun rest() { frames = -20; slow = 0 }
+    fun rest() { frames = -20; slow = 0; late = 0 }
     /** True when [level] changed. */
     fun frame(dt: Float): Boolean {
         crawl = if (dt > .2f) crawl + 1 else 0
         if (crawl == 5) { crawl = 0; val end = Engine.LEVELS.size - 1; if (level == end) { tired = true; return false }; top = level; level = end; good = 0; rest(); return true }
         if (frames++ < 0) return false
-        if (dt > best * 1.35f) slow++
+        if (dt > best * 1.35f) slow++; if (dt > .12f) late++
         if (frames < 45) return false
-        val bad = slow > 16; val fine = slow <= 2; rest()
-        if (bad) { good = 0; if (level == Engine.LEVELS.size - 1) return false; top = level + 1; level++; return true }
+        val bad = slow > 16; val fine = slow <= 2; val jerky = late > 22; rest()
+        if (bad) { good = 0; if (level == Engine.LEVELS.size - 1) { tired = jerky; return false }; top = level + 1; level++; return true }
         good = if (fine) good + 1 else 0
         // A level that was too much once is not tried again
         if (good < 8 || level <= top) return false

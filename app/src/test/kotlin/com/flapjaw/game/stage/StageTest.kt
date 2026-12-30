@@ -94,6 +94,8 @@ class StageTest {
         // Five pictures in a row that take ages: straight to the last level, and if that doesn't help, no more movement. A single one is only a page loading
         val y = Pace(1 / 60f); for (i in 0 until 40) y.frame(if (i % 5 == 0) .9f else .016f); assertEquals(1, y.level)
         for (i in 0 until 5) y.frame(.5f); assertEquals(Engine.LEVELS.size - 1, y.level); assertFalse(y.tired); for (i in 0 until 5) y.frame(.5f); assertTrue(y.tired)
+        // Six pictures a second for good are no good either, even if none of them takes ages
+        val x = Pace(1 / 60f); for (i in 0 until 600) if (!x.tired) x.frame(if (i % 4 == 0) .21f else .15f); assertTrue(x.tired); assertEquals(Engine.LEVELS.size - 1, x.level)
     }
 
     @Test fun everyFaceHasItsPhoto() {
