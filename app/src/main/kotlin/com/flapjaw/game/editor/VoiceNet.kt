@@ -8,7 +8,7 @@ import kotlin.math.*
 const val NET_RATE = 16_000
 
 /**
- * Two small neural networks in plain Kotlin, so there is no native library to ship:
+ * Two small neural networks in plain Kotlin, which work on every phone; the big ones are in [Nets]:
  * [who] hears up to three people take turns in ten seconds of sound (pyannote segmentation-3.0), [print] turns a stretch of
  * one voice into numbers that are alike for the same person (3D-Speaker CAM++). The numbers in assets/voices/model.bin are
  * written by tools/voices-model.py in the order they are read here. Safe to use from several threads; takes 34 MB.
@@ -130,7 +130,14 @@ class VoiceNet(input: InputStream) {
      * For each of [FRAMES] moments the people talking, as bits 1, 2 and 4 (never all three). The bits mean the same person
      * only within one call. Listens to [WINDOW] samples (-1..1) from [at]; beyond the end there is silence.
      */
-    fun who(x: FloatArray, at: Int): ByteArray {
+    fun who(x: FloatArray, at: Int): ByteArray { val f = hear(x, at); return ByteArray(f.ch) { t -> val v = f.r[t]; var b = 0; for (k in 1 until 7) if (v[k] > v[b]) b = k; WHO[b] } }
+    /** The same moments as chances: that anybody talks, and that two do at once. */
+    fun chances(x: FloatArray, at: Int): Pair<FloatArray, FloatArray> {
+        val f = hear(x, at); val any = FloatArray(f.ch); val two = FloatArray(f.ch)
+        for (t in 0 until f.ch) { val v = f.r[t]; val top = v.maxOrNull()!!; val e = DoubleArray(7) { exp((v[it] - top).toDouble()) }; val s = e.sum(); any[t] = (1 - e[0] / s).toFloat(); two[t] = ((e[4] + e[5] + e[6]) / s).toFloat() }
+        return any to two
+    }
+    private fun hear(x: FloatArray, at: Int): Rows {
         val w = normal(Rows(arrayOf(FloatArray(WINDOW) { x.getOrElse(at + it) { 0f } }), WINDOW), norm0).r[0] // a copy: the threads share x
         // First layer: 80 band filters, a value every 10 samples. Filters lie across, so work moment by moment
         val part = FloatArray(251)
@@ -141,7 +148,7 @@ class VoiceNet(input: InputStream) {
         var f = turned(y)
         for (l in lstm) { val o = Rows(f.ch, 2 * H); run(l[0], f, o, 0, false); run(l[1], f, o, H, true); f = o }
         for ((i, q) in dense.withIndex()) { f = Rows(Array(f.ch) { t -> q.b.clone().also { sum(it, q.w, f.r[t], f.len) } }, q.b.size); if (i < 2) relu(f, 0.01f) }
-        return ByteArray(f.ch) { t -> val v = f.r[t]; var b = 0; for (k in 1 until 7) if (v[k] > v[b]) b = k; WHO[b] }
+        return f
     }
 
     private fun run(l: Lstm, x: Rows, y: Rows, to: Int, back: Boolean) {
@@ -158,9 +165,13 @@ class VoiceNet(input: InputStream) {
     }
 
     // ---- whose voice ----
-    /** Loudness in [MELS] pitch bands, 100 times a second, the way Kaldi does it. One row per moment. */
-    fun mel(x: FloatArray): Array<FloatArray> {
-        val fft = Fft(512); val win = FloatArray(400) { (0.5 - 0.5 * cos(2 * PI * it / 399)).pow(0.85).toFloat() }
+    /**
+     * Loudness in [MELS] pitch bands, 100 times a second, the way Kaldi does it. One row per moment. With [centred] row i has
+     * its middle at i * 10 ms, with the sound mirrored at both ends, and is as loud as the networks learnt it.
+     */
+    fun mel(sound: FloatArray, centred: Boolean = false, hamming: Boolean = false): Array<FloatArray> {
+        val x = if (!centred) sound else FloatArray(sound.size + 400) { var i = abs(it - 200); if (i >= sound.size) i = 2 * sound.size - 2 - i; sound[i.coerceIn(0, sound.size - 1)] * 32768 }
+        val fft = Fft(512); val win = FloatArray(400) { val c = cos(2 * PI * it / 399); (if (hamming) 0.54 - 0.46 * c else (0.5 - 0.5 * c).pow(0.85)).toFloat() }
         fun m(hz: Double) = 1127 * ln(1 + hz / 700)
         val lo = m(20.0); val d = (m(8000.0) - lo) / (MELS + 1); val at = DoubleArray(256) { (m(it * 31.25) - lo) / d }
         val re = FloatArray(512); val im = FloatArray(512)

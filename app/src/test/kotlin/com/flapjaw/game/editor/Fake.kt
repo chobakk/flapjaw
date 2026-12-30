@@ -25,7 +25,7 @@ object Fake {
     /** A moment of a drawn film stands in for a photo. */
     fun photo(i: Int): Bitmap = Bitmap.createBitmap(640, 360, Bitmap.Config.ARGB_8888).also { b -> val s = SceneBook.scenes[i % SceneBook.scenes.size]; Canvas(b).apply { scale(0.8f, 0.8f); translate(0f, -90f); s.draw(this, s.clip.lengthMs / 3, FloatArray(s.clip.roles.size), -1) } }
     /** What making a scene leaves in the game's folder. */
-    fun film(act: MainActivity, ms: Int, title: String, heard: Heard = heardOf(36_000, says) { listOf(110f, 210f, 165f)[it] }): Clip {
+    fun film(act: android.content.Context, ms: Int, title: String, heard: Talk = castOf(says) { listOf(110f, 210f, 165f)[it] }): Clip {
         val id = newClipId(); val dir = File(ClipStore.root(act), id).apply { mkdirs(); File(this, "video.mp4").writeText("video") }
         for (n in listOf("mix.pcm", "voice.pcm")) Pcm.write(File(dir, n), ShortArray(RATE * 36) { ((it % 200) * 30).toShort() })
         heard.write(File(dir, "voices.bin")); val roles = Voices.roles(heard, 0, ms).ifEmpty { listOf(Role("Voice 1", "", C.PLAYERS[0], emptyList())) }; val d = OwnVideo.dress(Draft(roles = roles, lengthMs = ms), title)

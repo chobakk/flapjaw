@@ -22,6 +22,17 @@ fun heardOf(lengthMs: Int, says: List<Triple<Int, Int, Int>>, unlike: Float = 0.
     return Heard(talk, ShortArray(n) { (it / 300).toShort() }, from.toIntArray(), to.toIntArray(), run.toIntArray(), Array(who.size) { i -> val e = any(); unit(FloatArray(VoiceNet.SIZE) { people[who[i]][it] + unlike * e[it] }) }, FloatArray(who.size) { pitch(who[it]) })
 }
 
+/** The same as the bigger networks leave it: a piece every 0.2 s and voices that can't be mistaken. */
+fun castOf(says: List<Triple<Int, Int, Int>>, seen: Seen? = null, unlike: Float = 0.3f, pitch: (Int) -> Float = { 0f }): Cast {
+    val l = says.flatMapIndexed { r, (p, a, b) -> val k = max(1, (b - a) / 200); List(k) { i -> intArrayOf((a + (b - a) * i / k) / 10, (a + (b - a) * (i + 1) / k) / 10, r, p) } }; val rnd = Random(3)
+    fun unit(v: FloatArray) = v.apply { val s = sqrt(v.sumOf { (it * it).toDouble() }).toFloat(); for (i in v.indices) v[i] /= s }
+    fun any() = unit(FloatArray(704) { rnd.nextGaussian().toFloat() })
+    val people = List(8) { any() }
+    fun row(k: Int) = IntArray(l.size) { l[it][k] }
+    val print = Array(l.size) { i -> val e = any(); val v = people[l[i][3]]; unit(FloatArray(704) { v[it] + unlike * e[it] }) }
+    return Cast(Pieces(row(0), row(1), row(2), row(0), row(1), print), row(3), emptyList(), seen, FloatArray(l.size) { pitch(l[it][3]) })
+}
+
 class SpeakersTest {
     private fun chat(people: Int, turns: Int, seed: Long = 5): List<Triple<Int, Int, Int>> { val r = Random(seed); var t = 500; var p = 0; return List(turns) { p = if (it < 3 * people) it % people else (p + 1 + r.nextInt(max(1, people - 1))) % people; val a = t; t += 900 + r.nextInt(3500); Triple(p, a, t).also { t += 200 + r.nextInt(700) } } }
 

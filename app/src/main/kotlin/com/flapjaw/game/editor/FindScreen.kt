@@ -21,6 +21,7 @@ import android.widget.TextView
 import com.flapjaw.game.MainActivity
 import com.flapjaw.game.T
 import com.flapjaw.game.audio.Sfx
+import com.flapjaw.game.model.Clip
 import com.flapjaw.game.model.Cue
 import com.flapjaw.game.stage.*
 import com.flapjaw.game.ui.*
@@ -53,7 +54,7 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
 
     override fun keep(b: Bundle) = b.putString("video", picked.toString())
     /** Also back from choosing a part by hand, which ended the search. */
-    override fun onShow() { if (step == Step.LOOK && !busy) look() }
+    override fun onShow() = if (Making.now != null) attend() else if (step == Step.MAKE) toScenes() else if (step == Step.LOOK && !busy) look() else Unit
 
     // ---- work ----
     /** Goes up with every job, so an older one stops. */
@@ -123,9 +124,21 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
         // Once made it is there; edits in between gave it a new id
         made[part]?.takeIf { ClipStore.get(act, it.id) != null }?.let { step = if (scenes.isEmpty()) Step.LOOK else Step.SCENES; return act.go(it) }
         shown = still ?: early.firstOrNull()
-        start(Step.MAKE, { step -> OwnVideo.make(act, u, i, part, OwnVideo.fileName(act, picked)) { f -> val k = (0..3).last { f >= PARTS[it] }; step(k, (f - PARTS[k]) / (PARTS[k + 1] - PARTS[k])) } }, ::trouble) { c ->
-            step = if (scenes.isEmpty()) Step.LOOK else Step.SCENES; val p = PeopleScreen(act, c.id) { act.back(); byHand() }; made[part] = p; latest = p; act.go(p); Sfx.play(Sfx.Kind.FANFARE)
+        if (Making.now == null) Making.begin(act, Making.Job(picked, u, i, part, OwnVideo.fileName(act, picked)))
+        // Android 13 and later ask before a game may say that the film is ready
+        if (android.os.Build.VERSION.SDK_INT >= 33) act.ask("android.permission.POST_NOTIFICATIONS") {}
+        attend()
+    }
+    /** Shows the film being made, whoever began it. */
+    private fun attend() {
+        turn++; busy = false; step = Step.MAKE; Making.watcher = watcher; refresh(); Making.now?.let(watcher::far)
+    }
+    private val watcher = object : Making.Watcher {
+        override fun far(j: Making.Job) { val k = (0..3).last { j.far >= OwnVideo.STEPS[it] }; show(k, (j.far - OwnVideo.STEPS[k]) / (OwnVideo.STEPS[k + 1] - OwnVideo.STEPS[k])) }
+        override fun made(j: Making.Job, c: Clip) {
+            step = if (scenes.isEmpty()) Step.LOOK else Step.SCENES; val p = PeopleScreen(act, c.id) { act.back(); byHand() }; if (j.picked == picked) made[j.part] = p; latest = p; act.go(p); Sfx.play(Sfx.Kind.FANFARE)
         }
+        override fun failed(j: Making.Job, e: Throwable) = trouble(e)
     }
     private fun byHand() { val u = uri ?: return; val i = info ?: return; closeSheet(); if (step == Step.LOOK) stop(); act.go(PartScreen(act, u, i) { a, b -> step = Step.MAKE; act.back(); make(a..b, null) }) }
     private fun trouble(e: Throwable) { why = e; failed = step; step = Step.TROUBLE; refresh() }
@@ -143,7 +156,7 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
     override fun page(): View { frames = emptyList(); window = null; list = null; note = null; hand = null; enough = null
         return when (step) { Step.LOOK, Step.MAKE -> working(); Step.SCENES -> choose(); Step.TROUBLE -> sorry() } }
 
-    private fun patience() = T(if (step == Step.MAKE) "own.wait2" else "own.wait")
+    private fun patience() = if (step == Step.MAKE) MakingService.left(Making.now) + " " + T("own.wait2") else T("own.wait")
 
     private fun working(): View {
         val making = step == Step.MAKE
@@ -154,7 +167,7 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
         if (!making) turnPage()
         // Large text on a small phone: what is being done matters more than the picture
         val room = act.resources.configuration.run { screenHeightDp / fontScale > 420 }
-        val wait = text(patience(), 16, bold = true); note = wait; val cancel = button(T("app.cancel"), sp = 20) { if (making || scenes.isNotEmpty()) act.onBackPressed() else act.back() }
+        val wait = text(patience(), 16, bold = true); note = wait; val cancel = button(T("app.cancel"), sp = 20) { if (making) { Making.stop(act); toScenes() } else if (scenes.isNotEmpty()) act.onBackPressed() else act.back() }
         val ways = if (making) null else {
             val now = button(T("own.enough"), C.MUSTARD, 18) {}; now.setOnClickListener { Scout.hurry = true; now.isEnabled = false; now.text = T("own.enough_wait") }
             hand = button(T("own.part"), sp = 18) { byHand() }.apply { visibility = View.GONE }; enough = now.apply { visibility = View.GONE }; choices(); column(now, hand!!, pad = 0, gap = 8)
@@ -211,13 +224,14 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
 
     override fun backPressed(): Boolean {
         if (super.backPressed()) return true
-        if (step == Step.MAKE || step == Step.TROUBLE && failed == Step.MAKE || step == Step.LOOK && scenes.isNotEmpty()) { stop(); toScenes(); return true }
+        if (step == Step.MAKE) { act.back(); act.top?.toast(T("own.goes_on")); return true }
+        if (step == Step.TROUBLE && failed == Step.MAKE || step == Step.LOOK && scenes.isNotEmpty()) { stop(); toScenes(); return true }
         // Cancel says what it does; Back can slip out, and the search would be lost
         if (step == Step.LOOK) { confirm(T("own.stop_ask"), T("own.stop_yes")) { act.back() }; return true }
         return false
     }
-    override fun paused() { away = true; closeSheet() }
-    override fun onHide() = closeSheet()
+    override fun paused() { away = true; Making.now?.away = true; closeSheet() }
+    override fun onHide() { if (Making.watcher === watcher) Making.watcher = null; closeSheet() }
     override fun closed() {
         super.closed(); stop(); stills = emptyArray(); uri?.let { if (it != picked && OwnVideo.last(act)?.uri != it) File(it.path!!).delete() } // only our copy, see MediaKit.local
         if (act.isDestroyed) return // one of the films may be the page to come back to
@@ -231,7 +245,6 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
         const val FETCH = -1
         /** How long to wait before offering to stop with what there is. */
         const val PATIENCE = 30_000L
-        /** Where the four steps of making begin, see [OwnVideo.make] and [Importer.run]. */ val PARTS = floatArrayOf(0f, 0.27f, 0.675f, 0.9f, 1.01f)
     }
 }
 

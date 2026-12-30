@@ -35,17 +35,21 @@ object OwnVideo {
     }
     var scenes: (Context, Uri, VideoInfo, (Int, Float) -> Unit) -> List<Scene> = Scout::scenes
     /** Cuts out from..to, finds the people and saves it as a film with a title. Slow; the last argument gets 0..1 and may throw [Cancelled]. */
-    var make: (MainActivity, Uri, VideoInfo, IntRange, String, (Float) -> Unit) -> Clip = { act, uri, info, part, name, step ->
-        val id = Importer.run(act, uri, info, part.first, part.last) { _, f -> step(f * 0.9f) }; var done = false
+    var make: (Context, Uri, VideoInfo, IntRange, String, (Float) -> Unit) -> Clip = { ctx, uri, info, part, name, step ->
+        val id = Importer.run(ctx, uri, info, part.first, part.last) { _, f -> step(f * MADE) }; var done = false
         try {
-            step(0.9f); val dir = File(ClipStore.root(act), id); val raw = ClipStore.draft(act, id) ?: throw IOException("no draft")
+            step(MADE); val dir = File(ClipStore.root(ctx), id); val raw = ClipStore.draft(ctx, id) ?: throw IOException("no draft")
             // Under loud music the old voices hardly get quieter. Then silence is better than two people talking at once
             val hush = raw.roles.none { it.cues.isEmpty() } && Pcm.drop(Pcm.read(File(dir, "mix.pcm")), Pcm.read(File(dir, "voice.pcm")), raw) < 10
-            val d = dress(raw, title(name, ClipStore.videos(act).map { it.title })).copy(hush = hush)
-            val sound = bed(act, dir, d); step(1f); runCatching { makeStill(act, dir, d.roles, d.offsetMs) }
-            ClipStore.save(act, id, d, sound).also { ClipStore.setTry(act, it.id, true); done = true }
-        } finally { if (!done) ClipStore.delete(act, id) }
+            val d = dress(raw, title(name, ClipStore.videos(ctx).map { it.title })).copy(hush = hush)
+            val sound = bed(ctx, dir, d); step(1f); runCatching { makeStill(ctx, dir, d.roles, d.offsetMs) }
+            ClipStore.save(ctx, id, d, sound).also { ClipStore.setTry(ctx, it.id, true); done = true }
+        } finally { if (!done) ClipStore.delete(ctx, id) }
     }
+    /** The share of the time that [Importer] takes. */
+    private const val MADE = 0.97f
+    /** Where the steps begin that the player gets to see: cutting, who talks, taking out, putting together. */
+    val STEPS = floatArrayOf(0f, 0.1f * MADE, 0.32f * MADE, MADE, 1.01f)
     /** Writes the sound under the players' voices to a new file in the film's folder. */
     var bed: (Context, File, Draft) -> File = { ctx, dir, d -> File(dir, "bed.part").also { MediaKit.writeSound(Pcm.bed(Pcm.read(File(dir, "mix.pcm")), Pcm.read(File(dir, "voice.pcm")), d), it, ctx.cacheDir) } }
 
@@ -115,6 +119,7 @@ class Look(val picked: Uri, val uri: Uri, val info: VideoInfo, val scenes: List<
 /** Your own video: another scene of the last one, or a new one. */
 fun Screen.ownVideo() {
     if (Shop.left(act) == 0) return Shop.open(act) // before the work, not after it
+    Making.now?.let { return act.go(FindScreen(act, it.picked)) }
     val l = OwnVideo.last(act) ?: return pickVideo()
     sheet { close -> panel(title(T("own.title"), 30), button(T("own.more"), C.INK, 24) { close(); act.go(FindScreen(act, l.picked)) }, button(T("own.another")) { close(); pickVideo() }, button(T("app.cancel"), sp = 19) { close() }, gap = 14) }
 }

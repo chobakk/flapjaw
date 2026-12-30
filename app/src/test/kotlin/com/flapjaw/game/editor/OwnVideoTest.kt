@@ -50,7 +50,7 @@ class OwnVideoTest {
         val scenes = OwnVideo.scenes; val make = OwnVideo.make; val bed = OwnVideo.bed
         OwnVideo.scenes = { c, u, i, step -> searched++; scenes(c, u, i, step) }; OwnVideo.make = { a, u, i, part, name, step -> step(0.5f); made++; make(a, u, i, part, name, step) }; OwnVideo.bed = { c, dir, d -> beds++; bed(c, dir, d).apply { writeText("bed $beds") } }
     }
-    @After fun down() { if (::act.isInitialized) act.home(); Fake.off(); T.load(app, "en") }
+    @After fun down() { if (::act.isInitialized) act.home(); Making.stop(app); Fake.off(); T.load(app, "en") }
 
     private fun settle() = repeat(6) { Thread.sleep(25); ShadowLooper.idleMainLooper(45, TimeUnit.MILLISECONDS) }
     private fun views(v: View = act.root): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
@@ -118,7 +118,7 @@ class OwnVideoTest {
     }
 
     @Test fun nothingFoundNothingHeard() {
-        OwnVideo.scenes = { _, _, _, _ -> throw OutOfMemoryError() }; OwnVideo.make = { a, _, _, p, n, _ -> film(a, p.last - p.first, OwnVideo.title(n, emptyList()), Heard(ByteArray(0), ShortArray(0), IntArray(0), IntArray(0), IntArray(0), emptyArray(), FloatArray(0))) }
+        OwnVideo.scenes = { _, _, _, _ -> throw OutOfMemoryError() }; OwnVideo.make = { a, _, _, p, n, _ -> film(a, p.last - p.first, OwnVideo.title(n, emptyList()), castOf(emptyList())) }
         act = Shot.app(); act.go(FindScreen(act, video)); scenes(); assertEquals("still something to choose from", 4, all("Play this scene").size); look("plain"); pick(0)
         assertTrue(has("own.silent")); look("silent"); tap("More people"); until("three") { views().filterIsInstance<TalkStrip>().size == 3 }; assertEquals(3, views().filterIsInstance<TalkStrip>().size); tap("Play now"); until("the lobby") { act.top is LobbyScreen }; val c = ClipStore.videos(act).single(); assertTrue(c.roles.all { it.cues.isNotEmpty() }); act.home()
     }
@@ -159,6 +159,23 @@ class OwnVideoTest {
         val c = ClipStore.videos(act).single(); assertEquals("Grandma", c.roles[0].name); assertTrue(ClipStore.all(act).any { it.id == c.id })
         // Pushed away by a video from another app: kept as a draft, not lost
         act.go(FindScreen(act, video)); scenes(); pick(2); views().filterIsInstance<EditText>().first().setText("Uncle"); act.home(); until("the draft") { ClipStore.videos(act).any { ClipStore.draft(act, it.id)!!.roles[0].name == "Uncle" } }
+    }
+
+    @Test fun theFilmGoesOnWithoutItsPage() {
+        act = Shot.app(); val notes = app.getSystemService(android.app.NotificationManager::class.java)!!; val make = OwnVideo.make; var gate = CountDownLatch(1); var asked = emptyList<Any>()
+        OwnVideo.make = { a, u, i, p, n, step -> asked = listOf(u, p, n); step(0.3f); gate.await(); step(0.5f); make(a, u, i, p, n, step) }
+        fun title() = notes.activeNotifications.map { it.notification.extras.getCharSequence("android.title").toString() }
+        act.go(FindScreen(act, video)); scenes(); tap(T("own.play_scene"), 0); assertEquals(MakingService::class.java.name, shadowOf(app).nextStartedService.component!!.className)
+        act.onBackPressed(); settle(); assertTrue(act.top is HomeScreen); assertEquals(T("own.goes_on"), Shot.toast(act)); assertNotNull(Making.now)
+        // Pressing the button again leads to it, and Back away from it once more
+        tap(T("own.title")); assertTrue(has("own.make_hush") || has("own.make_who") || has("own.making")); act.onBackPressed(); settle()
+        // Android ended the game: the note is all that is left
+        val f = File(app.filesDir, "making.json"); val note = f.readText(); val was = asked; Making.stop(app); assertFalse(f.exists()); gate.countDown(); until("the end") { ClipStore.unfinished(app).isEmpty() }; assertEquals(0, ClipStore.videos(app).size)
+        gate = CountDownLatch(1); asked = emptyList(); f.writeText(note); Making.resume(app); until("the same again") { asked == was }; gate.countDown(); until("the film") { Making.now == null }
+        val c = ClipStore.videos(app).single(); assertTrue("one to keep", ClipStore.all(app).any { it.id == c.id }); assertEquals(listOf(T("own.ready")), title()); assertFalse(f.exists()); assertTrue(act.top is HomeScreen)
+        // Tapping the note opens it; one that can't be read is forgotten
+        val i = shadowOf(notes.activeNotifications.single().notification.contentIntent).savedIntent; act = Shot.build(i).setup().get(); settle(); assertEquals(c.id, (act.top as PeopleScreen).id); assertEquals(emptyList<String>(), title())
+        f.writeText("junk"); Making.resume(app); assertNull(Making.now); assertFalse(f.exists())
     }
 
     @Test fun oldVoicesCanBeSilenced() {

@@ -20,10 +20,10 @@
   "about.stopped": "Update stopped. You still have the old version.",
   "about.failInstall": "Android couldn't install the update. Try again, or get it from the downloads page.",
   "about.privacy": "Your privacy",
-  "about.privacy.text": "The microphone records only while you play a role or check the microphone. Your voices, names and films stay on this phone. In a room on the same Wi-Fi, they also go to the phones in that room. A film leaves the phone only when you send it yourself. There are no accounts, no ads and no tracking, and nothing is sent to us. Remove the game and everything it saved goes with it, except the videos you saved to your gallery.\n\nPlease only use videos you're allowed to use, and be kind to each other. The host of a room can remove any player.",
+  "about.privacy.text": "The microphone records only while you play a role or check the microphone. Your voices, names and films stay on this phone. To tell who speaks in your own video, the game also looks at the faces in it, on this phone only. It keeps which lines belong to which role, and no faces. In a room on the same Wi-Fi, they also go to the phones in that room. A film leaves the phone only when you send it yourself. There are no accounts, no ads and no tracking, and nothing is sent to us. Remove the game and everything it saved goes with it, except the videos you saved to your gallery.\n\nPlease only use videos you're allowed to use, and be kind to each other. The host of a room can remove any player.",
   "about.madeBy": "Made by",
   "about.maker": "chobakk",
   "about.fonts": "Lettering: Lalezar and Vazirmatn, both under the SIL Open Font License.",
-  "about.voices": "Voice finding: pyannote segmentation 3.0 (MIT License) and 3D-Speaker CAM++ (Apache License 2.0). It runs on your phone only.",
+  "about.voices": "Finding and taking out voices in your own videos: pyannote segmentation 3.0, Silero VAD, LR-ASD and ONNX Runtime (MIT License), 3D-Speaker CAM++ and BandIt v2 (Apache License 2.0), WeSpeaker ResNet152 (CC BY 4.0), YuNet (BSD License) and dlib's face network (public domain). All of it runs on your phone only.",
   "about.releases": "All versions on GitHub"
 }

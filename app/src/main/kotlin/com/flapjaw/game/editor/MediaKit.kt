@@ -343,7 +343,8 @@ class SoundTrack(val rate: Int, lengthMs: Int, private val keep: Boolean) {
 
 /** Sound files the editor keeps for itself: bare 16-bit samples. shortcut: 6 MB a minute each, encode them if phones run full. */
 object Pcm {
-    fun write(f: File, x: ShortArray) = f.outputStream().channel.use { c ->
+    /** [more] adds to what is in the file. */
+    fun write(f: File, x: ShortArray, more: Boolean = false) = java.io.FileOutputStream(f, more).channel.use { c ->
         val b = ByteBuffer.allocate(1 shl 16).order(ByteOrder.LITTLE_ENDIAN); var i = 0
         while (i < x.size) { b.clear(); val n = min(x.size - i, b.capacity() / 2); b.asShortBuffer().put(x, i, n); b.limit(n * 2); while (b.hasRemaining()) c.write(b); i += n }
     }

@@ -28,7 +28,7 @@ const val MAX_PACK_BYTES = MAX_VIDEO_BYTES + MAX_BED_BYTES + (1L shl 20)
  * mixes two versions, and a clip that arrives with an id we already have never replaces anything.
  *
  * Besides clip.json, video.mp4 and bed.m4a a folder may hold draft.json (edits not saved yet; a folder with only that is
- * a clip still being made), mix.pcm and voice.pcm (the sound before and the voices found in it), voices.bin (see [Heard];
+ * a clip still being made), mix.pcm and voice.pcm (the sound before and the voices found in it), voices.bin (see [Talk];
  * these three only on the maker's phone), still.jpg and try (see [isTry]).
  */
 object ClipStore {
@@ -176,8 +176,8 @@ object ClipStore {
         File(ctx.cacheDir, "packs/$id.flap").delete()
     }
 
-    /** Clears what interrupted imports and deletes left behind. Call when none is running. */
-    fun sweep(ctx: Context) { root(ctx).listFiles().orEmpty().filter { it.name.startsWith(".") && it.lastModified() < System.currentTimeMillis() - 3_600_000 }.forEach { it.deleteRecursively() } }
+    /** Clears what interrupted imports and deletes left behind, unless one is running. */
+    fun sweep(ctx: Context) { if (Making.now == null) root(ctx).listFiles().orEmpty().filter { it.name.startsWith(".") && it.lastModified() < System.currentTimeMillis() - 3_600_000 }.forEach { it.deleteRecursively() } }
 
     fun offsetMs(ctx: Context, dir: File): Int = draft(ctx, dir.name)?.offsetMs ?: 0
 }

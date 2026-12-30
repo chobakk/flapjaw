@@ -49,7 +49,7 @@ object Scout {
 
     /** Slow, off the main thread. [step] gets the stage (0 looking at the picture, 1 finding cuts, which also listens for talk, 2 listening for people) and 0..1, and may throw [Cancelled]. The best scenes first, never empty; without speech they have people = 0. */
     fun scenes(ctx: Context, uri: Uri, info: VideoInfo, step: (Int, Float) -> Unit): List<Scene> {
-        val eye = Eye(ctx, uri, info); var bad = 0; of = null; kept = emptyMap(); hurry = false; half = false
+        val eye = Eye(ctx, uri, info); var bad = 0; hurry = false; half = false
         return scenes(info.durationMs, object : Source {
             override fun pictures(step: (Float) -> Unit) = eye.pictures({ hurry }, step)
             override fun likelyCuts() = eye.likelyCuts()
@@ -62,14 +62,11 @@ object Scout {
             }
             override val net by lazy { VoiceNet(ctx.assets.open("voices/model.bin")) }
             override val hurry get() = Scout.hurry
-        }, step).also { of = uri; half = bad > 2 || eye.broke || hurry }
+        }, step).also { half = bad > 2 || eye.broke || hurry }
     }
 
-    /** Who was heard in a scene, to make the clip with the same people as on its card and without listening again. */
-    class Known(val heard: Heard, val who: IntArray, val count: Int, val cuts: List<Int>)
-    @Volatile private var kept: Map<Pair<Int, Int>, Known> = emptyMap()
-    @Volatile private var of: Uri? = null
-    fun known(uri: Uri, fromMs: Int, toMs: Int): Known? = if (uri == of) kept[fromMs to toMs] else null
+    /** Who was heard in a scene. */
+    private class Known(val heard: Heard, val who: IntArray, val count: Int, val cuts: List<Int>)
 
     /** Every cut of a video up to a few minutes long; of longer ones those found in half a minute. */
     fun cuts(ctx: Context, uri: Uri, info: VideoInfo, step: (Float) -> Unit): IntArray = Eye(ctx, uri, info).cuts(listOf(0..info.durationMs), 30_000, step).toIntArray()
@@ -85,15 +82,15 @@ object Scout {
         for ((i, s) in spots.withIndex()) { if (parts.isNotEmpty() && (src.hurry || System.nanoTime() - t > 30e9)) break; listen(s, ends(s, exact, total), exact, src) { step(2, (i + it) / spots.size) }?.let { parts += it } }
         // The scenes of a film share their people, and all of it together tells them apart better than each scene alone
         fun whole(from: Int, to: Int) = from == 0 && to == total
-        val (all, some) = parts.partition { whole(it.from, it.to) }; val (who, _) = Speakers.sort(Heard.joined(some.map { it.heard }), most = 2 * MAX_ROLES); var at = 0; var most = 0; val know = ArrayList<Pair<Scene, Known>>()
+        val (all, some) = parts.partition { whole(it.from, it.to) }; val (who, _) = Speakers.sort(Heard.joined(some.map { it.heard }), most = 2 * MAX_ROLES); var at = 0; var most = 0; val know = ArrayList<Scene>()
         for (p in some + all) {
             // The whole video is sorted by itself, or its pieces would count twice; but nobody in a scene can be missing from it
             val (mine, m) = if (whole(p.from, p.to)) Speakers.sort(p.heard).let { Speakers.fewer(p.heard, it.first) }.let { if (it.second < most) Speakers.sort(p.heard, most) else it }
                 else Speakers.fewer(p.heard, who.copyOfRange(at, at + p.heard.size)).let { if (it.second <= MAX_ROLES) it else Speakers.sort(p.heard) }.also { at += p.heard.size; most = max(most, it.second) }
             val k = Known(p.heard, mine, m, p.cuts)
-            scene(p, k, pics)?.let { know += it to k }
+            scene(p, k, pics)?.let { know += it }
         }
-        kept = know.associate { (s, k) -> (s.fromMs to s.toMs) to k }; val (entire, cut) = know.map { it.first }.partition { whole(it.fromMs, it.toMs) }; val found = cut.sortedByDescending { it.score }
+        val (entire, cut) = know.partition { whole(it.fromMs, it.toMs) }; val found = cut.sortedByDescending { it.score }
         val best = found.filterIndexed { i, s -> i < 3 || s.score > 0.5f * found[0].score }.ifEmpty { if (entire.isEmpty()) silent(total, pics, known, src) { step(2, it) } else emptyList() }
         // First, so its mark is the highest
         val first = entire.firstOrNull() ?: if (total <= WHOLE_MS && best.none { whole(it.fromMs, it.toMs) }) Scene(0, total, 0, emptyList(), still(pics, 0, total, emptyList()), 0f) else null

@@ -25,7 +25,7 @@ class VoiceToolsTest {
     private val old = Draft("Soup", "", listOf(Role("Martin", "", C.PLAYERS[0], listOf(Cue(900, 32_100)))), 36_000)
 
     @Before fun up() { ClipStore.canShow = { true }; act = Shot.app() }
-    private fun open(d: Draft = old, heard: Heard? = heardOf(36_000, says) { listOf(110f, 210f, 165f)[it] }) {
+    private fun open(d: Draft = old, heard: Talk? = castOf(says) { listOf(110f, 210f, 165f)[it] }) {
         dir = File(ClipStore.root(act), "abc").apply { deleteRecursively(); mkdirs(); File(this, "video.mp4").writeText("video") }
         for (n in listOf("mix.pcm", "voice.pcm")) Pcm.write(File(dir, n), ShortArray(RATE * 36) { ((it % 200) * 30).toShort() })
         heard?.write(File(dir, "voices.bin")); ClipStore.keepDraft(act, "abc", d); act.go(EditorScreen(act, "abc")); tap(T("editor.voices"))
@@ -68,11 +68,11 @@ class VoiceToolsTest {
 
     @Test fun oldClipsAreListenedToAndFailuresChangeNothing() {
         open(heard = null); File(dir, "mix.pcm").let { f -> Pcm.write(f, ShortArray(RATE * 5)) }; tap("Find the voices again")
-        repeat(200) { if (!File(dir, "voices.bin").exists()) Thread.sleep(50) }; settle(); assertEquals(0, Heard.read(File(dir, "voices.bin")).size); assertEquals(old.roles, now().roles); assertEquals("The game heard nobody talking. You can add lines yourself.", Shot.toast(act))
+        repeat(200) { if (!File(dir, "voices.bin").exists()) Thread.sleep(50) }; settle(); assertEquals(0, Cast.read(File(dir, "voices.bin"))!!.size); assertEquals(old.roles, now().roles); assertEquals("The game heard nobody talking. You can add lines yourself.", Shot.toast(act))
         // A damaged file is made again; without the sound there is nothing to make it from
         File(dir, "voices.bin").writeText("junk"); File(dir, "mix.pcm").delete(); tap("Find the voices again"); assertEquals("That didn't work on this phone. Your lines are unchanged.", Shot.toast(act)); assertEquals(old.roles, now().roles)
         // The import goes on without, unless the player stopped it
-        assertEquals(emptyList<Role>(), Importer.people(act, dir, 36_000) {}); heardOf(36_000, says).write(File(dir, "voices.bin")); assertEquals(3, Importer.people(act, dir, 36_000) {}.size)
+        assertEquals(emptyList<Role>(), Importer.people(act, dir, 36_000) {}); castOf(says).write(File(dir, "voices.bin")); assertEquals(3, Importer.people(act, dir, 36_000) {}.size)
         File(dir, "voices.bin").delete(); Pcm.write(File(dir, "mix.pcm"), ShortArray(RATE * 5)); assertThrows(Cancelled::class.java) { Importer.people(act, dir, 5000) { throw Cancelled() } }
     }
 

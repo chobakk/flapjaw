@@ -17,9 +17,12 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import com.flapjaw.game.audio.Music
 import com.flapjaw.game.audio.Sfx
+import com.flapjaw.game.editor.ClipStore
 import com.flapjaw.game.editor.ClipsScreen
 import com.flapjaw.game.editor.FindScreen
 import com.flapjaw.game.editor.Kept
+import com.flapjaw.game.editor.Making
+import com.flapjaw.game.editor.MakingService
 import com.flapjaw.game.editor.OwnVideo
 import com.flapjaw.game.editor.PeopleScreen
 import com.flapjaw.game.play.Session
@@ -51,7 +54,8 @@ class MainActivity : Activity() {
         setContentView(FrameLayout(this).apply { world.view?.let { addView(it, FrameLayout.LayoutParams(-1, -1)) }; addView(root, FrameLayout.LayoutParams(-1, -1)) })
         size = resources.configuration.run { fontScale * densityDpi }
         Updater.recall(this); Shop.recall(this)
-        if (b == null) OwnVideo.forget(this)
+        Making.resume(this); if (b == null && Making.now == null) OwnVideo.forget(this)
+        Making.news = { if (front) top?.toast(T(if (it != null) "own.ready" else "own.trouble")) }
         go(HomeScreen(this))
         b?.getString("film")?.let { go(PeopleScreen(this, it)) } ?: b?.getString("video")?.let { go(FindScreen(this, Uri.parse(it))) }
         // Not when Android brings back what it closed, or from the list of recent apps: that file was opened the first time
@@ -146,8 +150,16 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); received(i) }
 
+    /** From the notification about the film being made, or about the finished one, whose [id] it has then. */
+    private fun made(id: String) {
+        MakingService.seen(this); if (session != null) { top?.toast(T(if (id.isEmpty()) "own.goes_on" else "own.kept")); return }
+        val now = Making.now; val find = stack.lastOrNull { it is FindScreen }
+        if (id.isEmpty()) { if (now != null && find == null) go(FindScreen(this, now.picked)) } else if ((top as? PeopleScreen)?.id != id && ClipStore.get(this, id) != null) { home(); go(PeopleScreen(this, id)) }
+    }
+
     /** A film file opened from another app, like a chat, or a video shared from the gallery. */
     private fun received(i: Intent) {
+        i.getStringExtra(MakingService.FILM)?.let { return made(it) }
         val uri = (when (i.action) { Intent.ACTION_VIEW -> i.data; Intent.ACTION_SEND -> i.getParcelableExtra<Parcelable>(Intent.EXTRA_STREAM) as? Uri; else -> null }) ?: return
         // Anything else could point another app's request at our own files
         if (uri.scheme != "content") return
@@ -159,6 +171,6 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         while (stack.isNotEmpty()) stack.removeAt(stack.size - 1).let { it.hide(); it.closed() }
-        session?.leave(); super.onDestroy()
+        session?.leave(); Making.news = null; super.onDestroy()
     }
 }
