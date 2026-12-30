@@ -392,19 +392,20 @@ class DeviceTests : Instrumentation() {
             val lan = Lan(app); val at = Lan.parse(ads.first { it.code == h.state.code }.address)!!; var arrived: Clip? = null
             val gear = Gear("guest-phone", "guest-key-123", app.cacheDir, { emptyList() }, { arrived }, { throw IllegalStateException() }, { f -> say("  sessions: clip came over, ${f.length() / 1024} KB"); ClipStore.install(app, f).also { arrived = it } })
             var guest: Session? = null; main { GuestSession(gear) { _, _ -> lan.dial(at) }.start({ guest = it }, { why = it }) }; until("the guest", 10) { guest != null || why != "" }; must(why == "") { why }; val g = guest!!
-            main { g.addPlayer("Ben") }; until("two players", 5) { h.state.players.size == 2 && g.state.players.size == 2 }
+            main { g.addPlayer("Ben"); g.addPlayer("Cy") } // with two there is nothing to vote on
+            until("three players", 5) { h.state.players.size == 3 && g.state.players.size == 3 }
             main { h.setRules(Rules(rounds = 1, clipIds = listOf(clip.id))); h.advance() }; until("casting on both", 5) { g.state.phase == Phase.CASTING }
             until("the clip on the guest", 30) { g.clip(clip.id) != null }
             main { h.startRecording() }; until("recording on both", 5) { g.state.phase == Phase.RECORDING }
             val voices = HashMap<Int, ShortArray>(); val t2 = SystemClock.elapsedRealtime()
-            for (s in listOf(h, g)) main { for (p in s.state.films[0].parts.filter { s.state.player(it.playerId)?.device == s.device }) { val v = speech(clip.lengthMs, p.id); voices[p.id] = v; s.submit(p.id, Performance(v, listOf(FxSlot("giant")))) } }
+            for (s in listOf(h, g)) main { for (p in s.state.films.flatMap { it.parts }.filter { s.state.player(it.playerId)?.device == s.device }) { val v = speech(clip.lengthMs, p.id); voices[p.id] = v; s.submit(p.id, Performance(v, listOf(FxSlot("giant")))) } }
             until("the premiere on both", 30) { h.state.phase == Phase.PREMIERE && g.state.phase == Phase.PREMIERE }
             until("every voice everywhere", 30) { voices.keys.all { h.performance(it) != null && g.performance(it) != null } }; say("  sessions: ${voices.size} voices on both phones after ${SystemClock.elapsedRealtime() - t2} ms")
             for ((id, v) in voices) for (s in listOf(h, g)) { val x = s.performance(id)!!; near("voice length", x.pcm.size, v.size, 0); near("voice shift", lag(v, x.pcm, 600).first, 0, 1); must(x.fx == listOf(FxSlot("giant"))) { "effects got lost: ${x.fx}" } }
             main { h.showFilm(0) }; until("the film on both", 12) { h.state.playCount == 1 && g.state.playCount == 1 }
             main { h.openVoting() }; until("voting", 5) { g.state.phase == Phase.VOTING }
             main { for (s in listOf(h, g)) for (p in s.localPlayers) s.state.votesFor(p.id).firstOrNull()?.let { s.vote(p.id, it) } }; until("results on both", 8) { h.state.phase == Phase.RESULTS && g.state.phase == Phase.RESULTS }
-            must(h.state.tally == g.state.tally && h.state.tally.values.sum() == 2) { "votes: ${h.state.tally} and ${g.state.tally}" }
+            must(h.state.tally == g.state.tally && h.state.tally.values.sum() == 3) { "votes: ${h.state.tally} and ${g.state.tally}" }
             main { h.leave() }; until("the goodbye", 5) { g.problem == "play.hostLeft" }; main { g.leave() }
         } finally { main { h.leave() } }
     }
