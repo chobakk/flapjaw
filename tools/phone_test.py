@@ -215,7 +215,7 @@ def settings(p):
     p.see(lambda n: n.text in (T('mic.again'), T('rec.fail')), 25, 'the end of the clapping'); p.shot('mic-done')
     if p.has(T('rec.fail')): raise Broken('the microphone does not work')
     p.press(T('mic.play'), scroll=True); time.sleep(2); p.shot('mic-playback'); p.see(T('mic.again'), 20, scroll=True); p.back()
-    p.press(T('about.title'), scroll=True); p.see(T('about.privacy')); p.shot('about')
+    p.press(T('about.title'), scroll=True); p.shot('about'); p.see(T('about.privacy'), scroll=True)
     if BAZAAR:
         if p.has(T('about.check')) or p.has(lambda n: n.text.startswith(T('about.auto'))): raise Broken('the store version offers updates')
     elif not p.has(T('about.get')): p.press(T('about.check'), scroll=True); p.see(lambda n: n.text in (T('about.latest'), T('about.offline'), T('about.get')), 30, 'the answer about updates'); p.shot('about-checked')
