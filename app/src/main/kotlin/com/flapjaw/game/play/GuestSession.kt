@@ -170,7 +170,7 @@ class GuestSession(gear: Gear, private val patience: Long = 300_000_000_000L, pr
             val bytes = runCatching { gear.encode(performance.pcm) }.getOrNull()
             ui {
                 if (bytes == null || bytes.isEmpty()) { say("giveUp") { put("part", partId) }; return@ui }
-                val b = Blob(JSONObject().put("kind", "voice").put("part", partId).put("fx", RoomJson.writeFx(performance.fx)), bytes)
+                val b = Blob(JSONObject().put("kind", "voice").put("part", partId).put("fx", RoomJson.writeFx(performance.fx)).put("timing", performance.timing), bytes)
                 unsent[partId] = b
                 if (!fresh) pipe?.send(b)
             }

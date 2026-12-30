@@ -114,7 +114,10 @@ class PagesTest {
         settle(300); r.strip.film(Waves.of(act, clip)[mine]); r.follow(at); film(); snap("18-watch", wait = 90); step(RecordScreen.Step.COUNT); settle(300); film(); snap("19-count", wait = 45)
         var n = 0; while (r.step == RecordScreen.Step.COUNT && n++ < 200) settle(45)
         if (r.step == RecordScreen.Step.TAPE) { r.strip.film(Waves.of(act, clip)[mine]); r.strip.mine = ::late; r.follow(at); act.root.run { measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)); layout(0, 0, width, height) }; film(); all().filterIsInstance<Meter>().forEach { it.level = .7f }; snap("20-tape", wait = 0) }
-        r.took(ShortArray(msToSamples(recordMs(clip, clip.roles[mine]))) { i -> if (i / 4000 % 3 == 0) 0 else (9000 * Math.sin(i / 20.0)).toInt().toShort() }); settle(300); r.strip.run { film(Waves.of(act, clip)[mine]); this.mine = ::late; show(at) }; snap("21-review"); act.root.post { film() }; step(RecordScreen.Step.BOOTH); val shot = g.takes[r.part!!.id]!!
+        r.took(ShortArray(msToSamples(recordMs(clip, clip.roles[mine]))) { i -> if (i / 40000 % 3 == 0) 0 else (9000 * Math.sin(i / 20.0)).toInt().toShort() }); settle(300); r.strip.run { film(Waves.of(act, clip)[mine]); this.mine = ::late; show(at) }; snap("21-review", wait = 2000)
+        // Again, and better: other words, but in time with the line
+        fun take(by: Int, seed: Int) { r.took(Mumble.voice(clip.roles[mine].copy(cues = clip.roles[mine].cues.map { it.copy(startMs = it.startMs + by, endMs = it.endMs + by) }), clip.lengthMs, seed)); settle(300); r.strip.run { film(Waves.of(act, clip)[mine]); this.mine = { ms -> late(ms) }; show(at) } }
+        take(240, 5); snap("21-review-again", wait = 2000); act.root.post { film() }; step(RecordScreen.Step.BOOTH); val shot = g.takes[r.part!!.id]!!
         fun booth(name: String, fx: List<String>) { shot.fx = fx.map { FxSlot(it) }; step(RecordScreen.Step.BOOTH); var w = 0; while (Thread.getAllStackTraces().keys.none { it.isAlive && it.name == "player" } && w++ < 400) { Thread.sleep(25); settle(45) }; snap(name) }
         booth("22-booth", listOf("monster")); booth("22-booth-mix", listOf("giant", "echo")); hush.countDown()
         // Everybody but the first
@@ -126,7 +129,7 @@ class PagesTest {
         act.go(object : Screen(act) { override val color = C.INK; override fun content() = Cinema(this, clip, f, cast) {}.also { c = it }.view; override val show get() = Show(Place.CINEMA, color, c?.dolls.orEmpty()) }); film(); c!!.wave(at, clip.roles.size); snap("26-film"); act.back()
         (act.top as PremiereScreen).finished(); snap("27-credits"); s.openVoting(); snap("29-vote")
         s.state.players.dropLast(1).forEach { s.votes[it.id] = f.parts[0].id }; s.poke { it.copy(voted = it.players.drop(1).map { p -> p.id }) }
-        s.poke { it.copy(phase = Phase.RESULTS, tally = mapOf(f.parts[0].id to 2, (f.parts.getOrNull(1) ?: f.parts[0]).id to 1), players = it.players.mapIndexed { i, p -> p.copy(score = if (i == 0) 2 else if (i == 1) 1 else 0) }) }; snap("31-results", burst = Burst.CONFETTI, wait = 6500)
+        s.poke { it.copy(phase = Phase.RESULTS, films = it.films.map { q -> q.copy(parts = q.parts.mapIndexed { i, p -> if (p.playerId < 0) p else p.copy(timing = if (i == 1) 87 else 60) }) }, tally = mapOf(f.parts[0].id to 2, (f.parts.getOrNull(1) ?: f.parts[0]).id to 1), players = it.players.mapIndexed { i, p -> p.copy(score = if (i == 0) 2 else if (i == 1) 1 else 0) }) }; snap("31-results", burst = Burst.CONFETTI, wait = 6500)
         s.poke { it.copy(phase = Phase.FINAL, players = it.players.mapIndexed { i, p -> p.copy(score = maxOf(0, 7 - 2 * i)) }) }; snap("32-final", burst = Burst.FIREWORKS, wait = 5000)
     }
 
