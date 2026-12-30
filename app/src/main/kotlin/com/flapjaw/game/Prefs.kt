@@ -16,7 +16,7 @@ class Prefs(ctx: Context) {
     /** The interface's little sounds; films always have theirs. */
     var sound: Boolean
         get() = p.getBoolean("sound", true)
-        set(v) = p.edit().putBoolean("sound", v).apply()
+        set(v) = p.edit().putBoolean("music", music).putBoolean("sound", v).apply() // else the music would follow until its own switch is used
     var name: String
         get() = p.getString("name", "")!!
         set(v) = p.edit().putString("name", v).apply()

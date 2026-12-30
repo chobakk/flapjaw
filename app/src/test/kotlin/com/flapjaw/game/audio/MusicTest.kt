@@ -36,6 +36,16 @@ class MusicTest {
         ReflectionHelpers.setField(Sfx, "pool", null); Sfx.Kind.APPLAUSE.ids.set(0, 0); Sfx.Kind.TICK.last = -9999; Sfx.away = false
     }
 
+    @Test fun musicAndSoundEffectsSwitchApart() {
+        val p = com.flapjaw.game.Prefs(ctx); assertTrue(p.sound && p.music)
+        p.sound = false; assertTrue("the music went with the sound effects", p.music)
+        p.music = false; p.sound = true; assertFalse("the sound effects brought the music back", p.music)
+        // Before the two were split there was only "sound"
+        ctx.getSharedPreferences("flapjaw", 0).edit().clear().putBoolean("sound", false).commit(); assertFalse(p.music)
+        p.sound = true; assertFalse(p.music)
+        ctx.getSharedPreferences("flapjaw", 0).edit().clear().commit()
+    }
+
     @Test fun oneTuneTakesOverFromAnotherOnTheBeat() {
         val heard = ByteArrayOutputStream(); val listener = ShadowAudioTrack.OnAudioDataWrittenListener { _, b, _ -> synchronized(heard) { heard.write(b) }; Thread.sleep(1) }
         File(ctx.cacheDir, "tune-123").writeBytes(ByteArray(9)); File(ctx.cacheDir, "sound-1").mkdirs()
