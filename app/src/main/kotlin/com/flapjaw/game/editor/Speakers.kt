@@ -119,7 +119,7 @@ object Speakers {
     fun parallel(n: Int, step: (Float) -> Unit, work: (Int) -> Unit) {
         val next = AtomicInteger(); val done = AtomicInteger(); val bad = AtomicReference<Throwable>()
         val crew = List((Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 6)) {
-            thread(name = "voices", priority = Thread.NORM_PRIORITY - 1) {
+            thread(name = "voices") { // anything below normal Android may keep on the slow cores
                 try { while (bad.get() == null) { val i = next.getAndIncrement(); if (i >= n) break; work(i); done.incrementAndGet() } } catch (e: Throwable) { bad.compareAndSet(null, e) }
             }
         }

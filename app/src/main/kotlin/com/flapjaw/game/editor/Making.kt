@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import com.flapjaw.game.MainActivity
@@ -38,11 +39,11 @@ object Making {
         fun left(): Int { val t = SystemClock.elapsedRealtime() - since; val d = far - from; return if (since == 0L || t < 15_000 || d < 0.03f) 0 else ceil((1 - far) / d * t / 60_000).toInt() }
     }
     /** What the page of the job gets to know. */
-    interface Watcher { fun far(j: Job); fun made(j: Job, c: Clip); fun failed(j: Job, e: Throwable) }
+    interface Watcher { /** Somebody can see the page. */ val here: Boolean; fun far(j: Job); fun made(j: Job, c: Clip); fun failed(j: Job, e: Throwable) }
 
     var now: Job? = null; private set
     var watcher: Watcher? = null
-    /** Hears of the end when no page watches; null means that it failed. */
+    /** Hears of the end when nobody sees the page; null means that it failed. */
     var news: ((Clip?) -> Unit)? = null
     private val main = Handler(Looper.getMainLooper())
     private fun note(ctx: Context) = File(ctx.filesDir, "making.json")
@@ -50,8 +51,11 @@ object Making {
     fun begin(ctx: Context, j: Job) {
         val app = ctx.applicationContext; runCatching { note(app).writeText(j.name + "\n" + Look(j.picked, j.uri, j.info, listOf(Scene(j.part.first, j.part.last, 0, emptyList(), 0, 0f)), false).write()) }
         runCatching { app.contentResolver.takePersistableUriPermission(j.picked, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-        work(app, j)
-        try { app.startService(Intent(app, MakingService::class.java)) } catch (e: Exception) { Log.w("flapjaw", "no service", e) } // it goes on as long as Android lets it
+        work(app, j); serve(app)
+    }
+    /** Keeps Android from ending the game while there is a job. Also asked for when the game comes to the front: a service that Android brought back in the background may not have been allowed to do its work. */
+    fun serve(ctx: Context) {
+        if (now != null) try { ctx.startService(Intent(ctx, MakingService::class.java)) } catch (e: Exception) { Log.w("flapjaw", "no service", e) } // it goes on as long as Android lets it
     }
     /** Goes on with what was interrupted when Android ended the game. */
     fun resume(ctx: Context) {
@@ -69,7 +73,8 @@ object Making {
     private var last: Thread? = null
     private fun work(app: Context, j: Job) {
         now = j; val before = last; var told = 0L
-        last = thread(name = "own video", priority = Thread.MIN_PRIORITY + 1) {
+        last = thread(name = "own video") {
+            Process.setThreadPriority(5) // behind the pages and the sound, but from 10 on Android may keep it, and the networks' threads, on the slow cores
             before?.join() // one that was stopped may need a moment
             val awake = app.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ververoo:video").apply { acquire(3 * 3_600_000L) }
             var c: Clip? = null; var bad: Throwable? = null
@@ -82,9 +87,9 @@ object Making {
             } while (bad != null && j.away && !j.stopped) } finally { awake.release() }
             main.post {
                 val film = c; if (now !== j) { if (film != null) ClipStore.delete(app, film.id); return@post }
-                val w = watcher; finish(app)
-                if (film != null) { if (w == null) ClipStore.setTry(app, film.id, false); MakingService.ready(app, film); w?.made(j, film) } else { if (w == null) MakingService.failed(app); w?.failed(j, bad!!) }
-                if (w == null) news?.invoke(film)
+                val w = watcher; val alone = w?.here != true; finish(app)
+                if (film != null) { if (alone) ClipStore.setTry(app, film.id, false); MakingService.ready(app, film); w?.made(j, film) } else { if (alone) MakingService.failed(app); w?.failed(j, bad!!) }
+                if (alone) news?.invoke(film)
             }
         }
     }

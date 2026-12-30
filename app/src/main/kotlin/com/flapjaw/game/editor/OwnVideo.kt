@@ -39,10 +39,8 @@ object OwnVideo {
         val id = Importer.run(ctx, uri, info, part.first, part.last) { _, f -> step(f * MADE) }; var done = false
         try {
             step(MADE); val dir = File(ClipStore.root(ctx), id); val raw = ClipStore.draft(ctx, id) ?: throw IOException("no draft")
-            // Under loud music the old voices hardly get quieter. Then silence is better than two people talking at once
-            val hush = raw.roles.none { it.cues.isEmpty() } && Pcm.drop(Pcm.read(File(dir, "mix.pcm")), Pcm.read(File(dir, "voice.pcm")), raw) < 10
-            val d = dress(raw, title(name, ClipStore.videos(ctx).map { it.title })).copy(hush = hush)
-            val sound = bed(ctx, dir, d); step(1f); runCatching { makeStill(ctx, dir, d.roles, d.offsetMs) }
+            val d = dress(raw, title(name, ClipStore.videos(ctx).map { it.title }))
+            val sound = bed(ctx, dir, d); step(1f); runCatching { makeStill(ctx, dir, d.roles, d.offsetMs) }; Importer.forget(dir)
             ClipStore.save(ctx, id, d, sound).also { ClipStore.setTry(ctx, it.id, true); done = true }
         } finally { if (!done) ClipStore.delete(ctx, id) }
     }
