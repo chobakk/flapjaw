@@ -7,7 +7,8 @@ import org.objectweb.asm.commons.Method;
 /**
  * Turns every "invokedynamic" lambda in the given class folders into an ordinary class. Android has no LambdaMetafactory:
  * dx passes such code through without a word and the app dies when it gets there. The Kotlin library is full of it.
- * Stops the build at anything of that kind it doesn't know. Usage: java -cp asm.jar:asm-commons.jar Unlambda.java folder...
+ * Stops the build at anything of that kind it doesn't know. Classes for a newer Java than 8 (ONNX Runtime) are made Java 8 ones,
+ * which is all dx reads: there a class can't use the private parts of the one it sits in, so they lose the word. Usage: java -cp asm.jar:asm-commons.jar Unlambda.java folder...
  */
 class Unlambda {
     public static void main(String[] dirs) throws Exception {
@@ -23,7 +24,7 @@ class Unlambda {
     private int made = 0;
 
     private int fix(Path file) throws Exception {
-        ClassReader in = new ClassReader(Files.readAllBytes(file));
+        ClassReader in = new ClassReader(java8(file));
         String me = in.getClassName();
         // The bodies are private methods, which another class can't call
         Set<String> open = new HashSet<>();
@@ -58,6 +59,22 @@ class Unlambda {
         }, 0);
         Files.write(file, last.toByteArray());
         return made;
+    }
+
+    private static byte[] java8(Path file) throws Exception {
+        byte[] b = Files.readAllBytes(file); ClassReader in = new ClassReader(b);
+        if (in.readUnsignedShort(6) <= Opcodes.V1_8) return b;
+        ClassWriter w = new ClassWriter(0);
+        in.accept(new ClassVisitor(Opcodes.ASM9, w) {
+            @Override public void visit(int version, int access, String name, String sig, String up, String[] faces) { super.visit(Opcodes.V1_8, access, name, sig, up, faces); }
+            @Override public void visitNestHost(String host) { }
+            @Override public void visitNestMember(String member) { }
+            @Override public RecordComponentVisitor visitRecordComponent(String name, String desc, String sig) { throw new IllegalStateException(file + " is a record"); }
+            @Override public FieldVisitor visitField(int access, String name, String desc, String sig, Object value) { return super.visitField(access & ~Opcodes.ACC_PRIVATE, name, desc, sig, value); }
+            @Override public MethodVisitor visitMethod(int access, String name, String desc, String sig, String[] ex) { return super.visitMethod(access & ~Opcodes.ACC_PRIVATE, name, desc, sig, ex); }
+        }, 0);
+        Files.write(file, w.toByteArray());
+        return w.toByteArray();
     }
 
     /** A class with the captured values as fields, a static make(captured...), and the one method, which calls body. */
