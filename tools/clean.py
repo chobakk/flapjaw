@@ -113,6 +113,9 @@ def steady(P,n):
     c=np.r_[np.zeros((1,F)),np.cumsum(M,0)]
     for t in range(T): i,j=max(0,t-75),min(T,t+76); out[t]=1.9*(c[j]-c[i])/(j-i)
     return out
+def lasting(L):
+    """What sounds for less than eight seconds is the player holding a note, no noise: at most 6 dB over what stays for so long, by half seconds."""
+    q=L[::50]; n=len(q); w=min(16,n-1); e=np.array([q[i:i+w+1].min(0) for i in range(n-w)]); return np.minimum(L,4*np.repeat([e[max(0,i-w):i+1].max(0) for i in range(n)],50,axis=0)[:len(L)])
 def classical(P,L):
     G=np.empty_like(P); g=np.ones(F); post=np.ones(F)
     for t in range(len(P)):
@@ -134,22 +137,25 @@ def echo(P,sec):
     d=.6*10**(-.3/sec); G=np.ones_like(P); Z=np.empty_like(P); s=P[0]
     for t in range(len(P)): s=.6*s+.4*P[t]; Z[t]=s
     G[5:]=np.maximum(1-np.sqrt(np.minimum(d*Z[:-5]/P[5:],1)),10**(-4/20)); return G
-# ---- 7. bring back what is loud and near but no speech
+# ---- 7. bring back what the network took although it was loud and near: lines it turned down, and what is no speech
 def loudness(P): return dB(P[:,4:241].sum(1)) # 200 Hz to 12 kHz
 def around(v,k,f): return np.array([f(v[max(0,t-k):t+k+1]) for t in range(len(v))])
+def marks(c): s=np.sort(c); return s[len(s)-1-min(10,len(s)//10)],s[int(.15*(len(s)-1))]
+def makeup(c,y):
+    """How many dB the loud frames within half a second have lost, at most 6, the loudest counting most."""
+    top,ground=marks(c); w=10**((c-top)/10)*ramp(c-top,-20,-12)*ramp(c-ground,20,30); return around(w*np.clip(c-y,0,6),50,np.sum)/np.maximum(around(w,50,np.sum),1e-9)
 def back(c,y,room):
-    s=np.sort(c); top=s[len(s)-1-min(10,len(s)//10)]; ground=s[int(.15*(len(s)-1))]
-    p=ramp(c-top,-20+8*room,-12+6*room)*ramp(c-ground,20,30)*ramp(c-y,5,10); return around(around(p,3,np.max),2,np.mean)
+    top,ground=marks(c); p=ramp(c-top,-20+8*room,-12+6*room)*ramp(c-ground,20,30)*ramp(c-y,5,10); return around(around(p,3,np.max),2,np.mean)
 
 def clean(x,net=None,steps=None):
     """x: samples -1..1 at 48 kHz. Same length back."""
     x=np.asarray(x,np.float64); n=len(x)
     if n<N: return x
     net=net or Net(); k=lift(x); S=stft(x*k); y=istft(enhance(S,net,steps),n)       # this much can run while the player still records
-    Y=stft(y); P=np.abs(S)**2+1e-16; G=classical(P,steady(P,n)); sec,falls=ringing(P*G*G); room=float(ramp(sec,.19,.24)*ramp(falls,60,120))
+    Y=stft(y); P=np.abs(S)**2+1e-16; L=steady(P,n); sec,falls=ringing(P*classical(P,L)**2); G=classical(P,lasting(L)); room=float(ramp(sec,.19,.24)*ramp(falls,60,120))
     g=1-room+room*echo(P,min(1.,1.45*sec)) if room>0 else np.ones_like(P)
-    C=S*G*g; Y=Y*g; c=loudness(np.abs(C)**2); q=loudness(np.abs(Y)**2); p=back(c,q,room); out=istft(Y+p[:,None]*(C-Y),n)/k
-    if steps is not None: steps.update(lift=k,spectrum=S,network=y,noise_gain=G,ringing=sec,falls=falls,room=room,echo_gain=g,loud_mix=c,loud_net=q,back=p,out=out)
+    C=S*G*g; Y=Y*g; c=loudness(np.abs(C)**2); q=loudness(np.abs(Y)**2); up=makeup(c,q); Y*=10**(up/20)[:,None]; p=back(c,q+up,room); out=istft(Y+p[:,None]*(C-Y),n)/k
+    if steps is not None: steps.update(lift=k,spectrum=S,network=y,noise_gain=G,ringing=sec,falls=falls,room=room,echo_gain=g,loud_mix=c,loud_net=q,makeup=up,back=p,out=out)
     return out
 assert sum(BANDS)==F and len(BANDS)==32
 if __name__=='__main__':

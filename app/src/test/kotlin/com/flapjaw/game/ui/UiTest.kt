@@ -228,7 +228,7 @@ class UiTest {
         tap("review.send"); assertNull("only the session keeps it", g(r).takes[id])
     }
 
-    /** The room goes out of every take unless the switch in the settings is off; leaving the app while that is worked on keeps the take as it was. */
+    /** The room goes out of every take unless the switch in the settings is off; leaving the app or a call while that is worked on keeps the take as it was. */
     @Test fun clearVoicesHaveASwitch() {
         // Short, because this microphone needs no time at all and the cleaning can't work ahead
         start("w-"); val clip = com.flapjaw.game.editor.Fake.film(act, 7000, "Short"); val s = FakeSession(act, true, ""); s.addPlayer("Mira"); Game(act, s, true).open(); s.play(clip); s.startRecording(); val r = on<RecordScreen>(); val id = r.part!!.id; act.prefs.micDelayMs = 0
@@ -238,6 +238,8 @@ class UiTest {
         fun tape(key: String, ok: () -> Boolean) { tap(key); var n = 0; while (r.step == RecordScreen.Step.COUNT && n++ < 200) ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS); n = 0; while (!ok()) { assertTrue("${r.step}", n++ < 12_000); Thread.sleep(5); if (mic.plain == null || n % 20 == 0) ShadowLooper.idleMainLooper(1, TimeUnit.MILLISECONDS) } }
         tape("card.record.now") { r.step == RecordScreen.Step.REVIEW }; assertTrue("${loud()}", loud() < 0.003)
         tape("review.redo") { mic.plain != null }; r.paused(); settle(); assertEquals(RecordScreen.Step.REVIEW, r.step); assertNull(find(T("rec.left"))); assertEquals(1000.0 / 32768, loud(), 0.002)
+        tape("review.redo") { mic.plain != null }; shadowOf(act.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager).lastAudioFocusRequest.listener.onAudioFocusChange(android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT); settle()
+        assertEquals(RecordScreen.Step.REVIEW, r.step); assertNull(find(T("rec.fail"))); assertEquals(1000.0 / 32768, loud(), 0.002); assertNull("nothing must play into the call", find(T("busy.mix")) ?: find(T("review.playing")))
         act.prefs.clean = false; tape("review.redo") { r.step == RecordScreen.Step.REVIEW }; assertEquals(1000.0 / 32768, loud(), 0.002)
         act.go(SettingsScreen(act)); settle(); val box = all().filterIsInstance<android.widget.CheckBox>().single { it.text.startsWith(T("set.clean")) }; assertFalse(box.isChecked); box.performClick(); assertTrue(act.prefs.clean)
     }

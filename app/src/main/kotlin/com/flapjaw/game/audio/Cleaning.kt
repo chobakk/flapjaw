@@ -13,6 +13,9 @@ private const val BINS = 481
 private const val WARM = 300
 /** How far the steady noise looks either way, in moments. */
 private const val REACH = 75
+/** By how many moments the steady noise of the whole take is kept, and how many such steps, 8 s, a sound must last to be noise. */
+private const val HALF = 50
+private const val LONG = 16
 /** Works out where [REACH] twice over is still needed, so more than 151 moments; a power of two. */
 private const val RING = 256
 private const val HUGE = 1e30f
@@ -26,7 +29,7 @@ private fun ramp(v: Float, a: Float, b: Float) = ((v - a) / (b - a)).coerceIn(0f
 private fun FloatArray.mark(part: Double) = this[(part * (size - 1)).toInt()]
 
 /**
- * Takes the noise and the echo of the room out of a take, and leaves in what the player did: laughs, claps, animals. A network that knows
+ * Takes the noise and the echo of the room out of a take, and leaves in what the player did: laughs, claps, animals, notes held for long. A network that knows
  * voices does most of it ([CleanNet]), and already while the recording goes on: it starts after three seconds and catches up. What needs the
  * whole take comes at the end. The method is that of tools/clean.py, step by step.
  *
@@ -85,8 +88,10 @@ internal class Cleaning(private val raw: ShortArray, private val from: Int, priv
             while (there < need) sleep(30)
             goOn(); val now = loudest(); val began = System.nanoTime()
             // Steps of 12 dB until the loud words are near the top; with less, a line whispered before a shout is gone. The first guess is mostly the quiet
-            // before the first line. Once it gets too loud everything starts again, but for one step too much only if the recording leaves the time
-            if (lift == 0f || lift > 1f && now * lift >= (if (d * pace < (n - there) * (1e9f / RATE)) 1f else 4f)) {
+            // before the first line. Once it gets too loud everything starts again, but for one step too much only if the recording leaves the time, and
+            // never when it would get too late: heard too loud a take still comes out much better than not at all
+            val left = (n - there) * (1e9f / RATE)
+            if (lift == 0f || lift > 1f && now * lift >= (if (d * pace < left) 1f else if (ran < 300 || all * pace < left + 1e10f) 4f else HUGE)) {
                 lift = 1f; while (lift < 256f && now * lift < 0.2511886f) lift *= 4f
                 d = 0; loaded = 0; net.reset(); y.fill(0f); loud.fill(0f); part.forEach { it.fill(0f) }
                 for (i in 0 until bands) meanE[i] = -60 - 30f * i / (bands - 1); for (i in 0 until low) meanU[i] = 0.001f - 0.0009f * i / (low - 1)
@@ -126,6 +131,8 @@ internal class Cleaning(private val raw: ShortArray, private val from: Int, priv
         private val sr = ring(); private val si = ring(); private val yr = ring(); private val yi = ring(); private val pow = ring(); private val least = ring(); private val low = ring()
         /** Loudness of the take without its steady noise, and of what the network left, in moments; and of eight bands, for the echo. */
         private val whole = FloatArray(frames); private val left = FloatArray(frames); private val falls = Array(8) { FloatArray(frames) }
+        /** The steady noise by [HALF] moments; after [lasting] the most it can be. */
+        private val calm = Array((frames + HALF - 1) / HALF) { FloatArray(BINS) }; private var known = false
 
         /** Both spectra at once: two real sounds fit into one complex one. */
         private fun spectra(t: Int) {
@@ -160,9 +167,10 @@ internal class Cleaning(private val raw: ShortArray, private val from: Int, priv
                     if (m == 1) { System.arraycopy(to, 0, low[0], 0, BINS); count(0, 1) }; count(m, 1) }
                 val t = m - REACH; if (t < 0) return
                 if (t > REACH) count(t - REACH - 1, -1)
-                val k = 1.9 / (min(frames, t + REACH + 1) - max(0, t - REACH)); val p = pow[t and RING - 1]
+                val k = 1.9 / (min(frames, t + REACH + 1) - max(0, t - REACH)); val p = pow[t and RING - 1]; val most = calm[t / HALF]
                 for (f in 0 until BINS) {
-                    val now = min(p[f] / max((total[f] * k).toFloat(), 1e-16f), 1000f); val x = max(0.98f * g[f] * g[f] * was[f] + 0.02f * max(now - 1, 0f), 0.0031622776f); val w = x / (1 + x)
+                    var noise = max((total[f] * k).toFloat(), 1e-16f); if (known) noise = min(noise, most[f]) else if (t % HALF == 0) most[f] = noise
+                    val now = min(p[f] / noise, 1000f); val x = max(0.98f * g[f] * g[f] * was[f] + 0.02f * max(now - 1, 0f), 0.0031622776f); val w = x / (1 + x)
                     g[f] = min(w * bend(w * now), 1f); was[f] = now; out[f] = max(g[f], 0.12589254f)
                 }
                 each(t, out)
@@ -180,7 +188,7 @@ internal class Cleaning(private val raw: ShortArray, private val from: Int, priv
         }
 
         private fun listen(seconds: Float, much: Float) = both(seconds, much) { t, g, e -> val k = t and RING - 1; val r = yr[k]; val m = yi[k]; val p = pow[k]
-            if (much == 0f) for (b in 0 until 8) { var s = 0f; for (f in 8 + 24 * b until 32 + 24 * b) s += p[f] * g[f] * g[f]; falls[b][t] = dB(s) }
+            if (!known) for (b in 0 until 8) { var s = 0f; for (f in 8 + 24 * b until 32 + 24 * b) s += p[f] * g[f] * g[f]; falls[b][t] = dB(s) }
             var x = 0f; var z = 0f; for (f in 4..240) { val w = e[f] * e[f]; x += (p[f] - 1e-16f) * g[f] * g[f] * w; z += (r[f] * r[f] + m[f] * m[f]) * w }; whole[t] = dB(x); left[t] = dB(z) }
 
         private val first = listen(0.1f, 0f)
@@ -197,19 +205,33 @@ internal class Cleaning(private val raw: ShortArray, private val from: Int, priv
             return if (all.isEmpty()) 0.1f to 0 else -0.6f / all.toFloatArray().apply { sort() }.mark(0.1) to all.size
         }
 
+        /** What sounds for less than eight seconds is the player holding a note, no noise: that is at most 6 dB over what stays for so long. */
+        private fun lasting() {
+            val n = calm.size; val w = min(LONG, n - 1); val e = FloatArray(n - w)
+            for (f in 0 until BINS) { for (i in e.indices) { var v = HUGE; for (k in i..i + w) v = min(v, calm[k][f]); e[i] = v }
+                for (i in 0 until n) { var v = 0f; for (k in max(0, i - w)..min(i, e.size - 1)) v = max(v, e[k]); calm[i][f] = 4 * v } }
+            known = true
+        }
+
+        /** By how many dB the network turned down the loud moments within half a second, at most 6, the loudest counting most; [left] gets that back. */
+        private fun makeup(top: Float, ground: Float): FloatArray {
+            val a = DoubleArray(frames + 1); val b = DoubleArray(frames + 1)
+            for (t in 0 until frames) { val v = whole[t]; val w = 10.0.pow((v - top) / 10.0) * ramp(v - top, -20f, -12f) * ramp(v - ground, 20f, 30f); a[t + 1] = a[t] + w * (v - left[t]).coerceIn(0f, 6f); b[t + 1] = b[t] + w }
+            return FloatArray(frames) { t -> val i = max(0, t - 50); val k = min(frames, t + 51); ((a[k] - a[i]) / max(b[k] - b[i], 1e-9)).toFloat().also { left[t] += it } }
+        }
+
         /** How much of the take comes back in each moment, 0..1: where it is loud and near and yet the network took it, it was the player. */
-        private fun back(much: Float): FloatArray {
-            val s = whole.sortedArray(); val top = s[frames - 1 - min(10, frames / 10)]; val ground = s.mark(0.15)
+        private fun back(much: Float, top: Float, ground: Float): FloatArray {
             val p = FloatArray(frames) { val v = whole[it]; ramp(v - top, -20 + 8 * much, -12 + 6 * much) * ramp(v - ground, 20f, 30f) * ramp(v - left[it], 5f, 10f) }
             val wide = FloatArray(frames) { t -> var m = 0f; for (i in max(0, t - 3)..min(frames - 1, t + 3)) m = max(m, p[i]); m }
             return FloatArray(frames) { t -> val r = max(0, t - 2)..min(frames - 1, t + 2); var m = 0f; for (i in r) m += wide[i]; m / (r.last - r.first + 1) }
         }
 
         fun clean(): ShortArray {
-            first.go(); val (seconds, sure) = ringing(); val much = ramp(seconds, 0.19f, 0.24f) * ramp(sure.toFloat(), 60f, 120f); if (much > 0) listen(seconds, much).go()
-            val p = back(much); val out = ShortArray(n); val tail = FloatArray(HOP)
-            both(seconds, much) { t, g, e -> val k = t and RING - 1; val s = (t - 1) * HOP; val u = p[t]
-                for (f in 0 until BINS) { val w = u * g[f]; a[f] = e[f] * (w * sr[k][f] + (1 - u) * yr[k][f]); c[f] = e[f] * (w * si[k][f] + (1 - u) * yi[k][f]) }; fft.back(a, c)
+            first.go(); val (seconds, sure) = ringing(); val much = ramp(seconds, 0.19f, 0.24f) * ramp(sure.toFloat(), 60f, 120f); lasting(); listen(seconds, much).go()
+            val s = whole.sortedArray(); val top = s[frames - 1 - min(10, frames / 10)]; val ground = s.mark(0.15); val up = makeup(top, ground); val p = back(much, top, ground); val out = ShortArray(n); val tail = FloatArray(HOP)
+            both(seconds, much) { t, g, e -> val k = t and RING - 1; val s = (t - 1) * HOP; val u = p[t]; val o = (1 - u) * 10f.pow(up[t] / 20)
+                for (f in 0 until BINS) { val w = u * g[f]; a[f] = e[f] * (w * sr[k][f] + o * yr[k][f]); c[f] = e[f] * (w * si[k][f] + o * yi[k][f]) }; fft.back(a, c)
                 for (i in 0 until HOP) { if (s + i in 0 until n) out[s + i] = toShort((tail[i] + a[i] * window[i]) / lift); tail[i] = a[HOP + i] * window[HOP + i] } }.go()
             return out
         }

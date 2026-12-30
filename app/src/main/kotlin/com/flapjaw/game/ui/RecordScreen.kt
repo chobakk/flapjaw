@@ -210,7 +210,7 @@ class RecordScreen(g: Game) : GameScreen(g) {
                 n.post { tick(3) }
             }
             else -> { val run = job
-                recorder.start(recordMs(c, r), { if (run == job) took(it) }, { if (run == job) { note = T("rec.fail"); to(landing()); quiet() } }, act.prefs.clean) // quiet: an older take must not start playing into a call
+                recorder.start(recordMs(c, r), { if (run == job) took(it) }, { if (run == job) { if (it != null) took(it) else { note = T("rec.fail"); to(landing()) }; quiet() } }, act.prefs.clean) // quiet: no take must start playing into a call
                 val film = if (headphones()) guide?.takeIf { it.key == c to focus }?.pcm else null; var rolling = false
                 strip.mine = { t -> if (live(t)) talk(recorder.levelAt(t)) else 0f }
                 stage.run(focus, { i, t -> mouth(c, i, t) }) { val t = recorder.positionMs; if (!rolling && t > 0 && film != null && run == job) { rolling = true; player.play(if (t < 40) film else film.copyOfRange(msToSamples(t).coerceAtMost(film.size), film.size)) {} }; loud = if (!live(t)) 0f else talk(recorder.level); meter.jaw = loud; vu.level = loud; say(t); t } }
