@@ -250,8 +250,10 @@
 "lobby.address": "Or this address: {0}",
 "premiere.voices": "Waiting for the last voices…",
 "vote.you": "That's you",
- "set.sound": "Music and sounds",
- "set.sound.more": "The tune in the menus and the button sounds. Films keep their sound.",
+ "set.music": "Music",
+ "set.music.more": "The tune in the menus.",
+ "set.effects": "Button sounds",
+ "set.effects.more": "Taps, the curtain and applause. Films keep their sound.",
  "busy.sound": "Getting the film's sound ready…",
  "card.ears": "With headphones you also hear the film while you record."
 }

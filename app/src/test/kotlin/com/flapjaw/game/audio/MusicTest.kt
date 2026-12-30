@@ -3,6 +3,7 @@
 
 package com.flapjaw.game.audio
 
+import com.flapjaw.game.Prefs
 import com.flapjaw.game.scenes.Tune
 import org.junit.Assert.*
 import org.junit.Before
@@ -59,6 +60,16 @@ class MusicTest {
     }
 
     @Test fun tunesMeetAtTheSamePlaceOfAPhrase() { for (at in listOf(0, 8, 72)) for (from in listOf(0, RATE / 2, 9 * RATE, 83 * RATE + RATE / 2)) { val p = Music.entry(at, from); assertEquals(from % (8 * RATE), p % (8 * RATE)); assertTrue(p in at * RATE until (at + 8) * RATE) } }
+
+    @Test fun musicAndButtonSoundsSwitchApart() {
+        val p = Prefs(ctx); val raw = ctx.getSharedPreferences("flapjaw", 0); fun both() = p.music to p.sound
+        raw.edit().clear().commit(); assertEquals(true to true, both())
+        p.sound = false; assertEquals("the tune plays on", true to false, both())
+        p.music = false; p.sound = true; assertEquals(false to true, both())
+        raw.edit().clear().putBoolean("sound", false).commit(); assertEquals("switched off before 0.2.1", false to false, both())
+        p.sound = true; assertEquals("the tune stays off", false to true, both())
+        raw.edit().clear().commit()
+    }
 
     @Test fun soundsStayAwayFromAnOpenMicrophone() {
         Sfx.load(ctx); waitFor { Sfx.Kind.APPLAUSE.ids.get(0) != 0 }

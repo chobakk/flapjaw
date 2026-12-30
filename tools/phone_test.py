@@ -191,7 +191,7 @@ def home(p):
 
 
 def sound(p):
-    time.sleep(5); p.loud(True, 'the menu tune'); p.press(T('home.settings')); tick = lambda n: n.text.startswith(T('set.sound') + '\n')
+    time.sleep(5); p.loud(True, 'the menu tune'); p.press(T('home.settings')); tick = lambda n: n.text.startswith(T('set.music') + '\n')
     p.press(tick, scroll=True); time.sleep(1.5); p.loud(False, 'the menu with music switched off'); p.press(tick, scroll=True); time.sleep(1.5); p.loud(True, 'the tune switched on again')
     p.sh('input keyevent 3'); time.sleep(2); p.loud(False, 'the phone after leaving the game'); p.sh('am start -W -n %s/com.flapjaw.game.MainActivity' % APP); p.home()
 
