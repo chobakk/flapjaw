@@ -16,11 +16,12 @@ object MediaSound {
      * The first sound track of a video or audio file as app PCM, from its beginning, at most maxMs long (shorter if the
      * file is). null if there is no sound track or it can't be read. Decodes piece by piece; slow, off the main thread.
      */
-    fun load(ctx: Context, uri: Uri, maxMs: Int): ShortArray? {
+    fun load(ctx: Context, uri: Uri, maxMs: Int) = load(maxMs) { it.setDataSource(ctx, uri, null) }
+    fun load(maxMs: Int, open: (MediaExtractor) -> Unit): ShortArray? {
         val ex = MediaExtractor()
         var codec: MediaCodec? = null
         try {
-            ex.setDataSource(ctx, uri, null)
+            open(ex)
             val i = (0 until ex.trackCount).firstOrNull { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME).orEmpty().startsWith("audio/") } ?: return null
             ex.selectTrack(i)
             val f = ex.getTrackFormat(i)
@@ -36,7 +37,7 @@ object MediaSound {
             }
             return sink.finish()
         } catch (e: Exception) { // extractors and codecs throw nearly anything on a broken file
-            Log.w("flapjaw", "can't read sound of $uri", e)
+            Log.w("flapjaw", "can't read sound", e)
             return null
         } finally {
             codec?.release(); ex.release()

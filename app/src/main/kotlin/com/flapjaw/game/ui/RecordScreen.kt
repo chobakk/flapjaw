@@ -93,7 +93,7 @@ class RecordScreen(g: Game) : GameScreen(g) {
     }
     override val music get() = step == Step.GATE || step == Step.CARD || step == Step.WAIT
 
-    /** The film as it sounds before anyone has recorded: its own noises, and everyone mumbling their lines but [without]. */
+    /** The film as it sounds before anyone has recorded: its own noises, and everyone talking but [without]. */
     private class Guide(val key: Any, val pcm: ShortArray)
     private var guide: Guide? = null
     /** Made on the page before it's needed. [then] gets null when it can't be made; the picture runs without sound then. */
@@ -101,7 +101,8 @@ class RecordScreen(g: Game) : GameScreen(g) {
         StagePicture.warm(act, c)
         val key = c to without; guide?.takeIf { it.key == key }?.let { return then(it.pcm) }
         val own = part
-        Work.run({ val bed = Bed.of(act, c); Mixer.mix(bed.size, c.roles.asSequence().mapIndexedNotNull { i, r -> if (i == without) null else Mumble.voice(r, c.lengthMs, i + 1) }) { bed } }, { part === own && guide?.key != key }) { pcm ->
+        Work.run({ val kept = Talk.kept(act, c)
+            Mixer.mix(msToSamples(c.lengthMs), c.roles.indices.asSequence().filter { it != without && it !in kept }.map { Talk.orMumble(act, c, it) }) { Talk.bed(act, c, kept.keys, if (without < 0) emptySet() else setOf(without)) } }, { part === own && guide?.key != key }) { pcm ->
             if (pcm != null) guide = Guide(key, pcm); then(guide?.takeIf { it.key == key }?.pcm) }
     }
     /** The film's own voices as waves. They also move the mouths in the picture, so that picture, sound and wave say the same. */

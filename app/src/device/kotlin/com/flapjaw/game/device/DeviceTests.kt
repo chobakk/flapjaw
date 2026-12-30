@@ -391,11 +391,14 @@ class DeviceTests : Instrumentation() {
     private fun pack() {
         must(made.isNotEmpty()) { "nothing imported" }
         for ((name, clip) in made.toList()) {
-            val (f, t) = timed { ClipStore.pack(app, clip) }; val kept = File(app.cacheDir, "kept.flap"); f.copyTo(kept, true)
+            fun talking(c: Clip) = Talk.kept(app, c).keys.let { if (it.isEmpty()) null else Talk.bed(app, c, it, emptySet()) }
+            val said = talking(clip); val (f, t) = timed { ClipStore.pack(app, clip) }; val kept = File(app.cacheDir, "kept.flap"); f.copyTo(kept, true)
             must(ClipStore.install(app, kept)?.id == clip.id) { "$name: a clip we have is not found again" }
             ClipStore.delete(app, clip.id); must(ClipStore.get(app, clip.id) == null) { "$name: not deleted" }
             val (back, u) = timed { ClipStore.install(app, kept) }; must(back != null && back.id == clip.id && back.roles.size == 2 && back.lengthMs == clip.lengthMs) { "$name: not installed" }
             say("  pack $name: ${kept.length() / 1024} KB, packed in $t ms, installed in $u ms"); near("$name: bed after the trip", Bed.of(app, back!!).size, msToSamples(clip.lengthMs), 0); made[name] = back
+            val heard = talking(back); must((said == null) == (heard == null)) { "$name: its own voices are lost" }
+            if (said != null && heard != null) { val (off, like) = lag(said, heard, 4800); say("  its own voices after the trip: $off samples late, alike $like"); must(abs(off) < 960) { "$name: its own voices moved" } }
         }
         val junk = File(app.cacheDir, "junk.flap").apply { writeBytes(ByteArray(5000) { it.toByte() }) }; must(ClipStore.install(app, junk) == null) { "junk got in" }
     }

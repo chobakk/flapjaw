@@ -46,6 +46,18 @@ class ClipStoreTest {
         val (a, b) = Waves.of(ctx, back); assertTrue(a[50] > .9f && a[125] == 0f && a[10] == 0f); assertTrue("a soft voice is as tall", b[125] > .9f && b[50] == 0f)
         assertEquals("nothing but digits counts", listOf(0f, 1f, 0f), Waves.read("xf\u0660").toList()); assertEquals(251, ClipJson.read(ClipJson.write(d.copy(voice = "f".repeat(9999)), "x")).second.voice.length)
     }
+    /** The original sound travels behind the zip, where the versions that refuse a fourth file don't look. */
+    @Test fun theOriginalSoundTravelsAlong() {
+        val c = made(); val dir = c.dir!!; val tone = ShortArray(msToSamples(5000)) { i -> if (i / 48 in 500..1500) (9000 * Math.sin(i / 20.0)).toInt().toShort() else 0 }; Pcm.write(File(dir, "voice.pcm"), tone); Pcm.write(File(dir, "mix.pcm"), tone)
+        var sent: ShortArray? = null; ClipStore.sound = { x, f, _ -> sent = x; f.writeText("original") }
+        val pack = File.createTempFile("copy", ".flap"); try { ClipStore.pack(ctx, c).copyTo(pack, true) } finally { ClipStore.sound = MediaKit::writeSound }; assertArrayEquals(tone, sent)
+        val names = ArrayList<String>(); ZipInputStream(pack.inputStream().buffered()).use { z -> while (true) names += (z.nextEntry ?: break).name }; assertEquals("what older versions see", listOf("clip.json", "video.mp4", "bed.m4a"), names)
+        ClipStore.delete(ctx, c.id); val back = ClipStore.install(ctx, pack)!!; assertEquals("original", File(back.dir, "talk.m4a").readText()); assertFalse(File(back.dir, "mix.pcm").exists())
+        val again = File.createTempFile("copy", ".flap"); ClipStore.pack(ctx, back).copyTo(again, true); assertArrayEquals("and on to the next phone", pack.readBytes().takeLast(16).toByteArray(), again.readBytes().takeLast(16).toByteArray())
+        assertEquals("also after an edit", "original", File(ClipStore.save(ctx, back.id, d.copy(title = "Stew"), null).dir, "talk.m4a").readText())
+        // A length that can't be true is no sound, and the film is still one
+        ClipStore.delete(ctx, ClipStore.videos(ctx).single().id); for (n in listOf(-1, 0, Int.MAX_VALUE)) { val f = zip(json("odd$n".replace("-", "x")), video, bed); f.appendBytes(java.nio.ByteBuffer.allocate(8).putInt(n).putInt(0x464A5441).array()); assertFalse(File(ClipStore.install(ctx, f)!!.dir, "talk.m4a").exists()) }
+    }
     @Test fun strangersCannotReplaceMyClip() {
         val c = made(); val got = ClipStore.install(ctx, zip(json(c.id, d.copy(title = "Evil")), video, bed)); assertEquals("Soup", got!!.title); assertEquals("bed one", File(got.dir, "bed.m4a").readText())
     }

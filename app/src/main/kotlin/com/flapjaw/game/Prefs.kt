@@ -17,6 +17,10 @@ class Prefs(ctx: Context) {
     var sound: Boolean
         get() = p.getBoolean("sound", true)
         set(v) = p.edit().putBoolean("music", music).putBoolean("sound", v).apply() // else the music would follow until its own switch is used
+    /** Characters speak in films until somebody dubs them; else they mumble. */
+    var talk: Boolean
+        get() = p.getBoolean("talk", true)
+        set(v) = p.edit().putBoolean("talk", v).apply()
     var name: String
         get() = p.getString("name", "")!!
         set(v) = p.edit().putString("name", v).apply()

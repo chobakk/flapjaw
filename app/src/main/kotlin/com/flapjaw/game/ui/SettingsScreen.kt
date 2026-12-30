@@ -26,6 +26,7 @@ class SettingsScreen(act: MainActivity) : Screen(act) {
         panel(title(T("set.language"), 28), button(Lang.name(T.code), C.MUSTARD, 26) { act.go(LanguageScreen(act)) }, gap = 10),
         toggle(T("set.music"), T("set.music.more"), act.prefs.music) { act.music(it) },
         toggle(T("set.sound"), T("set.sound.more"), act.prefs.sound) { act.prefs.sound = it; Sfx.load(act) },
+        toggle(T("set.talk"), T("set.talk.more"), act.prefs.talk) { act.prefs.talk = it },
         panel(title(T("set.mic"), 28), text(T("set.mic.why")), button(T("set.mic.open"), C.PINK) { act.go(MicScreen(act)) }, gap = 10),
         button(T("about.title"), C.VELVET, 24) { act.go(AboutScreen(act)) }, pad = 0, gap = 14))
 }

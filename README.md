@@ -4,6 +4,8 @@ A dubbing party game for Android. Watch a short film with no sound, give the cha
 
 Players can dub **their own videos** too: pick one, and the phone finds the best scenes, tells the people apart, takes out their voices and makes a film to play, all offline.
 
+**Films talk** the first time you watch them, and so do roles nobody records: a video with its original sound, the built-in films with the voices in `assets/talk/<fa|en>/<film>/<role>.m4a` or `.ogg`. What has no voice mumbles (`audio/Talk.kt`).
+
 After each take a needle shows how well the **timing** sat on the original line, whatever was said and however loud; the best of the round is named beside the votes. How it is measured is in `audio/Timing.kt`, and `./build.sh test TimingTest` prints what made and real speech gets.
 
 Every finished film, with everyone's voices in it, can be **saved to the gallery** as a video and sent on from there.
