@@ -71,8 +71,8 @@ class BigTextTest {
                 press(T("review.fx.n", 3)); look("$n-booth"); act.top!!.backPressed(); settle()
                 press(T("review.send")); settle()
             }
-            look("$n-premiere"); (act.top as PremiereScreen).finished(); look("$n-credits"); s.openVoting(); look("$n-vote-gate")
-            press(T("gate.go", (act.top as VoteScreen).voter!!.name)); look("$n-vote")
+            look("$n-premiere"); (act.top as PremiereScreen).finished(); look("$n-credits"); s.openVoting()
+            look("$n-vote")
             s.poke { it.copy(voted = listOf(1, 2, 3, 4)) }; look("$n-votes-in"); s.poke { it.copy(phase = Phase.RESULTS, tally = mapOf(it.films[0].parts[0].id to 3)) }; repeat(80) { ShadowLooper.idleMainLooper(60, TimeUnit.MILLISECONDS) }; look("$n-results")
             s.poke { it.copy(phase = Phase.FINAL, players = it.players.map { p -> p.copy(score = 3) }) }; look("$n-final"); act.top!!.backPressed(); look("$n-leave"); act.home()
         }

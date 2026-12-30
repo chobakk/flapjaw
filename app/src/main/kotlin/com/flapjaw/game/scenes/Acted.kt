@@ -70,6 +70,8 @@ object Stills {
     @Synchronized fun reel(id: String): Reel? { val a = assets ?: return null
         return reels.getOrPut(id) { try { val l = a.open("films/$id/marks.txt").bufferedReader().use { it.readLines() }.filter { it.isNotBlank() }.map { it.split(' ') }
             Reel(IntArray(l.size) { l[it][0].toInt() }, Array(l.size) { i -> FloatArray(l[i].size - 1) { l[i][it + 1].toFloatOrNull()?.div(1000) ?: Float.NaN } }) } catch (e: java.io.IOException) { null } } }
+    /** The head of a role, cut out of one of the photos: films/ID/rN.webp. */
+    fun head(id: String, role: Int): Bitmap? = try { assets?.open("films/$id/r$role.webp")?.use { BitmapFactory.decodeStream(it) } } catch (e: java.io.IOException) { null }
     fun has(id: String, i: Int) = synchronized(kept) { "$id/$i" in kept }
     fun photo(id: String, i: Int): Bitmap? { val a = assets ?: return null; val k = "$id/$i"
         synchronized(kept) { kept[k] }?.let { return it }

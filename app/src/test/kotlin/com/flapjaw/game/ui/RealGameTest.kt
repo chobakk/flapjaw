@@ -63,7 +63,7 @@ class RealGameTest {
             }
             shot("$m-$round-5-credits"); tap("premiere.vote"); until("vote") { act.top is VoteScreen }
             while (s.state.phase == Phase.VOTING) {
-                val v = (act.top as VoteScreen).voter!!; if (all().any { it is TextView && it.text.toString() == T("gate.go", v.name) }) tap("gate.go", v.name)
+                val v = (act.top as VoteScreen).voter!!
                 val pick = s.state.votesFor(v.id).first(); if (s.state.voted.isEmpty()) shot("$m-$round-6-vote")
                 val who = s.state.player(s.state.part(pick)!!.playerId)!!.name
                 all().first { it is ViewGroup && it.isShown && it.hasOnClickListeners() && all(it).any { t -> t is TextView && t.text.toString() == who } }.performClick(); tap("vote.go", who)

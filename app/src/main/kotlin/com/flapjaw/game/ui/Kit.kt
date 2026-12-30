@@ -288,13 +288,14 @@ abstract class Screen(val act: MainActivity) {
     open fun backPressed() = false
 
     // ---- building blocks ----
-    fun column(vararg v: View, gap: Int = 14, pad: Int = 20): LinearLayout = LinearLayout(act).apply {
+    /** What is null is left out. */
+    fun column(vararg v: View?, gap: Int = 14, pad: Int = 20): LinearLayout = LinearLayout(act).apply {
         orientation = LinearLayout.VERTICAL; val p = act.dp(pad); setPadding(p, p, p, p); clipChildren = false; clipToPadding = false
-        v.forEachIndexed { i, x -> addView(x, (x.layoutParams as? LinearLayout.LayoutParams ?: LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)).apply { if (i > 0) topMargin = act.dp(gap) }) }
+        v.filterNotNull().forEachIndexed { i, x -> addView(x, (x.layoutParams as? LinearLayout.LayoutParams ?: LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)).apply { if (i > 0) topMargin = act.dp(gap) }) }
     }
-    fun row(vararg v: View, gap: Int = 10, even: Boolean = false): LinearLayout = LinearLayout(act).apply {
+    fun row(vararg v: View?, gap: Int = 10, even: Boolean = false): LinearLayout = LinearLayout(act).apply {
         setGravity(Gravity.CENTER_VERTICAL); clipChildren = false; clipToPadding = false
-        v.forEachIndexed { i, x -> addView(x, (x.layoutParams as? LinearLayout.LayoutParams ?: LinearLayout.LayoutParams(if (even) 0 else WRAP_CONTENT, WRAP_CONTENT, if (even) 1f else 0f)).apply { if (i > 0) marginStart = act.dp(gap) }) }
+        v.filterNotNull().forEachIndexed { i, x -> addView(x, (x.layoutParams as? LinearLayout.LayoutParams ?: LinearLayout.LayoutParams(if (even) 0 else WRAP_CONTENT, WRAP_CONTENT, if (even) 1f else 0f)).apply { if (i > 0) marginStart = act.dp(gap) }) }
     }
     fun scroll(v: View): ScrollView = ScrollView(act).trimmed(up = true).apply { isFillViewport = true; isVerticalScrollBarEnabled = false; isVerticalFadingEdgeEnabled = true; setFadingEdgeLength(act.dp(22)); addView(v) }
     fun <V : View> V.size(w: Int = MATCH_PARENT, h: Int = WRAP_CONTENT, weight: Float = 0f): V = apply {
@@ -313,12 +314,13 @@ abstract class Screen(val act: MainActivity) {
         text = s; typeface = if (bold) Fonts.bold(act) else Fonts.body(act); setTextColor(color); setTextSize(TypedValue.COMPLEX_UNIT_SP, sp.toFloat()); textAlignment = View.TEXT_ALIGNMENT_VIEW_START
     }
     /** Ticket button. Use one fill == C.INK button per screen for the main action: it turns to gold, large ones with bulbs around them. The rest C.WHITE. */
-    fun button(label: String, fill: Int = C.WHITE, sp: Int = 22, enabled: Boolean = true, sound: Sfx.Kind? = Sfx.Kind.TAP, onTap: () -> Unit): Button = Button(act).apply {
+    fun button(label: String, fill: Int = C.WHITE, sp: Int = 22, enabled: Boolean = true, sound: Sfx.Kind? = Sfx.Kind.TAP, icon: Int = -1, onTap: () -> Unit): Button = Button(act).apply {
         val main = fill == C.INK; val grand = main && sp >= 24
         text = label; setAllCaps(false); typeface = Fonts.display(act); setTextSize(TypedValue.COMPLEX_UNIT_SP, sp.toFloat()); includeFontPadding = false; setLineSpacing(0f, 0.9f)
         setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()), intArrayOf(0xFFD9CFE8.toInt(), if (main || bright(fill)) C.INK else C.PAPER))); background = Ticket(if (main) C.MUSTARD else fill, act.dp(1).toFloat(), if (grand) 5f else 4f, if (grand) 11f else 8f, grand, act.moves() && enabled); stateListAnimator = null
         val h = act.dp(if (grand) 66 else 56); minHeight = h; minimumHeight = h
         if (grand) setPadding(act.dp(20), act.dp(13), act.dp(20), act.dp(17)) else setPadding(act.dp(18), act.dp(8), act.dp(18), act.dp(12))
+        if (icon >= 0) sign(icon, if (grand) 32 else 26)
         isEnabled = enabled
         isSoundEffectsEnabled = false; setOnClickListener { sound?.let(Sfx::play); buzz(); onTap() }; springy()
     }
@@ -333,17 +335,34 @@ abstract class Screen(val act: MainActivity) {
         })
     }
     /** Ticket-shaped panel for grouped content. */
-    fun panel(vararg v: View, fill: Int = C.WHITE, gap: Int = 8): LinearLayout = column(*v, gap = gap, pad = 16).apply { background = Ticket(fill, act.dp(1).toFloat()); setPadding(paddingLeft, paddingTop, paddingRight, paddingBottom + act.dp(2)); springy() }
+    fun panel(vararg v: View?, fill: Int = C.WHITE, gap: Int = 8): LinearLayout = column(*v, gap = gap, pad = 16).apply { background = Ticket(fill, act.dp(1).toFloat()); setPadding(paddingLeft, paddingTop, paddingRight, paddingBottom + act.dp(2)); springy() }
     /** Pick one of a few options; the chosen one is lit. */
     fun choice(labels: List<String>, selected: Int, onPick: (Int) -> Unit): LinearLayout =
         row(*labels.mapIndexed { i, l -> button(l, if (i == selected) C.MUSTARD else C.VELVET, 17, sound = Sfx.Kind.TOGGLE) { onPick(i) }.apply {
             isSelected = i == selected; setPadding(act.dp(6), act.dp(8), act.dp(6), act.dp(12))
             wholeWords(textSize, (act.resources.displayMetrics.widthPixels - act.dp(40)) / labels.size - act.dp(21))
         } }.toTypedArray(), gap = 8, even = true)
+    /** A sign beside the words, in their colour, or [above] them. */
+    fun Button.sign(kind: Int, size: Int = 26, above: Boolean = false): Button = apply {
+        val g = Glyph(kind, currentTextColor.let { if (isEnabled) it else C.INK }, act.dp(1).toFloat(), size.toFloat(), 0f); compoundDrawablePadding = act.dp(if (above) 4 else 10)
+        if (above) setCompoundDrawablesRelativeWithIntrinsicBounds(null, g, null, null) else setCompoundDrawablesRelativeWithIntrinsicBounds(g, null, null, null)
+    }
     /** A sign instead of words, in a box of fixed size; so it doesn't grow with the text size. */
-    fun Button.glyph(label: String, size: Int = 22): Button = apply { contentDescription = label; setTextSize(TypedValue.COMPLEX_UNIT_DIP, size.toFloat()); setPadding(0, 0, 0, act.dp(4)) }
-    fun back(): View = button(if (T.rtl) "→" else "←", sound = null) { act.onBackPressed() }.glyph(T("app.back")).size(56, 56)
+    fun icon(kind: Int, label: String, fill: Int = C.WHITE, enabled: Boolean = true, size: Float = 22f, sound: Sfx.Kind? = Sfx.Kind.TAP, onTap: () -> Unit): Button = button("", fill, enabled = enabled, sound = sound, onTap = onTap).apply {
+        contentDescription = label; minWidth = 0; minimumWidth = 0; setPadding(0, 0, 0, 0); foreground = Glyph(kind, if (fill == C.INK || bright(fill)) C.INK else C.PAPER, act.dp(1).toFloat(), size) }.size(56, 56)
+    fun back(): View = icon(Glyph.BACK, T("app.back"), size = 26f, sound = null) { act.onBackPressed() }
     /** Back arrow plus title. */
     fun bar(s: String): View = row(back(), title(s, 34).stretch(), gap = 14)
-    fun toast(s: String) = Toast.makeText(act, s, Toast.LENGTH_LONG).show()
+    /** The mascot says something short. It stays when the page changes, and a tap sends it away. */
+    fun toast(s: String) {
+        if (!act.front) return Toast.makeText(act, s, Toast.LENGTH_LONG).show()
+        val host = act.root.parent as ViewGroup; host.findViewWithTag("toast")?.let { host.removeView(it) }
+        val v = row(PuppetView(act, C.TOMATO, 1, spot = false).apply { jaw = 0.8f }.size(44, 44), text(s, 16, C.PAPER, bold = true).stretch(), gap = 8).apply {
+            tag = "toast"; background = Ticket(C.VELVET, act.dp(1).toFloat(), 4f); setPadding(act.dp(12), act.dp(10), act.dp(16), act.dp(14)); layoutDirection = act.root.layoutDirection; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        fun gone() { if (v.parent != null) host.removeView(v) }
+        v.setOnClickListener { gone() }; v.postDelayed({ if (!act.moves()) gone() else v.animate().alpha(0f).setStartDelay(0).setDuration(200).withEndAction { gone() } }, 3500)
+        // Above the main action of a page, which stays in reach
+        host.addView(v, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM).apply { val m = act.dp(20); setMargins(m, m, m, act.dp(24 + 84)) })
+        if (act.moves()) { v.translationY = act.dp(24).toFloat(); v.alpha = 0f; v.animate().translationY(0f).alpha(1f).setDuration(260).setInterpolator(OvershootInterpolator()) }
+    }
 }

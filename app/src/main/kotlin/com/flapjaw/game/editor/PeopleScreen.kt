@@ -51,17 +51,17 @@ class PeopleScreen(act: MainActivity, id: String, private val other: (() -> Unit
         val undo = if (edit.canUndo) icon(Glyph.UNDO, T("editor.undo")) { hush(); edit.undo(); refresh() } else null
         val silent = d.roles.map { it.cues } == OwnVideo.turns(d.lengthMs, d.roles.size).map { it.cues }
         val people = d.roles.mapIndexed { i, r -> card(i, r, pics) }
-        val number = panel(row(text(T("own.count"), 18, bold = true).stretch(), sign("−", T("editor.people_less")) { recount(d.roles.size - 1) }.usable(d.roles.size > 1),
-            title(T.count(d.roles.size), 30), sign("+", T("editor.people_more")) { recount(d.roles.size + 1) }.usable(d.roles.size < MAX_ROLES), gap = 12), text(T("own.count_note"), 15), gap = 6)
+        val number = panel(row(text(T("own.count"), 18, bold = true).stretch(), icon(Glyph.MINUS, T("editor.people_less")) { recount(d.roles.size - 1) }.usable(d.roles.size > 1),
+            title(T.count(d.roles.size), 30), icon(Glyph.PLUS, T("editor.people_more")) { recount(d.roles.size + 1) }.usable(d.roles.size < MAX_ROLES), gap = 12), text(T("own.count_note"), 15), gap = 6)
         val name = panel(text(T("editor.title_label"), 17, bold = true), input(T("editor.title_hint"), d.title, TITLE_LEN) { v -> edit.set(edit.now.copy(title = v), "title") }, gap = 6)
         val hear = button(T("own.hear"), sp = 18) {}; hear.setOnClickListener { listen(hear, { hear.text = T("editor.stop") }, { hear.text = T("own.hear") }) { mix -> under(mix) } }
         // Without a refresh, which would jump to the top
         val old = panel(toggle(T("own.hush"), T("own.hush_note"), d.hush) { hush(); edit.set(edit.now.copy(hush = it)) }, hear, gap = 8)
         val more = listOfNotNull(other?.let { go -> button(T("own.other"), sp = 18) { if (tidied() == saved) go() else keepThen(true) { go() } } }, button(T("own.fix"), sp = 18) { keepThen { act.replace(EditorScreen(act, it)) } })
         val game = act.session
-        val foot = if (game != null) button(T("own.use"), C.INK, 28) { keepThen { film ->
-                game.setRules(game.state.rules.copy(clipIds = listOf(film))); while (act.top !is LobbyScreen && act.top !is HomeScreen) act.back() } }
-            else column(button(T("own.play"), C.INK, 30) { keepThen { OwnVideo.play(act, it) } }, button(T("own.room"), sp = 18) { keepThen { act.go(OpenRoomScreen(act, it)) } }, pad = 0, gap = 8)
+        val foot = if (game != null) button(T("own.use"), C.INK, 28, icon = Glyph.PLAY) { keepThen { film ->
+                game.setRules(game.state.rules.copy(rounds = 1, clipIds = listOf(film))); while (act.top !is LobbyScreen && act.top !is HomeScreen) act.back() } }
+            else column(button(T("own.play"), C.INK, 30, icon = Glyph.MIC) { keepThen { OwnVideo.play(act, it) } }, button(T("own.room"), sp = 18, icon = Glyph.DOOR) { keepThen { act.go(OpenRoomScreen(act, it)) } }, pad = 0, gap = 8)
         val head = bar(T("own.cast")).also { b -> if (undo != null) (b as android.widget.LinearLayout).addView(undo) }
         return page(if (front) column(head, onStage { View(act) }.size(h = 170), pad = 0, gap = 0) else head, column(text(T(if (silent) "own.silent" else "own.cast_note"), 17, bold = true), *people.toTypedArray(), number, old, name, row(*more.toTypedArray(), gap = 8, even = true).snug().sameHeight(), pad = 0, gap = 14), foot).also { pictures(pics) }
     }
@@ -69,13 +69,13 @@ class PeopleScreen(act: MainActivity, id: String, private val other: (() -> Unit
 
     private fun card(i: Int, r: Role, pics: ArrayList<Pair<Int, ImageView>>): View {
         val long = r.cues.maxByOrNull { it.endMs - it.startMs }; val at = long?.let { (it.startMs + it.endMs) / 2 } ?: 0
-        val pic = still(faces[at], portrait = true); if (at !in faces) pics += at to pic
+        val pic = still(faces[at], portrait = true).framed(r.color); if (at !in faces) pics += at to pic
         val hear = icon(Glyph.PLAY, T("own.listen", r.name)) {}; fun mark(kind: Int, s: String) { hear.foreground = Glyph(kind, C.INK, act.dp(1).toFloat()); hear.contentDescription = s }
         hear.setOnClickListener { listen(hear, { mark(Glyph.PAUSE, T("editor.stop")) }, { mark(Glyph.PLAY, T("own.listen", edit.now.roles.getOrNull(i)?.name ?: "")) }, i) { Voices.sample(it, edit.now.roles[i].cues) } }
-        val face = FrameLayout(act).apply { addView(pic, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER)); addView(hear, FrameLayout.LayoutParams(act.dp(48), act.dp(48), Gravity.BOTTOM or Gravity.END)) }.size(132)
-        val same = if (edit.now.roles.size < 2) null else button(T("own.same"), sp = 17) { same(i) }.apply { contentDescription = T("editor.merge_with", r.name) }.snug()
+        val face = FrameLayout(act).apply { addView(pic, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER)); addView(hear, FrameLayout.LayoutParams(act.dp(52), act.dp(52), Gravity.CENTER)) }.size(if (wordy) 110 else 148)
+        val same = if (edit.now.roles.size < 2) null else button(T("own.same"), C.VELVET, 15) { same(i) }.apply { contentDescription = T("editor.merge_with", r.name); minHeight = act.dp(48); minimumHeight = act.dp(48); setPadding(act.dp(10), act.dp(4), act.dp(12), act.dp(8)); sign(Glyph.LINK, 18); compoundDrawablePadding = act.dp(6); layoutParams = android.widget.LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.END } }
         val name = input(T("editor.name"), r.name, NAME_LEN) { v -> edit.set(edit.now.withRole(i) { it.copy(name = v) }, "name$i") }
-        return panel(*listOfNotNull(row(face, column(name, TalkStrip(act, listOf(r.cues), edit.now.lengthMs, listOf(r.color)), pad = 0, gap = 8).stretch(), gap = 10), same).toTypedArray(), fill = r.color, gap = 10)
+        return owned(panel(row(face, column(name, TalkStrip(act, listOf(r.cues), edit.now.lengthMs, listOf(r.color)), same, pad = 0, gap = 8).stretch(), gap = 12)).apply { setPadding(act.dp(14), act.dp(12), act.dp(14), act.dp(16)) }, r.color)
     }
 
     /** The moment of each person's longest line: whoever is in the picture then is mostly the one who talks. */

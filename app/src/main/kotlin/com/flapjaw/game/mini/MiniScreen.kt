@@ -21,6 +21,7 @@ import com.flapjaw.game.T
 import com.flapjaw.game.play.Session
 import com.flapjaw.game.play.localPlayers
 import com.flapjaw.game.ui.C
+import com.flapjaw.game.ui.Glyph
 import com.flapjaw.game.ui.Screen
 import com.flapjaw.game.ui.Ticket
 import com.flapjaw.game.ui.dp
@@ -158,7 +159,7 @@ class MiniScreen(act: MainActivity, private val session: Session) : Screen(act) 
 
     private fun header(g: String?): View = (bar(T(if (g == null) "mini.title" else "mini.$g.name")) as LinearLayout).apply {
         (getChildAt(1) as TextView).textSize = 28f
-        if (g != null) addView(button("?", if (help) C.INK else C.WHITE) { help = !help; refresh() }.apply { contentDescription = T("mini.help") }.size(56, 56))
+        if (g != null) addView(icon(Glyph.QUESTION, T("mini.help"), if (help) C.INK else C.WHITE) { help = !help; refresh() })
     }
 
     // ---- shared pieces ----
@@ -302,7 +303,7 @@ class MiniScreen(act: MainActivity, private val session: Session) : Screen(act) 
         for ((i, x) in t.seats.withIndex()) {
             val row = i / cols; val inRow = if (row == rows - 1) n - row * cols else cols
             val cx = w / 2 + (i % cols - (inRow - 1) / 2f) * cw; val top = dh + row * ch
-            if (x.id == t.turn) art.panel(c, cx - cw / 2 + 3 * u, top + u, cx + cw / 2 - 4 * u, top + ch - 5 * u, C.WHITE)
+            if (x.id == t.turn) art.panel(c, cx - cw / 2 + 3 * u, top + u, cx + cw / 2 - 4 * u, top + ch - 5 * u, 0xFF35B596.toInt())
             val ph = minOf(24 * u, ch * 0.24f); val hh = minOf(ch - ph - 22 * u, 130 * u, cw * 0.95f)
             hand(i, x.v, cx, top + (ch - ph) / 2, hh, cw - 20 * u, false)
             val py = top + ch - ph / 2 - 8 * u; val pw = minOf(cw - ph - 10 * u, 170 * u)
@@ -396,12 +397,12 @@ class MiniScreen(act: MainActivity, private val session: Session) : Screen(act) 
 
         // Everyone's score so far, the house last
         val n = t.seats.size + 1; val rows = (n + 1) / 2; val rh = minOf((h - top - 26 * u) / rows, 38 * u); val cw = w / 2
-        art.text(c, T("mini.dice.pot", t.up.firstOrNull() ?: 0), w / 2, top + 13 * u, 20 * u, maxW = w)
+        art.text(c, T("mini.dice.pot", t.up.firstOrNull() ?: 0), w / 2, top + 13 * u, 20 * u, C.PAPER, w)
         for (i in 0 until n) {
             val x = t.seats.getOrNull(i); val y = top + 26 * u + (i / 2 + 0.5f) * rh; val cx = cw * (i % 2) + cw / 2; val ph = minOf(26 * u, rh * 0.78f)
             val score = if (x == null) t.house.takeIf { it.size == 3 && house && !tumbling } else x.v.takeIf { it.size == 3 && !(tumbling && x === rolled) }
             art.plate(c, if (x == null) T("mini.house") else name(x.id), cx - 10 * u, y, cw - 72 * u, ph, if (x == null) C.WHITE else paintOf(x.id))
-            if (score != null) art.text(c, "${MiniRules.diceScore(score)}", cx + cw / 2 - 26 * u, y, ph * 0.95f)
+            if (score != null) art.text(c, "${MiniRules.diceScore(score)}", cx + cw / 2 - 26 * u, y, ph * 0.95f, C.PAPER)
             if (!t.on && !moving && (x?.won ?: 0) > 0) art.symbol(c, 3, cx - cw / 2 + 12 * u, y, 11 * u)
         }
     }

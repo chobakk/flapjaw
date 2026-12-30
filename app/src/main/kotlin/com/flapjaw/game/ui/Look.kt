@@ -131,7 +131,8 @@ object Puppet {
     private fun Canvas.line(vararg v: Float, w: Float = 3f, color: Int = C.INK) { p.style = Paint.Style.STROKE; p.strokeWidth = w; p.color = color; drawLines(v, p) }
 
     /** [kind] 0..7 changes the headgear so faces differ without colour. [look] -1..1 moves the eyes. The photos come in each kind's own colour; [color] tells the mascot from player 2. */
-    fun draw(c: Canvas, x: Float, y: Float, size: Float, color: Int, kind: Int, jaw: Float, look: Float = 0f, blink: Boolean = false) {
+    fun draw(c: Canvas, x: Float, y: Float, size: Float, color: Int, kind: Int, jaw: Float, look: Float = 0f, blink: Boolean = false, shade: ColorFilter? = null) {
+        photo.colorFilter = shade
         val b = sheet(if (kind == 1 && color == C.TOMATO) 8 else kind and 7)
         if (b != null) {
             val k = size * 1.28f / HEAD; val l = x - size * .14f; val t = y - size * .13f; val j = (jaw * 5 + .5f).toInt().coerceIn(0, 5)
@@ -208,7 +209,7 @@ class PuppetView(ctx: Context, private val color: Int, private val kind: Int, ch
     }
     override fun onDraw(c: Canvas) {
         val t = if (moves) SystemClock.uptimeMillis() / 1000f + kind * 0.7f else kind * 0.7f + 0.35f
-        val open = if (chatter) chat(t) else jaw
+        val open = if (chatter) babble(t) else jaw
         val box = minOf(minOf(width, height).toFloat(), if (framed) 240 * u else 900 * u); val x = width / 2f; val y = height / 2f; val hop = if (chatter && moves) open * box * 0.02f else 0f
         if (framed) {
             val r = box / 2 - 4 * u
@@ -220,9 +221,9 @@ class PuppetView(ctx: Context, private val color: Int, private val kind: Int, ch
         Puppet.draw(c, x - s / 2, y - s * 0.51f - hop, s, color, kind, open, if (chatter) sin(t * 0.9f) else 0f, chatter && t % 3.7f < 0.13f)
         if (chatter && moves) postInvalidateOnAnimation()
     }
-    /** Bursts of talk with rests between, so it does not look like a machine. */
-    private fun chat(t: Float) = if (sin(t * 1.1f) + sin(t * 2.7f) > -0.5f) abs(sin(t * 7.3f) * 0.8f + sin(t * 11f) * 0.2f) else 0f
 }
+/** Bursts of talk with rests between, so it does not look like a machine. */
+fun babble(t: Float) = if (sin(t * 1.1f) + sin(t * 2.7f) > -0.5f) abs(sin(t * 7.3f) * 0.8f + sin(t * 11f) * 0.2f) else 0f
 
 val Player.kind get() = maxOf(0, C.PLAYERS.indexOf(color))
 fun Screen.face(p: Player, chatter: Boolean = false, spot: Boolean? = null) = PuppetView(act, p.color, p.kind, chatter, spot)
@@ -336,7 +337,10 @@ private class TickBox(ctx: Context) : Drawn() {
 /** A yes/no rule with a line under it saying what it does. */
 fun Screen.toggle(label: String, note: String, on: Boolean, onChange: (Boolean) -> Unit): View = CheckBox(act).apply {
     val s = SpannableStringBuilder(label).append("\n").append(note)
-    s.setSpan(android.text.style.RelativeSizeSpan(1.18f), 0, label.length, 0)
+    val face = Fonts.display(act); s.setSpan(object : android.text.style.MetricAffectingSpan() {
+        override fun updateMeasureState(p: TextPaint) { p.typeface = face; p.textSize *= 25 / 16f }
+        override fun updateDrawState(p: TextPaint) = updateMeasureState(p)
+    }, 0, label.length, 0)
     text = s; typeface = Fonts.body(act); textSize = 16f; setTextColor(C.INK); isChecked = on; gravity = Gravity.CENTER_VERTICAL; textAlignment = View.TEXT_ALIGNMENT_VIEW_START
     background = Ticket(C.WHITE, act.dp(1).toFloat()); buttonDrawable = null; setPadding(act.dp(16), act.dp(12), act.dp(14), act.dp(16)); compoundDrawablePadding = act.dp(14)
     setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, TickBox(act), null)
@@ -386,8 +390,8 @@ fun Screen.tag(s: String, fill: Int = C.WHITE, sp: Int = 16): TextView = text(s,
     background = Ticket(fill, act.dp(1).toFloat(), 2.5f, 5f); setPadding(act.dp(12), act.dp(4), act.dp(12), act.dp(7))
 }
 
-fun Screen.square(glyph: String, label: String, fill: Int = C.WHITE, enabled: Boolean = true, onTap: () -> Unit): Button =
-    button(glyph, fill, 22, enabled, onTap = onTap).glyph(label).apply { minWidth = 0; minimumWidth = 0; minHeight = act.dp(48); minimumHeight = act.dp(48) }.size(50, 50)
+fun Screen.square(kind: Int, label: String, fill: Int = C.WHITE, enabled: Boolean = true, onTap: () -> Unit): Button =
+    icon(kind, label, fill, enabled, 18f, onTap = onTap).apply { minHeight = act.dp(48); minimumHeight = act.dp(48) }.size(50, 50)
 
 /** Puppet and line of text while something slow happens. */
 fun Screen.busy(s: String, color: Int = 0): View = column(PuppetView(act, C.PLAYERS[2], 2, true).size(130, 130).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER },

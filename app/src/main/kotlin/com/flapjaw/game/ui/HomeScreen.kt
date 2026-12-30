@@ -23,8 +23,8 @@ class HomeScreen(act: MainActivity) : Screen(act) {
 
     override fun content(): View {
         val sign = LinearLayout(act).apply {
-            orientation = LinearLayout.VERTICAL; setGravity(Gravity.CENTER_HORIZONTAL); rotation = -3f; clipChildren = false; clipToPadding = false; setPadding(0, act.dp(if (tall) 52 else 26), 0, 0)
-            addView(Poster(act, T("app.name"), 116, C.WHITE, center = true))
+            orientation = LinearLayout.VERTICAL; setGravity(Gravity.CENTER_HORIZONTAL); rotation = -3f; clipChildren = false; clipToPadding = false; setPadding(0, act.dp(if (tall) 52 else 18), 0, 0)
+            addView(Poster(act, T("app.name"), if (tall) 116 else 92, C.WHITE, center = true))
             addView(tag(T("home.tag"), C.PINK, 17).apply { rotation = 2f }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = act.dp(6) })
         }
         val small = row(
@@ -32,16 +32,16 @@ class HomeScreen(act: MainActivity) : Screen(act) {
             button(T("home.how"), C.VELVET, 18) { act.go(HowToScreen(act)) },
             button(T("home.settings"), C.VELVET, 18) { act.go(SettingsScreen(act)) }, gap = 8, even = true)
         // Longer languages wrap inside a ticket; keep the three the same height
-        for (i in 0 until small.childCount) small.getChildAt(i).apply { setPadding(act.dp(6), act.dp(6), act.dp(6), act.dp(10)); layoutParams.height = LinearLayout.LayoutParams.MATCH_PARENT }
+        for ((i, k) in listOf(Glyph.REEL, Glyph.QUESTION, Glyph.GEAR).withIndex()) (small.getChildAt(i) as android.widget.Button).apply { sign(k, if (tall) 26 else 22, above = true); setPadding(act.dp(6), act.dp(6), act.dp(6), act.dp(10)); layoutParams.height = LinearLayout.LayoutParams.MATCH_PARENT }
         val news = Updater.found?.let { button(T("about.newVersion", it.version), C.PINK, 20) { act.go(AboutScreen(act)) } }
         // Only moves when large text needs more than the screen
         return scroll(column(
             sign, *listOfNotNull(news).toTypedArray(),
             onStage { PuppetView(act, C.TOMATO, 1, chatter = true, spot = false).apply { setOnClickListener { Sfx.play(Sfx.Kind.SQUEAK); buzz() }; springy() } }.apply { minimumHeight = act.dp(110) }.fill(),
-            button(T("home.play"), C.INK, 32) { Game(act, Sessions.local(act), shared = true).open() }.apply { minHeight = act.dp(84) },
-            button(T("own.title"), C.PINK, 26) { ownVideo() },
-            row(button(T("home.open"), C.SKY, 22) { act.go(OpenRoomScreen(act)) }, button(T("home.join"), C.LIME, 22) { act.go(JoinRoomScreen(act)) }, gap = 8, even = true),
-            small, gap = 11, pad = 18))
+            button(T("home.play"), C.INK, if (tall) 32 else 28, icon = Glyph.MIC) { Game(act, Sessions.local(act), shared = true).open() }.apply { minHeight = act.dp(if (tall) 84 else 66) },
+            button(T("own.title"), C.PINK, if (tall) 26 else 22, icon = Glyph.CAMERA) { ownVideo() },
+            row(button(T("home.open"), C.SKY, if (tall) 22 else 20, icon = Glyph.DOOR) { act.go(OpenRoomScreen(act)) }, button(T("home.join"), C.LIME, if (tall) 22 else 20, icon = Glyph.KEY) { act.go(JoinRoomScreen(act)) }, gap = 8, even = true),
+            small, gap = if (tall) 11 else 7, pad = 18))
     }
 }
 

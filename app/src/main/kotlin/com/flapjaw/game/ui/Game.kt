@@ -25,7 +25,10 @@ class Reel(val key: String, val film: Film, val clip: Clip, val cast: Map<Int, P
 /** Runs one session on screen: shows the page for the current phase and moves on whenever the state does. */
 class Game(val act: MainActivity, val session: Session, val shared: Boolean) : Application.ActivityLifecycleCallbacks {
     val takes = HashMap<Int, Take>()
+    /** The films of this game, and those of the last one until a new one starts: they may not be saved yet. */
     val reels = ArrayList<Reel>()
+    /** Films this phone has shown in this round; whoever sits around it has seen them. */
+    val watched = HashSet<String>()
     /** False while the app is in the background: nothing may start playing then. */
     var front = true; private set
     var swapping = false; private set
@@ -44,8 +47,8 @@ class Game(val act: MainActivity, val session: Session, val shared: Boolean) : A
     }
 
     private fun make(): GameScreen = when (session.state.phase) {
-        Phase.LOBBY -> { takes.clear(); reels.forEach { it.file.delete() }; reels.clear(); LobbyScreen(this) }
-        Phase.CASTING -> { takes.clear(); CastScreen(this) }
+        Phase.LOBBY -> { takes.clear(); LobbyScreen(this) }
+        Phase.CASTING -> { takes.clear(); watched.clear(); if (session.state.round <= 1) { reels.forEach { it.file.delete() }; reels.clear() }; CastScreen(this) }
         Phase.RECORDING -> RecordScreen(this)
         Phase.PREMIERE -> { takes.clear(); if (session.isHost) Shop.played(act); PremiereScreen(this) }
         Phase.VOTING -> VoteScreen(this)
@@ -110,8 +113,8 @@ abstract class GameScreen(val g: Game) : Screen(g.act) {
     val hostName get() = st.players.firstOrNull { it.device == st.hostDevice }?.name ?: T("host")
     fun waitForHost(key: String): View = text(T(key, hostName), 18, bold = true).apply { textAlignment = View.TEXT_ALIGNMENT_CENTER; minHeight = act.dp(56); gravity = android.view.Gravity.CENTER; background = Ticket(C.VELVET, act.dp(1).toFloat()); setPadding(act.dp(16), act.dp(10), act.dp(16), act.dp(14)) }
     /** Main button for the host, a line about the host for everyone else. */
-    fun hostButton(label: String, waiting: String, enabled: Boolean = true, onTap: () -> Unit): View =
-        if (session.isHost) button(label, C.INK, 28, enabled, onTap = onTap) else waitForHost(waiting)
+    fun hostButton(label: String, waiting: String, enabled: Boolean = true, icon: Int = -1, onTap: () -> Unit): View =
+        if (session.isHost) button(label, C.INK, 28, enabled, icon = icon, onTap = onTap) else waitForHost(waiting)
 
     /** Where the 3D cast stands on a page that is a list otherwise: at least [h] dp high, and all the room that is left. Nothing without 3D. */
     fun crowd(h: Int = 180): Array<View> = if (act.world.view == null) emptyArray() else arrayOf(onStage { View(act) }.apply { minimumHeight = act.dp(h) }.fill())

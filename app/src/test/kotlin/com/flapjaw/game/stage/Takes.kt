@@ -29,6 +29,9 @@ object Takes {
             for (k in 0..8) { val a = Actor(if (k == 8) C.TOMATO else C.PLAYERS[k], if (k == 8) 1 else k, 0)
                 for (j in 0..5) { a.face(j * .19f, 0f, 0f); e.portrait(a); shot(r, e, "face$k-$j") }
                 for ((i, g) in listOf(-1f, -.5f, .5f, 1f, 0f).withIndex()) { a.face(0f, g, if (i == 4) 1f else 0f); e.portrait(a); shot(r, e, "face$k-e$i") } } },
+        // The launcher's icon: the mascot alone
+        "icon" to { r, n -> r.canvas(1024, 1024); val e = engine(r); e.cutout = true; e.level = 0; e.resize(1024, 1024); val a = Actor(C.TOMATO, 1, 0); a.face(.8f, 0f, 0f); e.portrait(a); shot(r, e, n)
+            e.aim(0f, 0f, 1.2f, 1.2f); e.show(Show(Place.FOYER, C.MUSTARD, listOf(Doll(C.TOMATO, 1, Mood.WAVE) { .8f }))); run(e, 2f); shot(r, e, n + "wave") },
         "enter" to { r, n -> r.canvas(540, 900); val e = engine(r); e.resize(540, 900); e.aim(0f, -.1f, .95f, .6f); e.show(Show(Place.DRESSING, C.LIME, List(3) { doll(it + 4, if (it == 1) Mood.CHEER else Mood.WAVE) })); for (i in 0..5) { run(e, .12f); shot(r, e, "$n$i") } },
         "calm" to { r, n -> r.canvas(1500, 700); val e = engine(r); e.level = 0; e.resize(1500, 700); e.aim(0f, 0f, .98f, .9f); for (h in 0..1) { e.show(Show(Place.STUDIO, C.TEAL, List(if (h == 0) 4 else 3) { doll((it * 3 + h) % 8, Mood.values()[it + h * 4]) }, calm = true)); e.step(.016f, null); shot(r, e, "$n$h") } },
         "slow" to { r, n -> r.canvas(540, 1170); val e = engine(r); e.resize(540, 1170); e.aim(0f, -.15f, .95f, .45f); e.show(Show(Place.JURY, C.SKY, List(4) { doll(it) })); run(e, 1.5f); for (l in listOf(3, 5)) { e.level = l; shot(r, e, "$n$l") } },

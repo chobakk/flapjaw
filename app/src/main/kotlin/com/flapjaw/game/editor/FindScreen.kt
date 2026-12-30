@@ -49,6 +49,7 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
     private var early = emptyList<Bitmap>()
     private var why: Throwable? = null
     private val made = HashMap<IntRange, PeopleScreen>()
+    private var latest: PeopleScreen? = null
 
     override fun keep(b: Bundle) = b.putString("video", picked.toString())
     /** Also back from choosing a part by hand, which ended the search. */
@@ -80,12 +81,14 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
     }
     private fun show(k: Int, f: Float) {
         list?.show(k + if (step == Step.LOOK && fetched > 0) 1 else 0, f)
-        note?.let { val s = if (k == FETCH) T("own.fetched", fetched shr 20) else T("own.wait"); if (it.text.toString() != s) it.text = s }
+        note?.let { val s = if (k == FETCH) T("own.fetched", fetched shr 20) else patience(); if (it.text.toString() != s) it.text = s }
     }
     private fun stop() { turn++; busy = false }
+    /** The scenes were found the last time already. */
+    @Volatile private var known = false
 
     private fun look(again: Boolean = false) { if (info == null) fetched = 0; start(Step.LOOK, { say ->
-        say(0, 0f); val old = if (again) null else OwnVideo.last(act)?.takeIf { it.picked == picked }
+        say(0, 0f); known = false; val old = if (again) null else OwnVideo.last(act)?.takeIf { it.picked == picked }
         if (old != null && old.uri != picked) { uri = old.uri; info = old.info }
         if (info == null) {
             val (u, i) = OwnVideo.open(act, picked) { n -> if (n > 0) { val first = fetched == 0L; fetched = n; if (first) act.runOnUiThread { if (step == Step.LOOK) refresh() } }; say(if (n > 0) FETCH else 0, 0f) }
@@ -93,16 +96,19 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
             info = i
         }
         val u = uri!!; val i = info!!; act.runOnUiThread { choices() }
-        if (old != null && old.info.durationMs == i.durationMs) return@start old
+        if (old != null && old.info.durationMs == i.durationMs) { known = true; return@start old }
         if (early.isEmpty()) photos(u, List(5) { (i.durationMs.toLong() * (2 * it + 1) / 10).toInt() }, false) { _, b -> say(0, 0f); act.runOnUiThread { early = early + b; if (early.size == 1) turnPage() } }
         val l = OwnVideo.scenes(act, u, i, say).filter { it.toMs - it.fromMs >= MIN_PART_MS }.take(6)
         if (Scout.half && away && !Scout.hurry) throw IOException("the decoders were taken away")
         Look(picked, u, i, l.ifEmpty { OwnVideo.plain(i.durationMs) }, Scout.half)
         // There is always something to choose from, whatever went wrong while looking for the best
-    }, { e -> val i = info; if (i == null) trouble(e) else offer(Look(picked, uri!!, i, OwnVideo.plain(i.durationMs), true)) }) { offer(it) } }
+    }, { e -> val i = info; if (i == null) trouble(e) else offer(Look(picked, uri!!, i, OwnVideo.plain(i.durationMs), true)) }) { offer(it, !again && !known) } }
 
-    private fun offer(l: Look) {
-        scenes = l.scenes; half = l.half; val pics = arrayOfNulls<Bitmap>(scenes.size); stills = pics; step = Step.SCENES; refresh(); Sfx.play(Sfx.Kind.POP)
+    /** [first]: this video has just been searched for the first time. When it is one scene from end to end, there is nothing to ask. */
+    private fun offer(l: Look, first: Boolean = false) {
+        scenes = l.scenes; half = l.half; val pics = arrayOfNulls<Bitmap>(scenes.size); stills = pics; step = Step.SCENES
+        val all = l.scenes.singleOrNull()?.takeIf { first && !l.half && it.fromMs == 0 && it.toMs == l.info.durationMs }
+        if (all != null) make(0..all.toMs, null) else { refresh(); Sfx.play(Sfx.Kind.POP) }
         thread(name = "stills") { OwnVideo.remember(act, l); try { photos(l.uri, l.scenes.map { it.stillMs }, true) { k, b -> if (stills !== pics) throw Cancelled(); act.runOnUiThread { pics[k] = b; frames.getOrNull(k)?.setImageBitmap(b) } } } catch (e: Cancelled) {} }
     }
     /** To the scenes, or to looking for them when that was left for choosing by hand. */
@@ -118,7 +124,7 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
         made[part]?.takeIf { ClipStore.get(act, it.id) != null }?.let { step = if (scenes.isEmpty()) Step.LOOK else Step.SCENES; return act.go(it) }
         shown = still ?: early.firstOrNull()
         start(Step.MAKE, { step -> OwnVideo.make(act, u, i, part, OwnVideo.fileName(act, picked)) { f -> val k = (0..3).last { f >= PARTS[it] }; step(k, (f - PARTS[k]) / (PARTS[k + 1] - PARTS[k])) } }, ::trouble) { c ->
-            step = if (scenes.isEmpty()) Step.LOOK else Step.SCENES; val p = PeopleScreen(act, c.id) { act.back(); byHand() }; made[part] = p; act.go(p); Sfx.play(Sfx.Kind.FANFARE)
+            step = if (scenes.isEmpty()) Step.LOOK else Step.SCENES; val p = PeopleScreen(act, c.id) { act.back(); byHand() }; made[part] = p; latest = p; act.go(p); Sfx.play(Sfx.Kind.FANFARE)
         }
     }
     private fun byHand() { val u = uri ?: return; val i = info ?: return; closeSheet(); if (step == Step.LOOK) stop(); act.go(PartScreen(act, u, i) { a, b -> step = Step.MAKE; act.back(); make(a..b, null) }) }
@@ -137,6 +143,8 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
     override fun page(): View { frames = emptyList(); window = null; list = null; note = null; hand = null; enough = null
         return when (step) { Step.LOOK, Step.MAKE -> working(); Step.SCENES -> choose(); Step.TROUBLE -> sorry() } }
 
+    private fun patience() = T(if (step == Step.MAKE) "own.wait2" else "own.wait")
+
     private fun working(): View {
         val making = step == Step.MAKE
         val todo = Todo(this, (if (making) listOf("own.make_cut", "own.make_who", "own.make_hush", "own.make_save") else listOfNotNull(if (fetched > 0) "own.step_fetch" else null, "own.step_look", "own.step_cuts", "own.step_people")).map { T(it) }); list = todo
@@ -146,7 +154,7 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
         if (!making) turnPage()
         // Large text on a small phone: what is being done matters more than the picture
         val room = act.resources.configuration.run { screenHeightDp / fontScale > 420 }
-        val wait = text(T("own.wait"), 16, bold = true); note = wait; val cancel = button(T("app.cancel"), sp = 20) { if (making || scenes.isNotEmpty()) act.onBackPressed() else act.back() }
+        val wait = text(patience(), 16, bold = true); note = wait; val cancel = button(T("app.cancel"), sp = 20) { if (making || scenes.isNotEmpty()) act.onBackPressed() else act.back() }
         val ways = if (making) null else {
             val now = button(T("own.enough"), C.MUSTARD, 18) {}; now.setOnClickListener { Scout.hurry = true; now.isEnabled = false; now.text = T("own.enough_wait") }
             hand = button(T("own.part"), sp = 18) { byHand() }.apply { visibility = View.GONE }; enough = now.apply { visibility = View.GONE }; choices(); column(now, hand!!, pad = 0, gap = 8)
@@ -167,7 +175,7 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
                 if (whole || i == 0 && scenes.size > 1 && s.score > 0) addView(tag(T(if (whole) "own.whole" else "own.best"), C.MUSTARD), FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START).apply { val m = act.dp(8); setMargins(m, m, m, m) })
                 contentDescription = listOfNotNull(T("own.watch", i + 1), if (whole) T("own.whole") else null, facts).joinToString(", "); isFocusable = true; setOnClickListener { watch(i) } }
             panel(*listOfNotNull(top, text(facts, 17, bold = true), if (s.talk.isEmpty()) null else TalkStrip(act, s.talk, s.toMs - s.fromMs),
-                button(T("own.play_scene"), if (i == 0) C.INK else C.MUSTARD, 22) { make(s.fromMs..s.toMs, stills.getOrNull(i)) }).toTypedArray(), gap = 10)
+                button(T("own.play_scene"), if (i == 0) C.INK else C.MUSTARD, 22, icon = Glyph.SPARK) { make(s.fromMs..s.toMs, stills.getOrNull(i)) }).toTypedArray(), gap = 10)
         }
         frames = pics
         return page(bar(T("own.scenes")), column(text(T("own.scenes_note"), 17, bold = true), *cards.toTypedArray(), button(T("own.part"), sp = 19) { byHand() },
@@ -178,10 +186,10 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
     /** One scene with its own sound, over and over. */
     private fun watch(i: Int) {
         val s = scenes[i]; val u = uri ?: return; val v = info ?: return; val len = s.toMs - s.fromMs
-        val pane = MoviePane(act, 1f) { it.setDataSource(act, u) }; val upright = (v.height > v.width) != (v.rotation % 180 != 0)
+        val pane = MoviePane(act, 1f) { it.setDataSource(act, u) }.apply { frame = shape(v.ratio); stills.getOrNull(i)?.let(::behind); framed() }
         val strip = if (s.talk.isEmpty()) null else TalkStrip(act, s.talk, len)
-        sheet(panel(*listOfNotNull(pane.size(h = minOf(if (upright) 420 else 200, act.resources.configuration.screenHeightDp / 2)), strip,
-            button(T("own.play_scene"), C.INK, 24) { make(s.fromMs..s.toMs, stills.getOrNull(i)) }, button(T("own.back"), sp = 18) { closeSheet() }).toTypedArray(), gap = 12))
+        sheet(panel(*listOfNotNull(if (v.ratio >= 1f) pane else pane.size(h = minOf(420, act.resources.configuration.screenHeightDp / 2)), strip,
+            button(T("own.play_scene"), C.INK, 24, icon = Glyph.SPARK) { make(s.fromMs..s.toMs, stills.getOrNull(i)) }, button(T("own.back"), sp = 18) { closeSheet() }).toTypedArray(), gap = 12))
         // The clock starts when the first picture is there; until then the photo
         val cover = ImageView(act).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setImageBitmap(stills.getOrNull(i)); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }; pane.addView(cover); var t0 = 0L
         pane.postOnAnimation(object : Runnable { override fun run() {
@@ -212,8 +220,10 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
     override fun onHide() = closeSheet()
     override fun closed() {
         super.closed(); stop(); stills = emptyArray(); uri?.let { if (it != picked && OwnVideo.last(act)?.uri != it) File(it.path!!).delete() } // only our copy, see MediaKit.local
-        // Films nobody played or changed. When Android closes the game one of them may be the page to come back to
-        if (!act.isDestroyed) made.values.map { it.id }.filter { ClipStore.isTry(act, it) }.let { l -> if (l.isNotEmpty()) thread(name = "tries") { l.forEach { ClipStore.delete(act.applicationContext, it) } } }
+        if (act.isDestroyed) return // one of the films may be the page to come back to
+        // Whoever leaves for now finds the film again; the ones it took the place of were never played nor changed
+        latest?.id?.takeIf { ClipStore.isTry(act, it) && ClipStore.get(act, it) != null }?.let { ClipStore.setTry(act, it, false); toast(T("own.kept")) }
+        made.values.map { it.id }.filter { ClipStore.isTry(act, it) }.let { l -> if (l.isNotEmpty()) thread(name = "tries") { l.forEach { ClipStore.delete(act.applicationContext, it) } } }
     }
 
     private companion object {
@@ -230,7 +240,8 @@ fun Screen.people(n: Int) = if (n == 0) T("own.quiet") else if (n == 1) T("own.p
 fun Screen.length(ms: Int) = if (ms < 60_000) T("own.seconds", (ms + 500) / 1000) else T("own.minutes", clockText(ms))
 
 /** A picture from a film in a brass frame, on ink: all of it in 16:9, or its middle filling 4:3 as a [portrait]. */
-fun Screen.still(b: Bitmap?, portrait: Boolean = false): ImageView = object : ImageView(act) { override fun onMeasure(w: Int, h: Int) = MeasureSpec.getSize(w).let { setMeasuredDimension(it, if (portrait) it * 3 / 4 else it * 9 / 16) } }.apply {
+fun Screen.still(b: Bitmap?, portrait: Boolean = false): ImageView = object : ImageView(act) { override fun onMeasure(w: Int, h: Int) = MeasureSpec.getSize(w).let { setMeasuredDimension(it, if (portrait) it * 3 / 4 else it * 9 / 16) }
+    override fun setImageBitmap(b: Bitmap?) { super.setImageBitmap(b); if (b != null && !portrait) background = Blur(b) } }.apply {
     setBackgroundColor(C.INK); scaleType = if (portrait) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER; setImageBitmap(b); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO; framed()
 }
 

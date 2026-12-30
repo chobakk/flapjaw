@@ -239,7 +239,9 @@ def video(p, path):
     p.press(it, what='the test video')
     time.sleep(1); p.shot('looking')
     p.sh('input keyevent 26'); time.sleep(4); p.sh('input keyevent 224; wm dismiss-keyguard'); time.sleep(1)  # goes on with the screen off
-    p.see(T('own.play_scene'), 400, 'the scenes'); time.sleep(3); p.shot('scenes')
+    p.see(lambda n: n.text in (T('own.play_scene'), T('own.play')), 600, 'the scenes')
+    if p.has(T('own.play')): p.shot('straight-to-people'); p.back(); p.see(T('own.play_scene'), 30)  # one whole scene is made at once
+    time.sleep(3); p.shot('scenes')
     p.press(lambda n: n.desc.startswith(T('own.watch', 1)), what='the first scene'); time.sleep(4); p.shot('scene-running'); p.press(T('own.back'))
     p.press(T('own.part'), scroll=True); p.see(T('editor.use_part'), 30, scroll=True); time.sleep(4); p.shot('part')
     p.press(T('editor.end_less'), scroll=True); p.press(T('editor.play'), scroll=True); time.sleep(2); p.shot('part-playing')
@@ -334,7 +336,7 @@ def rules(p, film, versus=False):
 def play(p, who, tag='', keep=False):
     p.press(T('lobby.start')); p.see(T('cast.go'), 20); p.shot(tag + 'cast'); p.press(T('cast.go'))
     record(p, who, tag)
-    p.shot(tag + 'premiere'); first = True
+    p.shot(tag + 'premiere'); first = True; after = (T('premiere.vote'), T('premiere.on'), T('premiere.next'))
     while True:
         p.press(T('premiere.go') if first else T('premiere.next')); time.sleep(1); p.shot(tag + 'title-card')
         n = p.see(T('cinema.full'), 90)
@@ -345,16 +347,17 @@ def play(p, who, tag='', keep=False):
             time.sleep(3); p.shot(tag + 'full-screen-later'); out = p.find(p.nodes(), T('cinema.exit'))
             if out: p.tap(out[0].x, out[0].y); time.sleep(3)
         p.shot(tag + 'film')
-        if first and not tag: p.see(lambda n: n.text in (T('premiere.vote'), T('premiere.next')), 60, 'the end of the film')
+        if first and not tag: p.see(lambda n: n.text in after, 60, 'the end of the film')
         else:  # a slow machine may take as long as the film to find the button
-            n = p.see(lambda n: n.text in (T('cinema.skip'), T('premiere.vote'), T('premiere.next')))
+            n = p.see(lambda n: n.text in (T('cinema.skip'),) + after)
             if n.text == T('cinema.skip'): p.tap(n.x, n.y)
-        p.see(lambda n: n.text in (T('premiere.vote'), T('premiere.next')), 20, 'what comes after the film'); p.shot(tag + 'credits')
+        p.see(lambda n: n.text in after, 20, 'what comes after the film'); p.shot(tag + 'credits')
         if first and (keep or not tag): save(p, tag)
         first = False
         if not p.has(T('premiere.next')): break
-    p.press(T('premiere.vote')); vote(p, who, tag)
-    p.see(T('results.final'), 20); time.sleep(4); p.shot(tag + 'results'); p.press(T('results.final')); p.see(T('final.again'), 20); time.sleep(1); p.shot(tag + 'final')
+    if p.has(T('premiere.vote')): p.press(T('premiere.vote')); vote(p, who, tag)
+    else: p.press(T('premiere.on'))  # two people in one film have nobody to choose between
+    end = lambda n: n.text in (T('results.final'), T('results.end')); p.see(end, 20); time.sleep(4); p.shot(tag + 'results'); p.press(end, what='the end'); p.see(T('final.again'), 20); time.sleep(1); p.shot(tag + 'final')
 
 
 def save(p, tag=''):
@@ -394,11 +397,8 @@ def record(p, who, tag):
 
 def vote(p, who, tag):
     for i in range(len(who)):
-        p.see(lambda n: n.text in [T('gate.go', w) for w in who] + [T('vote.pick'), T('results.final')], 20, 'the vote')
-        nodes = p.nodes(); go = [w for w in who if p.find(nodes, T('gate.go', w))]
-        if not go: return
-        if i == 0: p.shot(tag + 'vote-gate')
-        p.press(T('gate.go', go[0])); p.see(T('vote.pick'))
+        p.see(lambda n: n.text in (T('vote.pick'), T('results.final')), 20, 'the vote')
+        if not p.has(T('vote.pick')): return
         own = p.find(p.nodes(), T('vote.you'))
         cards = [n for n in p.find(p.nodes(), lambda n: n.text in who) if all(abs(n.y - o.y) > (o.b - o.t) * 2 for o in own)]
         if i == 0 and p.has(T('vote.hear')): p.press(T('vote.hear')); time.sleep(1.5); p.shot(tag + 'vote-hear'); p.see(T('vote.hear'), 60)  # the card is made anew when the voice ends, and a tap at that very moment is lost

@@ -14,6 +14,8 @@ object Shot {
     fun app(): MainActivity { english(); return fresh() }
     fun build(i: android.content.Intent? = null): org.robolectric.android.controller.ActivityController<MainActivity> { english(); return if (i == null) org.robolectric.Robolectric.buildActivity(MainActivity::class.java) else org.robolectric.Robolectric.buildActivity(MainActivity::class.java, i) }
     fun english() { val p = RuntimeEnvironment.getApplication().getSharedPreferences("flapjaw", 0); if (!p.contains("language")) p.edit().putString("language", "en").putBoolean("sound", false).commit() }
+    /** What the mascot is saying at the foot of the page. */
+    fun toast(a: MainActivity): String? = (a.root.parent as android.view.View).findViewWithTag<android.view.ViewGroup>("toast")?.let { v -> (0 until v.childCount).map { v.getChildAt(it) }.filterIsInstance<android.widget.TextView>().first().text.toString() }
     /** Sound work waits until the returned latch is let go, so a film doesn't play (in no time, here) while its page is looked at. */
     fun hush() = java.util.concurrent.CountDownLatch(1).also { l -> com.flapjaw.game.ui.Work.run({ l.await() }) {} }
     fun fresh(): MainActivity {

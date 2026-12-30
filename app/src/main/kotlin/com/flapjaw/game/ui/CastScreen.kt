@@ -1,13 +1,18 @@
 package com.flapjaw.game.ui
 
+import android.graphics.Outline
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
+import android.widget.ImageView
 import com.flapjaw.game.T
 import com.flapjaw.game.model.*
 import com.flapjaw.game.play.localPlayers
 import com.flapjaw.game.scenes.SceneBook
+import com.flapjaw.game.scenes.Stills
 import com.flapjaw.game.stage.*
 
 /** Who voices whom this round. */
@@ -46,14 +51,17 @@ class CastScreen(g: Game) : GameScreen(g) {
         return page(head(T("cast.title", maxOf(1, st.round), st.rules.rounds)),
             column(mine, duel, *(if (swaps) arrayOf(text(T("cast.swap"), bold = true)) else emptyArray()), *films.toTypedArray(),
                 *(if (tall && films.size == 1) crowd() else emptyArray()), pad = 0, gap = 14),
-            slot({ session.isHost to hostName }) { hostButton(T("cast.go"), "cast.wait") { session.startRecording() } })
+            slot({ session.isHost to hostName }) { hostButton(T("cast.go"), "cast.wait", icon = Glyph.MIC) { session.startRecording() } })
     }
 
     private fun part(p: Part, f: Film): View {
         val role = session.clip(f.clipId)?.roles?.getOrNull(p.role)
         val player = st.player(p.playerId)
-        return row(column(title(role?.name ?: "…", 21), *(if (f.duelRole == p.role) arrayOf(text(T("cast.contested"), 13, bold = true)) else emptyArray()), pad = 0, gap = 0).stretch(),
-            *(if (player == null) arrayOf<View>(tag(T("nobody"))) else arrayOf(tag(player.name, player.color).apply { maxWidth = act.dp(130); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, face(player).size(48, 48))), gap = 4).apply {
+        val head = if (wordy) null else Stills.head(f.clipId, p.role)?.let { b -> ImageView(act).apply { setImageBitmap(b); clipToOutline = true
+            outlineProvider = object : ViewOutlineProvider() { override fun getOutline(v: View, o: Outline) = o.setOval(0, 0, v.width, v.height) }
+            foreground = GradientDrawable().apply { setShape(GradientDrawable.OVAL); setStroke(act.dp(2), BRASS[1]) } }.size(48, 48) }
+        return row(head, column(title(role?.name ?: "…", 21), *(if (f.duelRole == p.role) arrayOf(text(T("cast.contested"), 13, bold = true)) else emptyArray()), pad = 0, gap = 0).stretch(),
+            *(if (player == null) arrayOf<View>(tag(T("nobody"))) else arrayOf(tag(player.name, player.color).apply { maxWidth = act.dp(130); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, face(player).size(48, 48))), gap = if (head == null) 4 else 8).apply {
             minimumHeight = act.dp(50)
             if (swaps) { isFocusable = true; contentDescription = T("cast.swap.one", role?.name ?: "", name(p.playerId)); setOnClickListener { choose(p, role) } }
         }

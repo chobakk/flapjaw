@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.flapjaw.game.MainActivity
+import com.flapjaw.game.Shop
 import com.flapjaw.game.T
 import com.flapjaw.game.model.Cue
 import com.flapjaw.game.model.Clip
@@ -113,6 +114,7 @@ class Look(val picked: Uri, val uri: Uri, val info: VideoInfo, val scenes: List<
 
 /** Your own video: another scene of the last one, or a new one. */
 fun Screen.ownVideo() {
+    if (Shop.left(act) == 0) return Shop.open(act) // before the work, not after it
     val l = OwnVideo.last(act) ?: return pickVideo()
     sheet { close -> panel(title(T("own.title"), 30), button(T("own.more"), C.INK, 24) { close(); act.go(FindScreen(act, l.picked)) }, button(T("own.another")) { close(); pickVideo() }, button(T("app.cancel"), sp = 19) { close() }, gap = 14) }
 }

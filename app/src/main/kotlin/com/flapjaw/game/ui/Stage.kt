@@ -25,7 +25,10 @@ interface Picture {
     fun release()
 }
 
-/** Shows a clip at 4:3 and runs it against [clock], which is the audio position in ms. */
+/** The frame around a picture that is [ratio] times as wide as high: like a cinema's, and 4:3 for one held upright. */
+fun shape(ratio: Float) = if (ratio < 1f) 4 / 3f else ratio.coerceIn(4 / 3f, 16 / 9f)
+
+/** Shows a clip at 4:3, or a video in its own shape, and runs it against [clock], which is the audio position in ms. */
 class StageView(ctx: Context) : FrameLayout(ctx) {
     private var pic: Picture? = null
     private var clip: Clip? = null
@@ -36,9 +39,11 @@ class StageView(ctx: Context) : FrameLayout(ctx) {
     fun load(c: Clip) {
         pic?.release(); removeAllViews(); clip = c
         pic = if (c.kind == ClipKind.VIDEO) VideoPicture(context, c) else (SceneBook.scene(c.id) as? Acted)?.let { StagePicture(context, c, it) } ?: DrawnPicture(context, c)
+        shape = 4 / 3f; (pic as? VideoPicture)?.let { v -> v.onShape = { r -> if (shape != r) { shape = r; requestLayout() } } }
         addView(pic!!.view, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         still(0)
     }
+    private var shape = 4 / 3f
     /** Fills all the room there is instead of 4:3, for films that can. */
     var wide = false; set(on) { field = on && (clip?.kind == ClipKind.VIDEO || (pic as? StagePicture)?.wide == true); requestLayout() }
     fun still(tMs: Int, focusRole: Int = -1) { clock = null; pic?.show(tMs, false, null, focusRole) }
@@ -58,8 +63,8 @@ class StageView(ctx: Context) : FrameLayout(ctx) {
     }
     override fun onMeasure(w: Int, h: Int) {
         val mw = MeasureSpec.getSize(w); val mh = MeasureSpec.getSize(h)
-        val fitH = if (wide) mh else mw * 3 / 4
-        val (fw, fh) = if (MeasureSpec.getMode(h) != MeasureSpec.UNSPECIFIED && fitH > mh) mh * 4 / 3 to mh else mw to fitH
+        val fitH = if (wide) mh else (mw / shape).toInt()
+        val (fw, fh) = if (MeasureSpec.getMode(h) != MeasureSpec.UNSPECIFIED && fitH > mh) (mh * shape).toInt() to mh else mw to fitH
         super.onMeasure(MeasureSpec.makeMeasureSpec(fw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(fh, MeasureSpec.EXACTLY))
     }
     override fun onDetachedFromWindow() { super.onDetachedFromWindow(); clock = null; pic?.release(); pic = null }

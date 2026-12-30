@@ -13,8 +13,13 @@ import android.os.Parcel
 import android.util.Base64
 import android.util.Log
 import android.view.View
+import com.flapjaw.game.stage.*
 import com.flapjaw.game.ui.C
+import com.flapjaw.game.ui.Poster
+import com.flapjaw.game.ui.PuppetView
 import com.flapjaw.game.ui.Screen
+import com.flapjaw.game.ui.dp
+import com.flapjaw.game.ui.tall
 import org.json.JSONException
 import org.json.JSONObject
 import java.security.KeyFactory
@@ -140,6 +145,7 @@ class Bazaar(private val service: IBinder) {
 
 class ShopScreen(act: MainActivity) : Screen(act) {
     override val color = C.LIME
+    override val show get() = Show(Place.FOYER, color, listOf(Doll(C.TOMATO, 1, if (Shop.bought(act)) Mood.CHEER else Mood.WAVE)))
     private var price = ""
     private var said = ""
     private var busy = false
@@ -147,14 +153,14 @@ class ShopScreen(act: MainActivity) : Screen(act) {
     override fun onShow() { Bazaar.ask(act, { Pair(it.restore(act) == true, it.price()) }) { r -> price = r?.second.orEmpty(); if (visible) refresh() } }
 
     override fun content(): View {
-        val views = ArrayList<View>()
+        val views = arrayListOf(onStage { PuppetView(act, C.TOMATO, 1, chatter = true, spot = true) }.apply { minimumHeight = act.dp(if (tall) 210 else 120) }.fill())
         if (Shop.bought(act)) { views += text(T("shop.thanks"), 19); views += text(T("shop.how"), 15); views += button(T("shop.play"), C.INK, 28) { act.back() } }
         else {
             val left = Shop.left(act)
-            views += text(if (left > 0) T("shop.left", left) else T("shop.over"), 19, bold = true)
-            views += panel(*listOf("shop.rounds", "shop.host", "shop.renews", "shop.cancel").map { text("• " + T(it), 18) }.toTypedArray(), gap = 10)
+            views += if (price.isEmpty()) text(T("shop.priceLater"), 18, bold = true) else Poster(act, T("shop.price", price), 30, C.MUSTARD, 2, center = true)
+            views += text(if (left > 0) T("shop.left", left) else T("shop.over"), 17, bold = true)
+            views += panel(*listOf("shop.rounds", "shop.host", "shop.renews").map { text("• " + T(it), 17) }.toTypedArray(), gap = 6)
             if (said.isNotEmpty()) views += text(T(said), 17, bold = true).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
-            views += text(if (price.isEmpty()) T("shop.priceLater") else T("shop.price", price), 19, bold = true)
             views += button(T("shop.buy"), C.INK, 26, !busy) { buy() }
             views += button(T("shop.restore"), sp = 19, enabled = !busy) { again() }
             views += text(T("shop.how"), 15)

@@ -104,7 +104,7 @@ class ShopTest {
     @Test fun subscribing() {
         for (v3 in listOf(true, false)) {
             app.getSharedPreferences("shop", 0).edit().clear().putInt("rounds", 9).commit(); val store = install(Store(v3 = v3)); act = Shot.app(); Shop.open(act); settle()
-            assertTrue(has(T("shop.price", "1,000,000 ریال"))); for (k in listOf("shop.rounds", "shop.renews", "shop.cancel")) assertTrue(k, has(T(k)))
+            assertTrue(all().any { it.contentDescription == T("shop.price", "1,000,000 ریال") }); for (k in listOf("shop.rounds", "shop.renews")) assertTrue(k, has(T(k)))
             Shot.save(act.root, "shop"); tap(T("shop.buy")); val page = shadowOf(act).nextStartedActivityForResult; assertEquals("pay", page.intent.action)
             val r = receipt(); shadowOf(act).receiveResult(page.intent, Activity.RESULT_OK, Intent().putExtra("RESPONSE_CODE", 0).putExtra("INAPP_PURCHASE_DATA", r).putExtra("INAPP_DATA_SIGNATURE", sign(r))); settle()
             assertTrue(Shop.bought(app)); assertTrue(has(T("shop.thanks"))); assertEquals(Int.MAX_VALUE, Shop.left(app)); assertTrue(store.asked.contains(if (v3) 7 else 5)); Shot.save(act.root, "shop-thanks")

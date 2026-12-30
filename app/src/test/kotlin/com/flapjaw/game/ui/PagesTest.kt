@@ -109,7 +109,7 @@ class PagesTest {
         var w = 0; while (g.reels.isEmpty() && w++ < 240) { Thread.sleep(250); settle(50) }; assertTrue(g.reels.isNotEmpty())
         val f = s.state.films[0]; val cast = s.state.players.associateBy { it.id }; var c: Cinema? = null
         act.go(object : Screen(act) { override val color = C.INK; override fun content() = Cinema(this, clip, f, cast) {}.also { c = it }.view; override val show get() = Show(Place.CINEMA, color, c?.dolls.orEmpty()) }); film(); snap("26-film"); act.back()
-        (act.top as PremiereScreen).finished(); snap("27-credits"); s.openVoting(); snap("28-hand"); act.top!!.also { x -> all().last { (it as? TextView)?.text?.toString() == T("gate.go", names[0]) }.performClick() }; snap("29-vote")
+        (act.top as PremiereScreen).finished(); snap("27-credits"); s.openVoting(); snap("29-vote")
         s.state.players.dropLast(1).forEach { s.votes[it.id] = f.parts[0].id }; s.poke { it.copy(voted = it.players.drop(1).map { p -> p.id }) }
         s.poke { it.copy(phase = Phase.RESULTS, tally = mapOf(f.parts[0].id to 2, (f.parts.getOrNull(1) ?: f.parts[0]).id to 1), players = it.players.mapIndexed { i, p -> p.copy(score = if (i == 0) 2 else if (i == 1) 1 else 0) }) }; snap("31-results", burst = Burst.CONFETTI, wait = 6500)
         s.poke { it.copy(phase = Phase.FINAL, players = it.players.mapIndexed { i, p -> p.copy(score = maxOf(0, 7 - 2 * i)) }) }; snap("32-final", burst = Burst.FIREWORKS, wait = 5000)

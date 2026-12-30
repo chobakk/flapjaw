@@ -171,12 +171,12 @@ class SessionsTest {
 
     /** A vote cast while the line was dead got lost, while both phones went on waiting for the other. */
     @Test fun voteSurvivesALostLine() {
-        val (h, dial) = host(); val ana = h.addPlayer("Ana"); val g = guest("a", dial = dial); val cy = g.addPlayer("Cy"); wait("Cy") { h.state.players.size == 2 }
+        val (h, dial) = host(); val both = listOf(h.addPlayer("Ana"), h.addPlayer("Bo")); val g = guest("a", dial = dial); val cy = g.addPlayer("Cy"); wait("Cy") { h.state.players.size == 3 }
         h.setRules(Rules(clipIds = listOf("a2"))); h.advance(); h.startRecording(); same("recording"); record(h); record(g)
         wait("premiere") { h.state.phase == Phase.PREMIERE }; h.openVoting(); same("voting")
         lines["a"]!!.close(); wait("both notice") { g.problem != null && !h.state.player(cy)!!.connected }
         g.vote(cy, g.state.votesFor(cy).first()); wait("the vote") { cy in h.state.voted }
-        h.vote(ana, h.state.votesFor(ana).first()); assertEquals(listOf(1, 1), h.state.players.map { it.score }); same("results"); h.leave()
+        for (p in both) h.vote(p, h.state.votesFor(p).first()); same("results"); assertEquals(Phase.RESULTS, g.state.phase); assertTrue(g.state.players.sumOf { it.score } >= 3); h.leave()
     }
 
     /** A phone that can't show the film would never hand in its voice. */

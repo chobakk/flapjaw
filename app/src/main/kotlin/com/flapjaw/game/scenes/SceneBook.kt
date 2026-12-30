@@ -15,5 +15,6 @@ interface Scene {
 object SceneBook {
     val scenes: List<Scene> = listOf(LastCrispyPiece, ThePenalty, PerfectHeist, NobodyLivesHere, AfterYouPlease, TerrorOfFogLane, Rent, Driving, Hug, HighNote, RightOfWay, Lift, Sofa, Viewing, Cookies, Portrait)
     fun scene(id: String): Scene = scenes.first { it.clip.id == id }
+    fun acted(c: Clip) = scenes.any { it is Acted && it.clip.id == c.id }
     fun poster(c: Clip) = (scenes.firstOrNull { it.clip.id == c.id } as? Acted)?.poster ?: (c.lengthMs / 3)
 }

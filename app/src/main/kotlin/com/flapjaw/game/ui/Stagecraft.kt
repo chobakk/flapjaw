@@ -7,6 +7,7 @@ import android.view.View
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import com.flapjaw.game.T
 import com.flapjaw.game.audio.Sfx
 import com.flapjaw.game.model.Clip
@@ -72,7 +73,12 @@ class Backdrop(private val ctx: Context, private val color: Int) : Drawn() {
                 path.reset(); path.moveTo(-2f, 0f); path.lineTo(top * k, 0f); path.cubicTo(top * k, tie * 0.6f, waist * k + 5 * u * k, tie * 0.8f, waist * k, tie); path.cubicTo(waist * k, tie * 1.1f, hem * k, foot * 0.9f, hem * k, foot + (if (i % 2 == 0) 3 else 0) * u); path.lineTo(-2f, foot); path.close()
                 val a = top * (k - 1f / folds); p.shader = LinearGradient(a, 0f, top * k, 0f, intArrayOf(0xFF5A0F22.toInt(), 0xFFC62A33.toInt(), 0xFF8A1828.toInt(), 0xFF430A1C.toInt()), floatArrayOf(0f, 0.42f, 0.75f, 1f), Shader.TileMode.CLAMP); c.drawPath(path, p); p.shader = null
             }
-            p.shader = LinearGradient(0f, tie - 4 * u, 0f, tie + 4 * u, BRASS, null, Shader.TileMode.CLAMP); c.drawRoundRect(-6 * u, tie - 4 * u, waist + 4 * u, tie + 4 * u, 4 * u, 4 * u, p); p.shader = null
+            // A band around the waist, rising to its hook at the wall, and a tassel
+            c.save(); c.rotate(12f, waist, tie); p.color = C.WHITE; p.shader = LinearGradient(0f, tie - 11 * u, 0f, tie + 11 * u, BRASS, null, Shader.TileMode.CLAMP); c.drawRoundRect(-30 * u, tie - 11 * u, waist + 2 * u, tie + 11 * u, 9 * u, 9 * u, p)
+            p.shader = null; p.color = 0x55401408; c.drawRect(-30 * u, tie + 5 * u, waist - 3 * u, tie + 7 * u, p); c.restore()
+            val tx = waist - 7 * u; val ty = tie + 14 * u; p.color = 0xFFB87722.toInt(); p.strokeWidth = 1.6f * u
+            for (i in -4..4) { p.color = if (i % 2 == 0) BRASS[1] else BRASS[2]; c.drawLine(tx + i * 1.1f * u, ty + 8 * u, tx + i * 1.7f * u, ty + 40 * u + (i % 2) * 2 * u, p) }
+            p.color = C.WHITE; p.shader = RadialGradient(tx - 3 * u, ty + 2 * u, 14 * u, BRASS, null, Shader.TileMode.CLAMP); c.drawCircle(tx, ty + 6 * u, 7 * u, p); p.shader = null
             c.restore()
         }
         // Valance: swags with a gold fringe; page titles lie on it
@@ -93,15 +99,35 @@ class Backdrop(private val ctx: Context, private val color: Int) : Drawn() {
     }
 }
 
+/** A picture made so small that stretching it blurs it. It fills the sides of a picture that has another shape than its frame. */
+class Blur(b: Bitmap) : Drawn() {
+    private val small = Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(b, 96, maxOf(1, 96 * b.height / b.width), true), 24, maxOf(1, 24 * b.height / b.width), true)
+    private val p = Paint(Paint.FILTER_BITMAP_FLAG); private val to = RectF()
+    override fun onBoundsChange(b: Rect) { val k = maxOf(b.width().toFloat() / small.width, b.height().toFloat() / small.height); val w = small.width * k / 2; val h = small.height * k / 2; to.set(b.exactCenterX() - w, b.exactCenterY() - h, b.exactCenterX() + w, b.exactCenterY() + h) }
+    override fun draw(c: Canvas) { c.save(); c.clipRect(bounds); c.drawBitmap(small, null, to, p); c.drawColor(C.NIGHT.alpha(0.45f)); c.restore() }
+}
+
+/** A strip of enamel in the paper of a card, along the edge where reading starts: whose card it is. */
+fun Screen.owned(card: LinearLayout, color: Int) = card.apply { setPaddingRelative(paddingStart + act.dp(12), paddingTop, paddingEnd, paddingBottom); foreground = object : Drawn() {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val u = act.dp(1).toFloat(); private var enamel: Shader? = null
+    override fun onBoundsChange(b: Rect) { enamel = LinearGradient(0f, 0f, 0f, b.height().toFloat(), lit(color, 0.35f), dim(color, 0.12f), Shader.TileMode.CLAMP) }
+    override fun draw(c: Canvas) {
+        val l = if (layoutDirection == View.LAYOUT_DIRECTION_RTL) bounds.right - 19 * u else bounds.left + 9 * u; val t = bounds.top + 13 * u; val b = bounds.bottom - 17 * u
+        p.color = BRASS[2]; c.drawRoundRect(l - u, t - u, l + 11 * u, b + u, 5 * u, 5 * u, p); p.color = C.WHITE; p.shader = enamel; c.drawRoundRect(l, t, l + 10 * u, b, 4 * u, 4 * u, p); p.shader = null
+        p.color = C.WHITE.alpha(0.45f); c.drawRoundRect(l + 2 * u, t + 3 * u, l + 4 * u, b - 3 * u, u, u, p)
+    }
+} }
+
 /** A film still in a brass frame. */
 fun Screen.still(c: Clip, atMs: Int, focus: Int = -1) = StageView(act).apply { load(c); still(atMs, focus); framed() }
-fun <V : View> V.framed(): V = apply { foreground = object : Drawn() {
+/** In brass, or in a [color] of its own. */
+fun <V : View> V.framed(color: Int = 0): V = apply { foreground = object : Drawn() {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }; private val u = resources.displayMetrics.density; private var brass: Shader? = null
     override fun onBoundsChange(b: Rect) { brass = LinearGradient(0f, 0f, b.width().toFloat(), b.height().toFloat(), BRASS, null, Shader.TileMode.CLAMP) }
     override fun draw(c: Canvas) {
         val w = bounds.width().toFloat(); val h = bounds.height().toFloat()
         p.shader = null; p.color = C.NIGHT.alpha(0.5f); p.strokeWidth = 8 * u; c.drawRect(0f, 0f, w, h, p)
-        p.color = C.WHITE; p.shader = brass; p.strokeWidth = 5 * u; c.drawRect(0f, 0f, w, h, p)
+        p.color = if (color == 0) C.WHITE else color; p.shader = if (color == 0) brass else null; p.strokeWidth = (if (color == 0) 5 else 6) * u; c.drawRect(0f, 0f, w, h, p)
     }
 } }
 
@@ -210,9 +236,70 @@ class Stamp(ctx: Context, fresh: Boolean) : View(ctx) {
     }
 }
 
-/** Three wooden steps with their winners, for phones without 3D. [ranked] is best first: step 1..3 and who stands on it. */
-class Podium(ctx: Context, private val ranked: List<Pair<Int, Player>>) : View(ctx) {
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val u = ctx.dp(1).toFloat(); private val moves = ctx.moves(); private val from = SystemClock.uptimeMillis()
+/** One star for each vote, stamped on one after the other from [delay] ms on (below 0: they are there already), up to five and then the number. No votes: a ring left empty. */
+class Rosettes(ctx: Context, private val n: Int, size: Int, delay: Long) : View(ctx) {
+    private val u = ctx.dp(1).toFloat(); private val s = size * u; private val step = s - 8 * u; private val some = minOf(n, 5); private val start = if (delay < 0) -1L else SystemClock.uptimeMillis() + delay
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.display(ctx); textSize = 24 * resources.displayMetrics.scaledDensity }; private val number = if (n > 5) T.count(n) else ""
+    private val star = Glyph.star(0f, 0f, s * 0.27f); private var brass = LinearGradient(-s / 2, -s / 2, s / 2, s / 2, BRASS, null, Shader.TileMode.CLAMP)
+    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension((s + step * maxOf(0, some - 1) + 4 * u + if (n > 5) p.measureText(number) + 6 * u else 0f).toInt(), (s + 4 * u).toInt())
+    override fun onDraw(c: Canvas) {
+        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL; val y = height / 2f; fun at(i: Int) = (2 * u + s / 2 + i * step).let { if (rtl) width - it else it }
+        if (n == 0) { p.style = Paint.Style.STROKE; p.strokeWidth = 2 * u; p.pathEffect = DashPathEffect(floatArrayOf(4 * u, 4 * u), 0f); p.color = C.INK.alpha(0.45f); c.drawCircle(at(0), y, s / 2 - 2 * u, p); return }
+        val t = SystemClock.uptimeMillis() - start; p.style = Paint.Style.FILL; var going = false
+        for (i in 0 until some) {
+            val k = if (start < 0) 1f else ((t - i * 170) / 170f).coerceIn(0f, 1f); if (k < 1f) going = true; if (k == 0f) continue
+            val z = 1 + 1.4f * (1 - k) * (1 - k); c.save(); c.translate(at(i), y); c.rotate(-14f + i * 9); c.scale(z, z)
+            Soft.draw(c, -s * 0.3f, -s * 0.25f, s * 0.3f, s * 0.35f, s * 0.2f, C.NIGHT.alpha(0.5f * k))
+            p.color = C.WHITE.alpha(k); p.shader = brass; c.drawCircle(0f, 0f, s / 2, p); p.shader = null; p.color = 0xFFC4161C.toInt().alpha(k); c.drawCircle(0f, 0f, s / 2 - 2 * u, p); p.color = C.PAPER.alpha(k); c.drawPath(star, p); c.restore()
+        }
+        if (n > 5 && !going) { p.color = C.INK; val w = p.measureText(number); c.drawText(number, if (rtl) 2 * u else width - w - 2 * u, y - (p.ascent() + p.descent()) / 2, p) }
+        if (going) if (t < 0) postInvalidateDelayed(-t) else postInvalidateOnAnimation()
+    }
+}
+
+/**
+ * The players look over a velvet ledge that carries their names: the front row where no 3D cast sits. [jaws] are moved from outside by a film's voices,
+ * and whoever speaks comes into the light; without them everybody chats.
+ */
+class Balcony(ctx: Context, private val cast: List<Player>, val jaws: FloatArray? = null) : View(ctx) {
+    private val u = ctx.dp(1).toFloat(); private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val moves = ctx.moves(); private var cloth: Shader? = null; private var brass: Shader? = null
+    private val words = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.bold(ctx); textSize = 14 * resources.displayMetrics.scaledDensity; color = C.INK }
+    private val ledge = maxOf(30 * u, words.textSize * 2f); private val spoke = LongArray(cast.size); private val up = FloatArray(cast.size) { 1f }
+    init { contentDescription = cast.joinToString { it.name }; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES }
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        cloth = LinearGradient(0f, h - ledge, 0f, h.toFloat(), C.TOMATO, 0xFF5A0C1C.toInt(), Shader.TileMode.CLAMP); brass = LinearGradient(0f, h - ledge - 2 * u, 0f, h - ledge + 3 * u, BRASS, null, Shader.TileMode.CLAMP)
+    }
+    override fun onDraw(c: Canvas) {
+        if (cast.isEmpty()) return
+        val w = width.toFloat(); val h = height.toFloat(); val each = w / cast.size; val s = minOf(each, 170 * u, h - ledge); val top = h - ledge; val now = SystemClock.uptimeMillis(); val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        jaws?.forEachIndexed { i, j -> if (j > 0.05f) spoke[i] = now }
+        val busy = jaws != null && spoke.any { now - it < 350 }
+        for (i in cast.indices) {
+            val who = cast[i]; val x = (i + 0.5f) * each; val at = if (rtl) w - x else x; val talks = busy && now - spoke[i] < 350; val t = if (moves) now / 1000f + who.kind * 0.7f else who.kind * 0.7f + 0.35f
+            up[i] += ((if (talks) 1.08f else 1f) - up[i]) * if (moves) 0.2f else 1f; val z = s * up[i]
+            if (talks) Soft.spot(c, at, top - s * 0.5f, s * 0.75f, 0xFFFFC94A.toInt())
+            Soft.draw(c, at - s * 0.3f, top - 6 * u, at + s * 0.3f, top + 4 * u, s * 0.1f, C.NIGHT.alpha(0.7f))
+            Puppet.draw(c, at - z / 2, top - z * 0.93f, z, who.color, who.kind, jaws?.get(i) ?: babble(t), if (jaws == null) sin(t * 0.9f) else 0f, t % 3.7f < 0.13f, if (busy && !talks) SHADE else null)
+        }
+        p.color = C.WHITE; p.shader = cloth; c.drawRect(0f, top, w, h, p); p.shader = null
+        // Folds, then the rail
+        for (i in 0..(w / (22 * u)).toInt()) { p.color = 0x2E1A0410; c.drawRect(i * 22 * u, top, i * 22 * u + 7 * u, h, p) }
+        p.color = C.WHITE; p.shader = brass; c.drawRect(0f, top - 2 * u, w, top + 3 * u, p); p.shader = null
+        words.textAlign = Paint.Align.CENTER; val high = words.textSize * 1.45f; val y = (top + 3 * u + h) / 2
+        for (i in cast.indices) {
+            val x = (i + 0.5f) * each; val at = if (rtl) w - x else x; val name = android.text.TextUtils.ellipsize(cast[i].name, words, each - 18 * u, android.text.TextUtils.TruncateAt.END).toString(); val half = words.measureText(name) / 2 + 7 * u
+            p.color = cast[i].color; c.drawRoundRect(at - half, y - high / 2, at + half, y + high / 2, 5 * u, 5 * u, p); c.drawText(name, at, y - (words.ascent() + words.descent()) / 2, words)
+        }
+        if (jaws == null && moves) postInvalidateOnAnimation()
+    }
+    private companion object { val SHADE = LightingColorFilter(0xFFBFBFBF.toInt(), 0) }
+}
+
+/** Three wooden steps with their winners, for phones without 3D. [ranked] is best first: step 1..3 and who stands on it. While it is [dark] nobody can tell who that is. */
+class Podium(ctx: Context, private val ranked: List<Pair<Int, Player>>, dark: Boolean = false) : View(ctx) {
+    var dark = dark; set(v) { if (field != v) { field = v; from = SystemClock.uptimeMillis(); invalidate() } }
+    private val night = Paint().apply { colorFilter = PorterDuffColorFilter(0xFF1A0B2E.toInt(), PorterDuff.Mode.SRC_IN) }
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val u = ctx.dp(1).toFloat(); private val moves = ctx.moves(); private var from = SystemClock.uptimeMillis()
     private val words = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.display(ctx); textAlign = Paint.Align.CENTER; color = 0xFF5A2A12.toInt() }
     private val side = Path(); private var wood: Shader? = null; private var glow: Shader? = null
     /** Second, first, third from left to right, as on any podium. */
@@ -223,8 +310,8 @@ class Podium(ctx: Context, private val ranked: List<Pair<Int, Player>>) : View(c
         glow = RadialGradient(w / 2f, h * 0.35f, maxOf(1f, h * 0.6f), 0x88FFE7A6.toInt(), 0x00FFE7A6, Shader.TileMode.CLAMP)
     }
     override fun onDraw(c: Canvas) {
-        val t = if (moves) (SystemClock.uptimeMillis() - from) / 1000f else 9f; val h = height.toFloat(); val each = minOf(width / 3f, h * 0.52f); val left = (width - each * order.size) / 2
-        p.color = C.WHITE; p.shader = glow; c.drawRect(0f, 0f, width.toFloat(), h, p); p.shader = null
+        val t = if (moves && !dark) (SystemClock.uptimeMillis() - from) / 1000f else 9f; val h = height.toFloat(); val each = minOf(width / 3f, h * 0.52f); val left = (width - each * order.size) / 2
+        p.color = C.WHITE; p.shader = glow; c.drawRect(0f, 0f, width.toFloat(), h, p); p.shader = null; val whole = if (dark) c.saveLayer(null, night) else c.save()
         order.forEachIndexed { i, k ->
             val (step, who) = ranked[k]; val x = left + each * (i + 0.5f); val w = each * 0.94f
             // Third rises first, the winner last
@@ -236,8 +323,8 @@ class Podium(ctx: Context, private val ranked: List<Pair<Int, Player>>) : View(c
             words.textSize = minOf(high * 0.62f, each * 0.5f); if (up > 0.3f) c.drawText("%d".format(T.locale, step), x, y + (high) / 2 - (words.ascent() + words.descent()) / 2, words)
             val s = each * (if (step == 1) 0.98f else 0.78f); val joy = if (step == 1 && moves) abs(sin(t * 4.2f)) * 7 * u else 0f
             Soft.draw(c, x - s * 0.24f, y - d * 0.7f, x + s * 0.24f, y - d * 0.4f, s * 0.12f, 0xFF2A0A1E.toInt().alpha(0.6f))
-            Puppet.draw(c, x - s / 2, y - s * 0.98f - joy, s, who.color, who.kind, if (step == 1) abs(sin(t * 6f)) * 0.9f else 0.15f, 0f, t % 3.1f < 0.12f)
+            Puppet.draw(c, x - s / 2, y - s * 0.98f - joy, s, who.color, if (dark) 0 else who.kind, if (step == 1) abs(sin(t * 6f)) * 0.9f else 0.15f, 0f, t % 3.1f < 0.12f)
         }
-        if (moves) postInvalidateOnAnimation()
+        c.restoreToCount(whole); if (moves && !dark) postInvalidateOnAnimation()
     }
 }

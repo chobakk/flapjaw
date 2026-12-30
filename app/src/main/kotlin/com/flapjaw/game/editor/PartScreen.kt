@@ -2,8 +2,12 @@ package com.flapjaw.game.editor
 
 import android.net.Uri
 import android.os.SystemClock
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.TextView
 import com.flapjaw.game.MainActivity
 import com.flapjaw.game.T
@@ -42,7 +46,7 @@ class PartScreen(act: MainActivity, private val uri: Uri, private val info: Vide
     @Volatile private var look = 0
 
     override fun page(): View {
-        val p = MoviePane(act, 1f) { it.setDataSource(act, uri) }; pane = p; p.minimumHeight = act.dp(200)
+        val p = MoviePane(act, 1f) { it.setDataSource(act, uri) }; pane = p; p.frame = shape(info.ratio)
         val s = PartStrip(act); strip = s
         s.contentDescription = T("editor.part_strip"); s.onChange = { a, b, m -> move(if (m == 0) s.near(a) else a, if (m == 1) s.near(b) else b, m) }
         val (row1, show1) = stepper(T("editor.start"), T("editor.start_less"), T("editor.start_more"), { clockText(part.first, true) }) { move(part.first + it, part.second, 0) }
@@ -50,7 +54,7 @@ class PartScreen(act: MainActivity, private val uri: Uri, private val info: Vide
         val len = text("", 17, bold = true); length = len
         refreshTimes = { show1(); show2(); len.text = T("editor.length", clockText(part.second - part.first, true)) }
         val b = icon(Glyph.PLAY, T("editor.play")) { if (playing) halt() else run() }; play = b
-        val page = column(bar(T("editor.choose_part")), p.fill(), row(b, len.stretch(), gap = 12), s, gap = 10); p.framed()
+        val page = column(bar(T("editor.choose_part")), FrameLayout(act).apply { minimumHeight = act.dp(200); addView(p, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER)) }.fill(), row(b, len.stretch(), gap = 12), s, gap = 10); p.framed()
         if (info.durationMs > WINDOW_MS) page.addView(row(text(T("editor.along"), 15, bold = true), Slider(act, from.toFloat() / (info.durationMs - WINDOW_MS), T("editor.along")) { slide(it) }.stretch(), gap = 8))
         for (v in listOf(row1, row2, button(T("editor.use_part"), C.INK) { halt(); use(part.first, part.second) })) page.addView(v, android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = act.dp(8) })
         known?.let { s.cuts = it }; window(); refreshTimes(); p.show(part.first, false)
@@ -77,7 +81,7 @@ class PartScreen(act: MainActivity, private val uri: Uri, private val info: Vide
         thread(name = "strip") {
             Thread.sleep(250); if (n != look) return@thread // the slider is still moving
             try {
-                MediaKit.frames(act, uri, s.pics.indices.map { a + (len.toLong() * (2 * it + 1) / (2 * s.pics.size)).toInt() }, 120, false) { i, b -> still(); s.post { if (n == look) { s.pics[i] = b; s.invalidate() } } }
+                MediaKit.frames(act, uri, s.pics.indices.map { a + (len.toLong() * (2 * it + 1) / (2 * s.pics.size)).toInt() }, 120, false) { i, b -> still(); s.post { if (n == look) { s.pics[i] = b; s.invalidate(); if (i == 0) pane?.behind(b) } } }
                 if (info.hasSound) MediaKit.sound(act, uri, a, len, { rate -> SoundTrack(rate, len, false).also { t -> s.post { if (n == look) s.peaks = t.peaks } } }) { still(); s.postInvalidate() }
             } catch (e: Cancelled) {
             } catch (e: Throwable) { android.util.Log.w("flapjaw", "strip", e) } // the strip works without; big frames can run out of memory

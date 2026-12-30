@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ink">#1C1633</color>
-    <color name="mustard">#F7B32B</color>
     <color name="night">#10081F</color>
     <color name="brass">#F0BE55</color>
     <style name="App" parent="@android:style/Theme.Material.Light.NoActionBar">

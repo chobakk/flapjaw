@@ -2,6 +2,7 @@ package com.flapjaw.game.play
 
 import com.flapjaw.game.mini.MiniRules
 import com.flapjaw.game.model.*
+import com.flapjaw.game.scenes.SceneBook
 import com.flapjaw.game.ui.C
 import kotlin.random.Random
 
@@ -28,6 +29,9 @@ fun RoomState.votesFor(playerId: Int): List<Int> {
     return stars.filter { it.playerId != playerId }.map { it.id }
 }
 
+/** Whether somebody has a choice to make; when two people dubbed one film each could only vote for the other. */
+fun RoomState.contest() = players.any { votesFor(it.id).size > 1 }
+
 /**
  * The rules of the game. Lives on the host and owns the truth: each call swaps [state] for the next snapshot or,
  * when it is not allowed, leaves it alone. [by] is the phone that asks; a phone can only act for its own players.
@@ -38,6 +42,8 @@ class Engine(
     private val clips: () -> List<Clip>,
     private val rnd: Random = Random.Default,
     private val miniRules: (String, Int, String, List<Player>, Long) -> String = MiniRules::apply,
+    /** The films acted in 3D, the best the game has to show. */
+    private val star: (Clip) -> Boolean = SceneBook::acted,
 ) {
     @Volatile var state = RoomState(code = code, hostDevice = host); private set
 
@@ -145,8 +151,11 @@ class Engine(
             val f = voiced.indices.maxByOrNull { voiced[it].size }!!
             voiced[f].remove(voiced[f].minByOrNull { talk(chosen[f].roles[it]) }!!)
         }
-        val queue = ids.shuffled(rnd).iterator()
-        return chosen.mapIndexed { i, c -> Film(i, c.id, c.roles.indices.map { r -> part(i, r, if (r in voiced[i]) queue.next() else -1) }) }
+        val left = ids.shuffled(rnd).toMutableList()
+        // An acted film's puppets have the colours of the players' puppets: whoever is on the screen should speak for himself
+        val same = chosen.map { c -> if (star(c)) c.roles.map { r -> left.firstOrNull { state.player(it)?.color == r.color } } else emptyList() }
+            .mapIndexed { i, l -> l.mapIndexed { r, p -> p?.takeIf { r in voiced[i] && left.remove(it) } } }
+        return chosen.mapIndexed { i, c -> Film(i, c.id, c.roles.indices.map { r -> part(i, r, same[i].getOrNull(r) ?: if (r in voiced[i]) left.removeAt(0) else -1) }) }
     }
 
     /**
@@ -156,11 +165,11 @@ class Engine(
     private fun split(n: Int, pool: List<Clip>): List<Clip> {
         class Way(val cost: Int, val clips: List<Int>)
         val picked = state.rules.clipIds.isNotEmpty()
-        val top = n + pool.maxOf { it.roles.size } - 1
+        val top = n + pool.maxOf { it.roles.size } - 1; val debut = debut(pool)
         val best = arrayOfNulls<Way>(top + 1); best[0] = Way(0, emptyList())
         pool.forEachIndexed { i, c ->
             val size = c.roles.size
-            val once = 1 + seen(c, pool) * (if (picked) 100_000 else 100) + (if (picked) i else rnd.nextInt(3))
+            val once = 1 + seen(c, pool) * (if (picked) 100_000 else 100) + (if (picked) i else rnd.nextInt(3)) + (if (debut && !star(c)) 30_000 else 0)
             repeat((n + size - 1) / size) { copy ->
                 val cost = once + copy * 1_000_000
                 for (s in top downTo size) best[s - size]?.let { w -> if (w.cost + cost < (best[s]?.cost ?: Int.MAX_VALUE)) best[s] = Way(w.cost + cost, w.clips + i) }
@@ -169,6 +178,9 @@ class Engine(
         val way = (n..top).filter { best[it] != null }.minByOrNull { best[it]!!.cost + (it - n) * 10_000 }!!
         return best[way]!!.clips.let { if (picked) it.sorted() else it.shuffled(rnd) }.map { pool[it] }
     }
+
+    /** The first film anybody sees here is one of the acted ones, even when a role in it stays without a player. */
+    private fun debut(pool: List<Clip>) = state.rules.clipIds.isEmpty() && pool.any(star) && pool.none { star(it) && it.id in used }
 
     /** How many more times this clip was shown than the freshest one; capped so costs can't overflow. */
     private fun seen(c: Clip, pool: List<Clip>) = ((used[c.id] ?: 0) - pool.minOf { used[it.id] ?: 0 }).coerceAtMost(9)
@@ -180,8 +192,8 @@ class Engine(
         pair.forEach { duels[it] = (duels[it] ?: 0) + 1 }
         met[pair.toSet()] = (met[pair.toSet()] ?: 0) + 1
 
-        val picked = state.rules.clipIds.isNotEmpty()
-        val clip = (if (picked) pool else pool.shuffled(rnd)).minByOrNull { seen(it, pool) * 100 + if (picked) 0 else kotlin.math.abs(it.roles.size + 1 - ids.size) }!!
+        val picked = state.rules.clipIds.isNotEmpty(); val debut = debut(pool)
+        val clip = (if (picked) pool else pool.shuffled(rnd)).minByOrNull { seen(it, pool) * 100 + (if (picked) 0 else kotlin.math.abs(it.roles.size + 1 - ids.size)) + if (debut && !star(it)) 50 else 0 }!!
         val byTalk = clip.roles.indices.sortedByDescending { talk(clip.roles[it]) }
         val duelRole = byTalk.filter { talk(clip.roles[it]) * 2 >= talk(clip.roles[byTalk[0]]) }.random(rnd)
         val helpers = (mixed - pair.toSet()).sortedBy { helped[it] ?: 0 }.take(clip.roles.size - 1).shuffled(rnd)
@@ -238,6 +250,7 @@ class Engine(
 
     fun openVoting() {
         if (state.phase != Phase.PREMIERE) return
+        if (!state.contest()) { state = state.copy(phase = Phase.RESULTS, voted = emptyList()); return }
         state = state.copy(phase = Phase.VOTING, voted = emptyList())
         settle()
     }

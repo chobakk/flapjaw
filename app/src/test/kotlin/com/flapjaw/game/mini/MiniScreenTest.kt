@@ -117,8 +117,8 @@ class MiniScreenTest {
     }
 
     @Test fun brokeIsToldAfterTheSpin() {
-        val r = FakeRoom("Maya"); open(r, "wheel"); while (MiniState.parse(r.state.mini).refills[1] == null) { pass(4000); org.robolectric.shadows.ShadowToast.reset(); r.play(1, "wheel bet 3 50"); r.mini(1, "wheel bet 3 50"); r.play(1, "wheel spin") }
-        pass(1000); assertNull(org.robolectric.shadows.ShadowToast.getTextOfLatestToast()); pass(3000); assertEquals(T("mini.refill", "Maya"), org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        val r = FakeRoom("Maya"); open(r, "wheel"); while (MiniState.parse(r.state.mini).refills[1] == null) { pass(4000); r.play(1, "wheel bet 3 50"); r.mini(1, "wheel bet 3 50"); r.play(1, "wheel spin") }
+        pass(1000); assertNull(Shot.toast(act)); pass(3000); assertEquals(T("mini.refill", "Maya"), Shot.toast(act))
     }
 
     @Test fun goesOnWithoutSomeone() {

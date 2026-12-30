@@ -66,13 +66,15 @@ class JourneyTest {
         tap(T("home.play")); assertTrue(act.top is LobbyScreen); assertEquals(listOf("Mira", "Jonas"), act.session!!.state.players.map { it.name }); assertTrue(has("Mira"))
     }
 
+    @Test fun oneNameTypedAndStart() { act = Shot.app(); tap(T("home.play")); all().filterIsInstance<EditText>().first().setText("Mira"); tap(T("lobby.start")); assertTrue(act.top is CastScreen); assertEquals(listOf("Mira"), act.session!!.state.players.map { it.name }) }
+
     @Test fun practisingAlone() {
         act = Shot.app(); val s = Sessions.local(act); s.addPlayer("Mira"); s.setRules(Rules(rounds = 1)); Game(act, s, true).open()
         tap(T("lobby.start")); tap(T("cast.go")); val r = act.top as RecordScreen
         assertEquals("nobody to hand the phone to", RecordScreen.Step.CARD, r.step); r.took(ShortArray(48_000) { 5000 }); settle(); tap(T("review.send"))
         settle(); (act.top as PremiereScreen).finished(); settle(); assertFalse("there is nobody to vote for", has(T("premiere.vote")))
         tap(T("premiere.on")); assertTrue(act.top is ResultsScreen); ShadowLooper.idleMainLooper(4, TimeUnit.SECONDS); settle(); Shot.save(act.root, "solo-results")
-        tap(T("results.final")); Shot.save(act.root, "solo-final"); assertTrue(has(T("final.again")))
+        tap(T("results.end")); Shot.save(act.root, "solo-final"); assertTrue(has(T("final.again")))
     }
 
     @Test fun keyboardGoesWithItsField() {

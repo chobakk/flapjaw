@@ -3,7 +3,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."; F=${1:?name of a film in Takes.kt}; O=build/glview; A=app/src/main/assets/films/$F
 rm -f $O/$F-*.png; SIZE=1280x960 tools/glview/see.sh "$F@photos"
-rm -rf "$A"; mkdir -p "$A"; cp $O/$F.txt "$A/marks.txt"
+mkdir -p "$A"; rm -f "$A"/[0-9]*.webp
+# r0.webp and so on, the roles' heads for the cast page, were cut out of the photos by hand
+cp $O/$F.txt "$A/marks.txt"
 NODE_PATH=${NODE_PATH:-$(npm root -g)} node - "$O" "$F" "$A" <<'JS'
 const fs = require('fs'), [, , from, name, to] = process.argv, { chromium } = require('playwright')
 ;(async () => {

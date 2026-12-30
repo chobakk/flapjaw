@@ -83,9 +83,9 @@ class UiTest {
         settle(3500); film(prem)
         if (prem.step == PremiereScreen.Step.FILM) prem.finished()
         cinema(s); shot("18-film"); act.back(); shot("19-credits")
-        tap("premiere.vote"); val v = on<VoteScreen>(); shot("20-vote-gate")
+        tap("premiere.vote"); val v = on<VoteScreen>()
         s.state.players.forEachIndexed { i, p ->
-            assertEquals(p.id, v.voter!!.id); if (names.size > 1) tap("gate.go", p.name)
+            assertEquals(p.id, v.voter!!.id)
             val pick = s.state.ballot().first { it.playerId != p.id }
             tapPart(s, pick); if (i == 0) shot("21-vote"); tap("vote.go", s.state.player(pick.playerId)!!.name)
         }

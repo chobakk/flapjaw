@@ -6,6 +6,7 @@ import android.widget.Button
 import com.flapjaw.game.T
 import com.flapjaw.game.audio.PcmPlayer
 import com.flapjaw.game.ui.C
+import com.flapjaw.game.ui.Glyph
 import com.flapjaw.game.ui.dp
 import java.io.File
 
@@ -24,7 +25,7 @@ class VoiceTools(private val s: Layered, private val dir: File, private val edit
         fun show(v: Int) { people = v.coerceIn(0, MAX_ROLES); n.text = if (people == 0) T("editor.people_any") else "$people" }
         show(people)
         panel(text(T("editor.find"), 19, bold = true), text(T("editor.find_note"), 15),
-            row(text(T("editor.people"), 17, bold = true).stretch(), sign("−", T("editor.people_less")) { show(people - 1) }, n, sign("+", T("editor.people_more")) { show(people + 1) }, gap = 6),
+            row(text(T("editor.people"), 17, bold = true).stretch(), icon(Glyph.MINUS, T("editor.people_less")) { show(people - 1) }, n, icon(Glyph.PLUS, T("editor.people_more")) { show(people + 1) }, gap = 6),
             button(T("editor.find_go"), sp = 19) { find() })
     }
 

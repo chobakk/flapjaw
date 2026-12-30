@@ -88,7 +88,7 @@ class EditorScreen(act: MainActivity, private val id: String) : Layered(act) {
                 play.foreground = Glyph(Glyph.PAUSE, C.INK, act.dp(1).toFloat()); play.contentDescription = T("editor.pause"); r.play(s.mix, head)
             }
         }
-        add(row(play, time.stretch(), sign("−", T("editor.zoom_out")) { t.zoom(0.6f) }, sign("+", T("editor.zoom_in")) { t.zoom(1.6f) }, gap = 8), 10)
+        add(row(play, time.stretch(), icon(Glyph.MINUS, T("editor.zoom_out")) { t.zoom(0.6f) }, icon(Glyph.PLUS, T("editor.zoom_in")) { t.zoom(1.6f) }, gap = 8), 10)
         val needed = 72 + 54 * edit.now.roles.size; val room = ((act.resources.configuration.screenHeightDp - 340) * 0.6f).toInt().coerceAtLeast(126)
         add(ScrollView(act).trimmed(up = true).apply { isVerticalScrollBarEnabled = false; addView(t) }.size(h = minOf(needed, room)), 10)
 
@@ -130,13 +130,13 @@ class EditorScreen(act: MainActivity, private val id: String) : Layered(act) {
         val list = column(text(T("editor.voices_note"), 16), gap = 0, pad = 0)
         if (hasSound) list.addView(tools.finder(), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = act.dp(12) })
         edit.now.roles.forEachIndexed { i, r ->
-            list.addView(panel(
+            list.addView(owned(panel(
                 row(input(T("editor.name"), r.name, NAME_LEN) { v -> set(edit.now.withRole(i) { it.copy(name = v) }, "name$i") }.stretch(),
                     button(T("editor.colour"), sp = 17) { set(edit.now.withRole(i) { it.copy(color = nextColor(it.color)) }); refresh() }.snug(), gap = 8),
                 input(T("editor.blurb"), r.blurb, BLURB_LEN) { v -> set(edit.now.withRole(i) { it.copy(blurb = v) }, "blurb$i") },
                 row(text(T("editor.line_count", r.cues.size), 16).stretch(), button(T("editor.remove_voice"), sp = 17) {
                     set(edit.now.copy(roles = edit.now.roles.filterIndexed { k, _ -> k != i })); pick = null; role = 0; refresh()
-                }.snug(), gap = 8), tools.row(i, hasSound), fill = r.color), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = act.dp(12) })
+                }.snug(), gap = 8), tools.row(i, hasSound)), r.color), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = act.dp(12) })
         }
         if (edit.now.roles.size < MAX_ROLES) list.addView(button(T("editor.add_voice"), sp = 20) {
             val used = edit.now.roles.map { it.name }; val n = (1..MAX_ROLES).first { T("editor.voice_n", it) !in used }

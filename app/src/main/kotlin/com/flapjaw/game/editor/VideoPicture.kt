@@ -1,6 +1,8 @@
 package com.flapjaw.game.editor
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
 import android.os.SystemClock
@@ -29,11 +31,15 @@ class VideoPicture(ctx: Context, private val clip: Clip) : Picture {
         typeface = Fonts.display(ctx); setTextColor(C.INK); setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f); includeFontPadding = false; maxLines = 1
         setPadding(ctx.dp(12), ctx.dp(5), ctx.dp(15), ctx.dp(8)); visibility = View.GONE
     }
+    /** Told the shape of the frame, first by the film's photo and then by the film. */
+    var onShape: (Float) -> Unit = {}
+        set(v) { field = v; clip.dir?.let { d -> val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeFile(File(d, "still.jpg").path, o); if (o.outHeight > 0) v(shape(o.outWidth.toFloat() / o.outHeight)) }; pane.onSize = { w, h -> v(shape(w.toFloat() / h)) } }
     private var tagged = ""
     override val view: View = FrameLayout(ctx).apply {
         addView(pane, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(label, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.END).apply { setMargins(ctx.dp(8), ctx.dp(8), ctx.dp(8), 0) })
     }
+    init { photo(ctx, clip) { pane.behind(it) } }
     override fun show(tMs: Int, running: Boolean, mouths: FloatArray?, focusRole: Int) {
         pane.show(tMs + offset, running)
         // Nobody is marked in a real picture, so it says whose turn it is: the name, with the seconds to go before a line
@@ -57,7 +63,7 @@ object Follow {
     }
 }
 
-/** Shows a video letterboxed on ink and keeps it on whatever time [show] was last told. A video that can't be played becomes a plain card. */
+/** Shows a video letterboxed on ink, or on its own blurred colours, and keeps it on whatever time [show] was last told. A video that can't be played becomes a plain card. */
 class MoviePane(ctx: Context, private val volume: Float, private val open: (MediaPlayer) -> Unit) : FrameLayout(ctx), TextureView.SurfaceTextureListener {
     private val tex = TextureView(ctx)
     private var mp: MediaPlayer? = null
@@ -71,6 +77,12 @@ class MoviePane(ctx: Context, private val volume: Float, private val open: (Medi
     val settled get() = ready && !seeking && !run && shown == want
 
     init { setBackgroundColor(C.INK); tex.isOpaque = false; tex.surfaceTextureListener = this; addView(tex, LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
+
+    var onSize: (Int, Int) -> Unit = { _, _ -> }
+    /** How much wider than high it is where it may choose its height; 0 takes what it gets. */
+    var frame = 0f
+    /** Fills the sides of a video that has another shape than its frame. */
+    fun behind(b: Bitmap) { background = Blur(b) }
 
     fun show(tMs: Int, running: Boolean) { want = tMs; run = running; follow() }
 
@@ -127,7 +139,7 @@ class MoviePane(ctx: Context, private val volume: Float, private val open: (Medi
         if (gone) return
         val s = Surface(st); val p = MediaPlayer(); surface = s; mp = p
         p.setOnErrorListener { _, _, _ -> fail(); true }
-        p.setOnVideoSizeChangedListener { _, a, b -> if (a > 0 && b > 0) { vw = a; vh = b; requestLayout() } }
+        p.setOnVideoSizeChangedListener { _, a, b -> if (a > 0 && b > 0) { vw = a; vh = b; requestLayout(); onSize(a, b) } }
         p.setOnPreparedListener { ready = true; length = it.duration; it.setVolume(volume, volume); follow() }
         p.setOnSeekCompleteListener {
             seeking = false
@@ -144,7 +156,7 @@ class MoviePane(ctx: Context, private val volume: Float, private val open: (Medi
     override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
 
     override fun onMeasure(w: Int, h: Int) {
-        super.onMeasure(w, h)
+        super.onMeasure(w, if (frame > 0 && MeasureSpec.getMode(h) != MeasureSpec.EXACTLY) MeasureSpec.makeMeasureSpec((MeasureSpec.getSize(w) / frame).toInt().let { if (MeasureSpec.getMode(h) == MeasureSpec.AT_MOST) min(it, MeasureSpec.getSize(h)) else it }, MeasureSpec.EXACTLY) else h)
         if (tex.parent != null) { val (a, b) = fit(); tex.measure(MeasureSpec.makeMeasureSpec(a, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(b, MeasureSpec.EXACTLY)) }
     }
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {

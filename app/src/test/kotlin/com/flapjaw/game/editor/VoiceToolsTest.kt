@@ -14,7 +14,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
-import org.robolectric.shadows.ShadowToast
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
@@ -46,7 +45,7 @@ class VoiceToolsTest {
 
     @Test fun findsPeopleAndUndoes() {
         open(); shot("before"); check("before")
-        tap("Find the voices again"); assertEquals("Voices found: 3. Undo brings the old lines back.", ShadowToast.getTextOfLatestToast())
+        tap("Find the voices again"); assertEquals("Voices found: 3. Undo brings the old lines back.", Shot.toast(act))
         val d = now(); assertEquals(listOf("Low voice", "High voice", "Voice 1"), d.roles.map { it.name }); assertEquals(listOf(3, 2, 2), d.roles.map { it.cues.size }); assertEquals(3, d.roles.map { it.color }.toSet().size); assertEquals("Soup", d.title); shot("found"); check("found")
         tap("Lines"); shot("lines"); tap("Voices")
         tap("Undo"); assertEquals(old.roles, now().roles)
@@ -55,7 +54,7 @@ class VoiceToolsTest {
     }
 
     @Test fun mergesSplitsListens() {
-        open(); tap("Split"); assertEquals("Some lines moved to Voice 1. Listen to both.", ShadowToast.getTextOfLatestToast()); val d = now(); assertEquals(listOf("Martin", "Voice 1"), d.roles.map { it.name }); assertTrue(d.roles.all { r -> r.cues.isNotEmpty() })
+        open(); tap("Split"); assertEquals("Some lines moved to Voice 1. Listen to both.", Shot.toast(act)); val d = now(); assertEquals(listOf("Martin", "Voice 1"), d.roles.map { it.name }); assertTrue(d.roles.all { r -> r.cues.isNotEmpty() })
         tap("Merge", 0); shot("merge"); check("merge"); tap("Cancel"); assertEquals(d, now())
         tap("Merge", 0); all("Voice 1").last { it is android.widget.Button }.performClick(); settle(); assertEquals(listOf("Voice 1"), names()); assertEquals(d.roles.sumOf { r -> r.cues.sumOf { it.endMs - it.startMs } }, now().roles[0].cues.sumOf { it.endMs - it.startMs })
         tap("Undo"); assertEquals(d, now()); tap("Undo"); assertEquals(old.roles, now().roles)
@@ -69,9 +68,9 @@ class VoiceToolsTest {
 
     @Test fun oldClipsAreListenedToAndFailuresChangeNothing() {
         open(heard = null); File(dir, "mix.pcm").let { f -> Pcm.write(f, ShortArray(RATE * 5)) }; tap("Find the voices again")
-        repeat(200) { if (!File(dir, "voices.bin").exists()) Thread.sleep(50) }; settle(); assertEquals(0, Heard.read(File(dir, "voices.bin")).size); assertEquals(old.roles, now().roles); assertEquals("The game heard nobody talking. You can add lines yourself.", ShadowToast.getTextOfLatestToast())
+        repeat(200) { if (!File(dir, "voices.bin").exists()) Thread.sleep(50) }; settle(); assertEquals(0, Heard.read(File(dir, "voices.bin")).size); assertEquals(old.roles, now().roles); assertEquals("The game heard nobody talking. You can add lines yourself.", Shot.toast(act))
         // A damaged file is made again; without the sound there is nothing to make it from
-        File(dir, "voices.bin").writeText("junk"); File(dir, "mix.pcm").delete(); tap("Find the voices again"); assertEquals("That didn't work on this phone. Your lines are unchanged.", ShadowToast.getTextOfLatestToast()); assertEquals(old.roles, now().roles)
+        File(dir, "voices.bin").writeText("junk"); File(dir, "mix.pcm").delete(); tap("Find the voices again"); assertEquals("That didn't work on this phone. Your lines are unchanged.", Shot.toast(act)); assertEquals(old.roles, now().roles)
         // The import goes on without, unless the player stopped it
         assertEquals(emptyList<Role>(), Importer.people(act, dir, 36_000) {}); heardOf(36_000, says).write(File(dir, "voices.bin")); assertEquals(3, Importer.people(act, dir, 36_000) {}.size)
         File(dir, "voices.bin").delete(); Pcm.write(File(dir, "mix.pcm"), ShortArray(RATE * 5)); assertThrows(Cancelled::class.java) { Importer.people(act, dir, 5000) { throw Cancelled() } }

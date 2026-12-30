@@ -41,8 +41,9 @@ class LobbyScreen(g: Game) : GameScreen(g) {
         val rules = slot({ st.rules to session.isHost }) { rulesTicket() }
         val free = slot({ session.isHost }) { Shop.left(act).let { if (session.isHost && it < Int.MAX_VALUE) ticketRow(T("shop.title"), if (it > 0) T("shop.left", it) else T("shop.over"), C.LIME) { Shop.open(act) } else null } }
         val foot = slot({ Triple(session.isHost, st.players.isEmpty(), hostName) }) {
-            hostButton(T("lobby.start"), "lobby.wait", enabled = st.players.isNotEmpty()) {
+            hostButton(T("lobby.start"), "lobby.wait", enabled = g.shared || st.players.isNotEmpty()) {
                 if (g.shared && field.text.isNotBlank()) add() // typed but not added yet
+                if (st.players.isEmpty()) { focus(); return@hostButton toast(T("lobby.need")) }
                 if (g.shared) memory.edit().putString("names", st.players.joinToString("\n") { it.name }).apply()
                 val left = Shop.left(act)
                 if (left == 0) return@hostButton Shop.open(act)
@@ -56,22 +57,26 @@ class LobbyScreen(g: Game) : GameScreen(g) {
                 setOnEditorActionListener { _, _, _ -> add(); true }
             }
             val entry = slot({ st.players.size >= MAX_PLAYERS }) { if (st.players.size >= MAX_PLAYERS) text(T("lobby.full"), bold = true) else row(field.apply { (parent as? ViewGroup)?.removeView(this) }.stretch(), button(T("lobby.add"), C.MUSTARD) { add() }) }
-            return page(head(T("lobby.who")), column(entry, *crowd(), seats, free, rules, pad = 0, gap = 16), foot)
+            return page(head(T("lobby.who")), column(entry, *crowd(), seats, last(), free, rules, pad = 0, gap = 16), foot)
         }
         val code = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL; setGravity(Gravity.CENTER_HORIZONTAL); clipChildren = false; background = Ticket(C.VELVET, act.dp(1).toFloat(), 5f, 14f, true, act.moves())
-            setPadding(act.dp(20), act.dp(18), act.dp(20), act.dp(22)); rotation = -1.5f
-            addView(Poster(act, st.code.toList().joinToString(" "), 92, C.WHITE, center = true).apply { contentDescription = T("lobby.code", st.code.toList().joinToString(" ")) })
-            addView(text(T("lobby.code.more"), 16, C.PAPER, bold = true).centered(), LinearLayout.LayoutParams(-1, -2).apply { topMargin = act.dp(8) })
+            setPadding(act.dp(20), act.dp(if (tall) 18 else 13), act.dp(20), act.dp(if (tall) 22 else 17)); rotation = -1.5f
+            addView(Poster(act, st.code.toList().joinToString(" "), if (tall) 92 else 68, C.WHITE, center = true).apply { contentDescription = T("lobby.code", st.code.toList().joinToString(" ")) })
+            addView(text(T("lobby.code.more"), 16, C.PAPER, bold = true).centered(), LinearLayout.LayoutParams(-1, -2).apply { topMargin = act.dp(if (tall) 8 else 4) })
+            addView(text(T("door.wifi") + ". " + T("door.wifi.more"), 14, C.PAPER).centered())
             addView(slot({ session.address }) { session.address.ifEmpty { null }?.let { text(T("lobby.address", it), 14, C.PAPER).centered() } })
         }
         val chat = slot({ st.chat.lastOrNull() to st.chat.size }) {
             val last = st.chat.lastOrNull()
             ticketRow(T("lobby.chat"), if (last == null) T("lobby.chat.none") else "${last.name}: ${last.text}", C.LILAC, one = true) { act.go(ChatScreen(g)) }
         }
-        return page(head(T("lobby.room")), column(code, text(T("door.wifi") + ". " + T("door.wifi.more"), 15).centered(), *crowd(), seats, row(chat, ticketRow(T("lobby.tables"), T("lobby.tables.more"), C.LIME) { act.go(MiniScreen(act, session)) }, gap = 8, even = true)
-            .apply { for (i in 0..1) getChildAt(i).layoutParams.height = ViewGroup.LayoutParams.MATCH_PARENT; (chat.getChildAt(0).layoutParams).height = ViewGroup.LayoutParams.MATCH_PARENT }, free, rules, pad = 0, gap = 14), foot)
+        return page(head(T("lobby.room")), column(code, *crowd(if (tall) 180 else 130), seats, row(chat, ticketRow(T("lobby.tables"), T("lobby.tables.more"), C.LIME) { act.go(MiniScreen(act, session)) }, gap = 8, even = true)
+            .apply { for (i in 0..1) getChildAt(i).layoutParams.height = ViewGroup.LayoutParams.MATCH_PARENT; (chat.getChildAt(0).layoutParams).height = ViewGroup.LayoutParams.MATCH_PARENT }, last(), free, rules, pad = 0, gap = if (tall) 14 else 10), foot)
     }
+
+    /** The films of the game before can be saved until the next one starts. */
+    private fun last() = saves(g.reels)?.let { panel(title(T("lobby.films"), 25), it, fill = C.VELVET) }
 
     private fun ticketRow(head: String, more: String, fill: Int, one: Boolean = false, onTap: () -> Unit): View = panel(title(head, 25), text(more, 15).apply { if (one) { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END } }, fill = fill, gap = 0)
         .apply { isFocusable = true; setOnClickListener { v -> v.buzz(); onTap() } }
@@ -136,18 +141,19 @@ class RulesScreen(private val g: Game) : Screen(g.act) {
             val now = chosen()
             panel(title(T(head), 25), choice(options.map { T(it.first) }, now) { i -> set(options[i].second.let { o -> when (head) {
                 "rules.mode" -> rules.copy(mode = o.mode); "rules.record" -> rules.copy(recordMode = o.recordMode); else -> rules.copy(casting = o.casting) } }) }
-                .apply { for (i in 0 until childCount) getChildAt(i).layoutParams.height = LinearLayout.LayoutParams.MATCH_PARENT }, text(T(options[now].first + ".more"), 15), gap = 8)
+                .apply { for (i in 0 until childCount) getChildAt(i).layoutParams.height = LinearLayout.LayoutParams.MATCH_PARENT }, text(T(if (options[now].second.mode == GameMode.VERSUS && g.session.state.players.size < 3) "rules.versus.need" else options[now].first + ".more"), 15), gap = 8)
         }
         val rounds = Slot(act, { rules.rounds }) {
-            panel(row(title(T("rules.rounds"), 25).stretch(), square("−", T("rules.fewer"), enabled = rules.rounds > 1) { set(rules.copy(rounds = rules.rounds - 1)) },
-                Poster(act, T.count(rules.rounds), 46, C.MUSTARD, center = true).size(54), square("+", T("rules.more"), enabled = rules.rounds < 8) { set(rules.copy(rounds = rules.rounds + 1)) }))
+            panel(row(title(T("rules.rounds"), 25).stretch(), square(Glyph.MINUS, T("rules.fewer"), enabled = rules.rounds > 1) { set(rules.copy(rounds = rules.rounds - 1)) },
+                Poster(act, T.count(rules.rounds), 46, C.MUSTARD, center = true).size(54), square(Glyph.PLUS, T("rules.more"), enabled = rules.rounds < 8) { set(rules.copy(rounds = rules.rounds + 1)) }))
         }
+        val again = Slot(act, { rules.clipIds.size in 1 until rules.rounds }) { if (rules.clipIds.size in 1 until rules.rounds) text(T("rules.repeat"), 16, bold = true) else null }
         val films = Slot(act, { rules.clipIds }) {
             val all = ClipStore.all(act).sortedByDescending { it.kind } // own videos first
-            column(title(T("rules.films"), 25), button(T("own.title"), C.PINK, 20) { ownVideo() }, button(T("rules.films.all"), if (rules.clipIds.isEmpty()) C.MUSTARD else C.VELVET, 18) { set(rules.copy(clipIds = emptyList())) },
-                Flow(act, act.dp(10)).set(all.map(::film)), pad = 0, gap = 8)
+            column(title(T("rules.films"), 25), button(T("own.title"), C.PINK, 20, icon = Glyph.CAMERA) { ownVideo() }, button(T("rules.films.all"), if (rules.clipIds.isEmpty()) C.MUSTARD else C.VELVET, 18) { set(rules.copy(clipIds = emptyList())) },
+                Flow(act, act.dp(10)).set(all.mapIndexed { i, c -> film(c, i == 0) }), pad = 0, gap = 8)
         }
-        slots = listOfNotNull(rounds,
+        slots = listOfNotNull(rounds, again,
             pick("rules.mode", { rules.mode }, listOf("rules.party" to Rules(), "rules.versus" to Rules(mode = GameMode.VERSUS))) { rules.mode.ordinal },
             if (g.shared) null else pick("rules.record", { rules.recordMode }, listOf("rules.together" to Rules(), "rules.turns" to Rules(recordMode = RecordMode.IN_TURNS))) { rules.recordMode.ordinal },
             pick("rules.casting", { rules.casting }, listOf("rules.random" to Rules(), "rules.host" to Rules(casting = Casting.HOST))) { rules.casting.ordinal },
@@ -157,13 +163,20 @@ class RulesScreen(private val g: Game) : Screen(g.act) {
         return page(bar(T("rules.title")), column(*(slots.dropLast(1) + ticks + films).toTypedArray(), pad = 0, gap = 14), button(T("ok"), C.INK, 26) { act.back() })
     }
 
-    private fun film(c: Clip): View {
+    /** [first]: as wide as the page, like the poster beside a cinema's door. */
+    private fun film(c: Clip, first: Boolean): View {
         val on = c.id in rules.clipIds
         // As many next to each other as fit, edge to edge with the buttons above
-        val room = act.resources.displayMetrics.widthPixels - act.dp(40); val n = maxOf(2, (room + act.dp(10)) / act.dp(164)); val w = (room - act.dp(10) * (n - 1)) / n
+        val room = act.resources.displayMetrics.widthPixels - act.dp(40); val n = maxOf(2, (room + act.dp(10)) / act.dp(164)); val w = if (first) room else (room - act.dp(10) * (n - 1)) / n
         // A film from a video would need a decoder each to be drawn, so it shows a photo
         val picture: View = if (c.kind == ClipKind.DRAWN) still(c, SceneBook.poster(c)) else poster(act, c)
-        return panel(FrameLayout(act).apply { addView(picture, FrameLayout.LayoutParams(-1, (w - act.dp(23)) * 3 / 4, Gravity.CENTER)) }, text(c.title, 16, bold = true).apply { setLines(2); ellipsize = android.text.TextUtils.TruncateAt.END }, text(T("rules.films.roles", c.roles.size, clockText(c.lengthMs)), 14),
+        val facts = T("rules.films.roles", c.roles.size, clockText(c.lengthMs)); val wide = w - act.dp(23)
+        val frame = FrameLayout(act).apply { clipChildren = true
+            addView(picture, FrameLayout.LayoutParams(-1, wide * 3 / 4, Gravity.CENTER))
+            if (SceneBook.acted(c)) addView(tag("3D", C.MUSTARD, 13), FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { val m = act.dp(7); setMargins(m, m, m, m) })
+            if (first) addView(column(title(c.title, 30, C.PAPER), text(facts, 15, C.PAPER, bold = true), pad = 0, gap = 0).apply { setPadding(act.dp(14), act.dp(40), act.dp(14), act.dp(10)); background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(C.NIGHT.alpha(0f), C.NIGHT.alpha(0.75f), C.NIGHT.alpha(0.95f))) }, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM)) }
+            .apply { layoutParams = LinearLayout.LayoutParams(-1, wide * (if (first) 9 else 12) / 16) }
+        return panel(frame, if (first) null else text(c.title, 16, bold = true).apply { setLines(2); ellipsize = android.text.TextUtils.TruncateAt.END }, if (first) null else text(facts, 14),
             fill = if (on) C.MUSTARD else C.WHITE, gap = 3).apply {
             setPadding(act.dp(10), act.dp(10), act.dp(13), act.dp(12)); layoutParams = ViewGroup.LayoutParams(w, -2); isSelected = on; isFocusable = true
             contentDescription = c.title; setOnClickListener { set(rules.copy(clipIds = if (on) rules.clipIds - c.id else rules.clipIds + c.id)) }
@@ -192,11 +205,18 @@ class ChatScreen(private val g: Game) : Screen(g.act) {
         who = Slot(act, { speaker }) { choice(mine.map { it.name }, speaker) { speaker = it; who.update() } }
         return page(bar(T("lobby.chat")), lines, if (mine.size < 2) say else column(who, say, pad = 0, gap = 8)).also { more() }
     }
+    /** A bubble in its writer's colour; what this phone wrote stands on the other side. */
+    private fun line(c: ChatLine): View {
+        val p = session.state.player(c.playerId); val mine = session.localPlayers.any { it.id == c.playerId }; val face = (p?.let { face(it) } ?: View(act)).size(44, 44)
+        val say = panel(text(c.name, 14, bold = true), text(c.text).apply { maxWidth = act.resources.displayMetrics.widthPixels * 78 / 100 - act.dp(94) }, fill = lit(p?.color ?: C.PAPER, 0.55f), gap = 0).size(-2)
+        return row(*(if (mine) arrayOf(say, face) else arrayOf(face, say)), gap = 8).apply { setGravity(Gravity.CENTER_VERTICAL or if (mine) Gravity.END else Gravity.START) }
+    }
     /** New lines are added below, so the keyboard stays up; everything is redrawn only when old lines fell off. */
     private fun more() {
         val chat = session.state.chat
-        if (chat.take(seen.size) != seen) { lines.removeAllViews(); seen = emptyList() }
-        for (c in chat.drop(seen.size)) lines.addView(row(session.state.player(c.playerId)?.let { face(it).size(44, 44) } ?: View(act).size(44, 44), panel(text(c.name, 14, bold = true), text(c.text), gap = 0).stretch()), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = act.dp(8) })
+        if (chat.take(seen.size) != seen || seen.isEmpty()) { lines.removeAllViews(); seen = emptyList() }
+        for (c in chat.drop(seen.size)) lines.addView(line(c), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = act.dp(8) })
+        if (chat.isEmpty() && lines.childCount == 0) lines.addView(column(PuppetView(act, C.PLAYERS[3], 3, chatter = true, spot = true).size(130, 130).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER }, title(T("lobby.chat.none"), 30).centered(), gap = 8))
         seen = chat
         // Not fullScroll(): that would take the focus out of the text field
         lines.post { (lines.parent?.parent as? android.widget.ScrollView)?.scrollTo(0, lines.height) }

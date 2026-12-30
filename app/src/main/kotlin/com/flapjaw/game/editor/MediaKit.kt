@@ -20,7 +20,10 @@ import java.nio.ByteOrder
 import kotlin.math.max
 import kotlin.math.min
 
-class VideoInfo(val durationMs: Int, val width: Int, val height: Int, val rotation: Int, val mime: String, val hasSound: Boolean)
+class VideoInfo(val durationMs: Int, val width: Int, val height: Int, val rotation: Int, val mime: String, val hasSound: Boolean) {
+    /** Times as wide as high, the way it is watched. */
+    val ratio get() = if (width <= 0 || height <= 0) 4 / 3f else if (rotation % 180 == 0) width.toFloat() / height else height.toFloat() / width
+}
 
 /** The video part cannot be brought under [MAX_VIDEO_BYTES]. */
 class TooBig : IOException()

@@ -2,7 +2,6 @@ package com.flapjaw.game.editor
 
 import android.content.Context
 import android.graphics.*
-import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.view.Gravity
 import android.view.View
@@ -77,11 +76,6 @@ abstract class Layered(act: MainActivity) : Screen(act) {
     }
     override fun closed() { stopJob?.invoke() }
 
-    fun icon(kind: Int, label: String, fill: Int = C.WHITE, onTap: () -> Unit) = button("", fill, onTap = onTap).apply { contentDescription = label; foreground = Glyph(kind, if (fill == C.INK) C.WHITE else C.INK, act.dp(1).toFloat()) }.size(56, 56)
-
-    /** Plus or minus. */
-    fun sign(s: String, label: String, onTap: () -> Unit) = button(s, onTap = onTap).glyph(label, 26).size(56, 56)
-
     /** Less padding, for several buttons in a row. */
     fun Button.snug(): Button = apply { setPadding(act.dp(6), act.dp(6), act.dp(9), act.dp(9)) }
     fun LinearLayout.snug(): LinearLayout = apply { for (i in 0 until childCount) (getChildAt(i) as? Button)?.snug() }
@@ -89,32 +83,11 @@ abstract class Layered(act: MainActivity) : Screen(act) {
     /** Label, minus, value, plus. One tap is a tenth of a second; holding repeats. */
     fun stepper(label: String, less: String, more: String, value: () -> String, onStep: (Int) -> Unit): Pair<View, () -> Unit> {
         val v = text(value(), 19, bold = true).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_GRAVITY; minWidth = act.dp(76) }
-        fun b(s: String, desc: String, by: Int) = sign(s, desc) { onStep(by); v.text = value() }.apply {
+        fun b(kind: Int, desc: String, by: Int) = icon(kind, desc) { onStep(by); v.text = value() }.apply {
             setOnLongClickListener { b -> b.postOnAnimation(object : Runnable { override fun run() { if (b.isPressed && b.isAttachedToWindow) { onStep(by); v.text = value(); b.postDelayed(this, 60) } } }); true }
         }
-        return row(text(label, 17, bold = true).stretch(), b("−", less, -100), v, b("+", more, 100), gap = 6) to { v.text = value() }
+        return row(text(label, 17, bold = true).stretch(), b(Glyph.MINUS, less, -100), v, b(Glyph.PLUS, more, 100), gap = 6) to { v.text = value() }
     }
-}
-
-/** Play, pause and undo, drawn in the same ink as everything else. */
-class Glyph(private val kind: Int, private val color: Int, private val u: Float) : Drawable() {
-    companion object { const val PLAY = 0; const val PAUSE = 1; const val UNDO = 2 }
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    override fun draw(c: Canvas) {
-        val x = bounds.exactCenterX() - 1.5f * u; val y = bounds.exactCenterY() - 1.5f * u; p.color = color; p.style = Paint.Style.FILL
-        when (kind) {
-            PLAY -> c.drawPath(Path().apply { moveTo(x - 7 * u, y - 10 * u); lineTo(x + 11 * u, y); lineTo(x - 7 * u, y + 10 * u); close() }, p)
-            PAUSE -> { c.drawRect(x - 9 * u, y - 10 * u, x - 3 * u, y + 10 * u, p); c.drawRect(x + 3 * u, y - 10 * u, x + 9 * u, y + 10 * u, p) }
-            else -> {
-                p.style = Paint.Style.STROKE; p.strokeWidth = 3.5f * u
-                c.drawArc(RectF(x - 7 * u, y - 6 * u, x + 10 * u, y + 9 * u), -110f, 200f, false, p)
-                p.style = Paint.Style.FILL; c.drawPath(Path().apply { moveTo(x - 12 * u, y - 4 * u); lineTo(x, y - 12 * u); lineTo(x, y + 3 * u); close() }, p)
-            }
-        }
-    }
-    override fun setAlpha(a: Int) {}
-    override fun setColorFilter(f: ColorFilter?) {}
-    @Deprecated("platform") override fun getOpacity() = PixelFormat.TRANSLUCENT
 }
 
 /** Progress as a tube that fills with light. */
@@ -177,17 +150,24 @@ fun makeStill(ctx: Context, dir: File, roles: List<Role>, offsetMs: Int) = Media
     runCatching { val t = File.createTempFile("still", null, dir); t.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 85, it) }; t.renameTo(File(dir, "still.jpg")) }
 }
 
-/** One picture from a clip, for lists. Video stills are made once and kept next to the clip. */
+/** The photo of a film made from a video, once it is there. Made once and kept next to the clip. */
+fun photo(ctx: Context, clip: Clip, then: (Bitmap) -> Unit) {
+    val dir = clip.dir ?: return; posters.get(clip.id)?.let { return then(it) }
+    val main = android.os.Handler(android.os.Looper.getMainLooper())
+    posterWork.execute {
+        // The film can be deleted while this runs, and a large one can run out of memory
+        val b = try { val f = File(dir, "still.jpg"); if (!f.exists()) makeStill(ctx, dir, clip.roles, ClipStore.offsetMs(ctx, dir)); f.readBytes().let { BitmapFactory.decodeByteArray(it, 0, it.size) } } catch (e: Throwable) { null }
+        if (b != null) main.post { posters.put(clip.id, b); then(b) }
+    }
+}
+
+/** One picture from a clip, for lists. */
 fun poster(ctx: Context, clip: Clip): View {
     val at = firstLine(clip.roles)
-    val dir = clip.dir ?: return StageView(ctx).apply { load(clip); still(at); framed() }
+    if (clip.dir == null) return StageView(ctx).apply { load(clip); still(at); framed() }
     return object : ImageView(ctx) { override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), MeasureSpec.getSize(w) * 3 / 4) }.apply {
-        setBackgroundColor(C.INK); scaleType = ImageView.ScaleType.FIT_CENTER
-        val had = posters.get(clip.id); if (had != null) setImageBitmap(had) else posterWork.execute {
-            // The film can be deleted while this runs, and a large one can run out of memory
-            val b = try { val f = File(dir, "still.jpg"); if (!f.exists()) makeStill(ctx, dir, clip.roles, ClipStore.offsetMs(ctx, dir)); f.readBytes().let { BitmapFactory.decodeByteArray(it, 0, it.size) } } catch (e: Throwable) { null }
-            if (b != null) { posters.put(clip.id, b); post { setImageBitmap(b) } }
-        }
+        setBackgroundColor(C.INK)
+        photo(ctx, clip) { b -> scaleType = if (b.width >= b.height) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER; background = Blur(b); setImageBitmap(b) }
         framed()
     }
 }

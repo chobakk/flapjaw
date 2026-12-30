@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Behind the mascot on the launcher: a red curtain with the warm light of the stage in the middle -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape><gradient android:type="radial" android:gradientRadius="58%p" android:startColor="#D81E22" android:centerColor="#A81222" android:endColor="#4A0B1C" /></shape></item>
+    <item><shape><gradient android:type="radial" android:gradientRadius="47%p" android:startColor="#FFFFF3C8" android:centerColor="#F0FFD87A" android:endColor="#00FF9A3C" /></shape></item>
+</layer-list>

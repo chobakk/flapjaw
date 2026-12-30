@@ -38,22 +38,36 @@ class EngineTest {
                 assertEquals("no film twice in a round", e.state.films.size, e.state.films.map { it.clipId }.distinct().size)
                 assertTrue(e.parts().all { (it.playerId > 0) == it.note.startsWith("note.") })
                 e.startRecording(); e.submitAll(); e.showFilm(0); e.openVoting()
-                assertEquals(if (n == 1) Phase.RESULTS else Phase.VOTING, e.state.phase)
+                assertEquals("two people have nobody else to vote for", if (n < 3) Phase.RESULTS else Phase.VOTING, e.state.phase)
                 e.voteAll(); assertEquals(Phase.RESULTS, e.state.phase)
-                assertEquals(if (n == 1) 0 else n, e.state.tally.values.sum())
+                assertEquals(if (n < 3) 0 else n, e.state.tally.values.sum())
                 assertTrue(e.state.tally.keys.all { id -> e.state.part(id) != null })
             }
             e.advance(); assertEquals(Phase.FINAL, e.state.phase)
-            assertEquals(if (n == 1) 0 else n * 5, e.state.players.sumOf { it.score })
+            assertEquals(if (n < 3) 0 else n * 5, e.state.players.sumOf { it.score })
             e.advance(); assertEquals(Phase.LOBBY, e.state.phase); assertEquals(0, e.state.players.sumOf { it.score })
         }
     }
 
-    /** One person starts a VERSUS game alone, which is played as a party; someone who walks in later must find something to vote for. */
-    @Test fun lateGuestCanVoteInALoneDuel() {
-        val e = room(1, Rules(mode = GameMode.VERSUS)); e.advance(); e.startRecording(); e.submitAll()
+    /** Two people start a VERSUS game, which nobody can judge; someone who walks in later can. */
+    @Test fun lateGuestCanVoteInADuel() {
+        val e = room(2, Rules(mode = GameMode.VERSUS)); e.advance(); e.startRecording(); e.submitAll()
         val late = e.add("p9", "Late"); e.openVoting(); assertEquals(Phase.VOTING, e.state.phase)
         assertEquals(e.state.votesFor(late), e.state.ballot().map { it.id })
+    }
+
+    @Test fun theFirstFilmIsActed() {
+        val clips = book + listOf(clip("star3", 3), clip("star4", 4))
+        for (mode in GameMode.values()) for (n in 1..8) for (seed in 0..20) {
+            val e = Engine("host", "", { clips }, Random(seed), star = { it.id.startsWith("star") }); repeat(n) { e.add("host", "P$it") }; e.setRules(Rules(mode = mode)); e.advance()
+            assertTrue("$mode $n", e.state.films.any { it.clipId.startsWith("star") })
+            assertEquals((1..n).toList().size.takeIf { mode == GameMode.PARTY } ?: e.parts().count { it.playerId > 0 }, e.parts().count { it.playerId > 0 })
+        }
+    }
+
+    @Test fun puppetsSpeakForTheirOwnColour() {
+        val c = Clip("star", "", "", 1000, List(3) { Role("r$it", "", com.flapjaw.game.ui.C.PLAYERS[2 - it], listOf(Cue(100, 200))) })
+        for (seed in 0..20) { val e = Engine("host", "", { listOf(c) }, Random(seed), star = { true }); repeat(3) { e.add("host", "P$it") }; e.advance(); assertEquals(listOf(3, 2, 1), e.parts().map { it.playerId }) }
     }
 
     @Test fun freshClipsComeFirst() {
@@ -97,7 +111,7 @@ class EngineTest {
                 e.openVoting()
                 for (p in e.state.players) assertEquals(n > 2 && p.id in rivals, e.state.votesFor(p.id).isEmpty())
                 e.voteAll(); assertEquals(Phase.RESULTS, e.state.phase)
-                assertEquals(if (n == 2) 2 else n - 2, e.state.tally.values.sum())
+                assertEquals(n - 2, e.state.tally.values.sum())
             }
             assertTrue("$n $fought", fought.values.max() - (1..n).minOf { fought[it] ?: 0 } <= 1)
         }

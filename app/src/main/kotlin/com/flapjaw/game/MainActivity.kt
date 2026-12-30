@@ -101,7 +101,7 @@ class MainActivity : Activity() {
         v.animate().alpha(0f).translationX(dp(40f * to * if (T.rtl) -1 else 1).toFloat()).setStartDelay(0).setDuration(170).withLayer().withEndAction { root.overlay.remove(v) }
     }
 
-    private var front = false
+    var front = false; private set
     /** Call when the page in front may have changed its mind about music. */
     fun tune() = Music.want(this, front && top?.music == true, when (top?.show?.place) { Place.FOYER -> Tune.MAIN; Place.JURY -> Tune.TENSE; Place.PODIUM -> Tune.WIN; else -> Tune.CALM })
 

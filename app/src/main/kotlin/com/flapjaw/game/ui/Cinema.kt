@@ -11,8 +11,8 @@ import android.widget.LinearLayout
 import com.flapjaw.game.T
 import com.flapjaw.game.audio.*
 import com.flapjaw.game.model.*
+import com.flapjaw.game.play.contest
 import com.flapjaw.game.play.loading
-import com.flapjaw.game.play.votesFor
 import com.flapjaw.game.stage.*
 import java.io.File
 
@@ -26,6 +26,8 @@ class Cinema(private val s: Screen, private val clip: Clip, private val film: Fi
     /** The theatre may rest: a video needs the phone's power, or nobody sees the theatre. */
     val calm get() = clip.kind == ClipKind.VIDEO || full
     val dolls = if (!live) emptyList() else faces.map { (p, f) -> Doll(p.color, p.kind, Mood.IDLE) { f.jaw } }
+    /** The front row where the 3D cast doesn't sit. */
+    private var front: Balcony? = null
     private val rest: List<View>
     private val exit: View
     val view: FrameLayout
@@ -36,13 +38,13 @@ class Cinema(private val s: Screen, private val clip: Clip, private val film: Fi
         // In 3D the film hangs in the cinema's own golden frame
         if (live) s.filmView = stage else stage.framed()
         val title = s.title(clip.title, 26, C.WHITE).centered()
-        val crew: View = if (live) s.column(s.onStage { View(act) }.apply { layoutParams = LinearLayout.LayoutParams(-1, 0, 1f) }, Flow(act, act.dp(6), center = true).set(faces.keys.map { s.tag(it.name, it.color, 15) }), pad = 0) else Flow(act, act.dp(6), center = true).set(faces.map { (p, f) -> s.who(p, if (faces.size > 3 || !s.tall) 72 else 108, face = f).apply { layoutParams = ViewGroup.LayoutParams(act.dp(if (faces.size > 3 || !s.tall) 76 else 116), -2) } })
-        val controls = s.row(s.button(T("cinema.full"), C.MUSTARD, 19) { full(true) }, s.button(T("cinema.skip"), C.VELVET, 19) { onSkip() }, even = true, gap = 8)
-        rest = listOf(title, crew, controls).map { v -> FrameLayout(act).apply { val p = act.dp(16); setPadding(p, act.dp(8), p, act.dp(8)); clipChildren = false; clipToPadding = false; addView(v, FrameLayout.LayoutParams(-1, if (v === crew && live) -1 else -2, Gravity.CENTER)) } }
-        exit = s.square("×", T("cinema.exit"), C.MUSTARD) { full(false) }.apply { visibility = View.GONE }
+        val crew: View = if (live) s.column(s.onStage { View(act) }.apply { layoutParams = LinearLayout.LayoutParams(-1, 0, 1f) }, Flow(act, act.dp(6), center = true).set(faces.keys.map { s.tag(it.name, it.color, 15) }), pad = 0) else Balcony(act, faces.keys.toList(), FloatArray(faces.size)).also { front = it }
+        val controls = s.row(s.button(T("cinema.full"), C.MUSTARD, 19, icon = Glyph.FULL) { full(true) }, s.button(T("cinema.skip"), C.VELVET, 19) { onSkip() }, even = true, gap = 8)
+        rest = listOf(title, crew, controls).map { v -> FrameLayout(act).apply { val p = act.dp(16); setPadding(p, act.dp(8), p, act.dp(8)); clipChildren = false; clipToPadding = false; addView(v, FrameLayout.LayoutParams(-1, if (v === crew) -1 else -2, Gravity.CENTER)) } }
+        exit = s.square(Glyph.CLOSE, T("cinema.exit"), C.MUSTARD) { full(false) }.apply { visibility = View.GONE }
         val col = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL; setGravity(Gravity.CENTER)
-            addView(rest[0]); addView(stage, LinearLayout.LayoutParams(-1, -2).apply { if (live) { marginStart = act.dp(16); marginEnd = act.dp(16) } }); addView(rest[1], LinearLayout.LayoutParams(-1, 0, 1f)); addView(rest[2])
+            addView(rest[0]); addView(stage, LinearLayout.LayoutParams(-1, -2).apply { marginStart = act.dp(16); marginEnd = act.dp(16) }); addView(rest[1], LinearLayout.LayoutParams(-1, 0, 1f)); addView(rest[2])
         }
         view = FrameLayout(act).apply { addView(col); addView(exit, FrameLayout.LayoutParams(act.dp(52), act.dp(52), Gravity.TOP or Gravity.END).apply { val m = act.dp(12); setMargins(m, m, m, m) }) }
     }
@@ -59,14 +61,14 @@ class Cinema(private val s: Screen, private val clip: Clip, private val film: Fi
         player.play(pcm, onEnd)
         // The stage asks for the time every frame, so the faces below move on the same beat
         stage.run(-1, { role, t -> mouths.getOrNull(role)?.at(t) ?: 0f }) {
-            player.positionMs.also { t -> byPlayer.forEach { (f, roles) -> f.jaw = roles.maxOf { r -> mouths.getOrNull(r)?.at(t) ?: 0f } } }
+            player.positionMs.also { t -> byPlayer.forEachIndexed { i, (f, roles) -> f.jaw = roles.maxOf { r -> mouths.getOrNull(r)?.at(t) ?: 0f }; front?.jaws?.set(i, f.jaw) }; front?.invalidate() }
         }
     }
     fun stop() { stage.halt(); player.stop(); full(false) }
 
     fun full(on: Boolean) {
         if (full == on) return
-        full = on; stage.wide = on; if (live) stage.layoutParams = (stage.layoutParams as LinearLayout.LayoutParams).apply { val m = if (on) 0 else s.act.dp(16); marginStart = m; marginEnd = m } else if (on) stage.foreground = null else stage.framed()
+        full = on; stage.wide = on; stage.layoutParams = (stage.layoutParams as LinearLayout.LayoutParams).apply { val m = if (on) 0 else s.act.dp(16); marginStart = m; marginEnd = m }; if (!live) if (on) stage.foreground = null else stage.framed()
         s.act.requestedOrientation = if (on) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         s.act.window.decorView.systemUiVisibility = if (on) View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION else 0
         rest.forEach { it.visibility = if (on) View.GONE else View.VISIBLE }; exit.visibility = if (on) View.VISIBLE else View.GONE; s.cue()
@@ -80,7 +82,7 @@ fun Screen.credits(clip: Clip, film: Film, cast: Map<Int, Player>): View = colum
 }.toTypedArray(), fill = C.VELVET, gap = 4), pad = 0, gap = 14)
 
 /** The cast takes a bow in what room is left. */
-private fun Screen.bow(cast: Collection<Player>): View = onStage { row(*cast.map { face(it, chatter = true, spot = false).apply { layoutParams = LinearLayout.LayoutParams(0, -1, 1f) } }.toTypedArray(), gap = 0) }.apply { minimumHeight = act.dp(130) }.fill()
+fun Screen.bow(cast: Collection<Player>): View = onStage { Balcony(act, cast.toList()) }.apply { minimumHeight = act.dp(130) }.fill()
 
 /** The mixed film: the bed, every voice with its effects, and a mumble where nobody recorded. Off the main thread. */
 fun mixFilm(clip: Clip, film: Film, voices: Map<Int, Performance>, bed: () -> ShortArray): Pair<ShortArray, List<FloatArray>> {
@@ -113,6 +115,8 @@ class PremiereScreen(g: Game) : GameScreen(g) {
     private var note = ""
     /** The host pressed play, but voices are still travelling between the phones. */
     private var called = false
+    /** Films start on the full screen, as the last one ended. */
+    private var wide = false
 
     private val film get() = st.films.getOrNull(index)
     private val clip get() = film?.let { session.clip(it.clipId) }
@@ -124,7 +128,7 @@ class PremiereScreen(g: Game) : GameScreen(g) {
         if (now != shown && st.playCount > 0 && g.front) { shown = now; index = st.filmOnScreen; start() } else super.changed()
     }
 
-    private fun quiet() { run++; cinema?.stop(); cinema = null }
+    private fun quiet() { run++; if (step == Step.FILM) cinema?.let { wide = it.full }; cinema?.stop(); cinema = null }
     private fun to(s: Step) {
         val played = step == Step.FILM && s == Step.CREDITS && g.front; quiet(); step = s
         // Shut before the film; after it the curtain falls and opens again on the cast taking its bow
@@ -180,7 +184,7 @@ class PremiereScreen(g: Game) : GameScreen(g) {
         act.root.postDelayed({ if (run == now && step == Step.TITLE && g.front) {
             // The next film may have been finished in the meantime and taken this one's place
             val l = loaded?.takeIf { it.first == index } ?: return@postDelayed prepare(index)
-            step = Step.FILM; act.world.curtain(false); refresh(); cinema?.unveil()
+            step = Step.FILM; act.world.curtain(false); refresh(); cinema?.unveil(); if (wide) cinema?.full(true)
             cinema?.play(l.second, l.third) { if (step == Step.FILM && index == l.first) finished() }
         } }, maxOf(0L, titleAt + 3000 - SystemClock.uptimeMillis()))
     }
@@ -193,22 +197,22 @@ class PremiereScreen(g: Game) : GameScreen(g) {
                 // The empty screen hangs beside the way out, and the film will take its place
                 else arrayOf(View(act).size(if (tall) 290 else 200, 0, 1f).apply { filmView = this; (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER }, onStage { View(act) }.apply { minimumHeight = act.dp(130) }.size(h = 0, weight = 1.4f))),
                 Poster(act, T("premiere.title"), 66, C.WHITE, 2, true), text(T(if (g.shared) "premiere.more.one" else "premiere.more"), 18, bold = true).centered(), *(if (act.world.view == null) arrayOf(gap()) else emptyArray()), pad = 0),
-                slot({ Triple(session.isHost, hostName, called) }) { control(listOf(button(T("premiere.go"), C.INK, 28) { show(st.filmOnScreen) })) })
+                slot({ Triple(session.isHost, hostName, called) }) { control(listOf(button(T("premiere.go"), C.INK, 28, icon = Glyph.PLAY) { show(st.filmOnScreen) }, button(T("premiere.wide"), C.VELVET, 19, icon = Glyph.FULL) { wide = true; show(st.filmOnScreen) })) })
             Step.TITLE -> scroll(column(gap(), column(text(if (st.films.size > 1) T("premiere.n", index + 1, st.films.size) else T("premiere.one"), 20, 0xFFFFD98A.toInt(), bold = true).centered(),
                 Poster(act, c?.title ?: "…", 80, C.WHITE, 3, true), text(c?.premise ?: "", 18).centered(), pad = 30, gap = 18).apply { background = Ticket(C.VELVET, act.dp(1).toFloat(), 6f, 18f, true, act.moves()); drop() }, gap(),
                 text(T("premiere.busy"), 15).centered(), pad = 20))
             Step.FILM -> if (c == null || f == null) View(act) else Cinema(this, c, f, cast(f)) { finished() }.also { cinema = it }.view
             Step.CREDITS -> page(head(""), column(*(if (note.isEmpty()) emptyArray() else arrayOf<View>(tag(note, C.PINK))), if (c != null && f != null) credits(c, f, cast(f)) else View(act), *listOfNotNull(saves(g.reels.filter { it.key == "${st.round}-$index" })).toTypedArray(), bow(f?.let { cast(it).values }.orEmpty()), pad = 0),
                 slot({ listOf(session.isHost, hostName, st.films.size, called) }) { control(listOfNotNull(
-                    if (index + 1 < st.films.size) button(T("premiere.next"), C.INK, 28) { show(index + 1) } else button(T(if (st.players.any { st.votesFor(it.id).isNotEmpty() }) "premiere.vote" else "premiere.on"), C.INK, 28) { session.openVoting() },
+                    if (index + 1 < st.films.size) button(T("premiere.next"), C.INK, 28, icon = Glyph.PLAY) { show(index + 1) } else button(T(if (st.contest()) "premiere.vote" else "premiere.on"), C.INK, 28, icon = if (st.contest()) Glyph.BALLOT else -1) { session.openVoting() },
                     if (st.films.size > 1) row(*st.films.filter { it.index <= index }.map { x -> button(T("premiere.again.n", x.index + 1), C.VELVET, 18) { show(x.index) } }.toTypedArray(), gap = 8, even = true)
-                    else button(T("premiere.again"), C.VELVET, 19) { show(index) })) })
+                    else button(T("premiere.again"), C.VELVET, 19, icon = Glyph.REDO) { show(index) })) })
         }
     }
     private fun show(i: Int) { called = true; session.showFilm(i); if (called) changed() }
     private fun control(host: List<View>): View = if (called && session.loading) text(T("premiere.voices"), 18, bold = true).centered()
         else if (session.isHost) column(*host.toTypedArray(), pad = 0, gap = 8)
-        else column(waitForHost("premiere.wait"), *(if (step == Step.CREDITS) arrayOf(button(T("premiere.here"), sp = 19) { start() }) else emptyArray()), pad = 0, gap = 8)
+        else column(waitForHost("premiere.wait"), *(if (step == Step.CREDITS) arrayOf(button(T("premiere.here"), sp = 19, icon = Glyph.REDO) { start() }) else emptyArray()), pad = 0, gap = 8)
 
     override fun paused() { if (step == Step.TITLE || step == Step.FILM) to(Step.CREDITS) }
     override fun onHide() { quiet(); act.world.curtain(false) }
@@ -227,7 +231,7 @@ class ReplayScreen(act: com.flapjaw.game.MainActivity, private val reel: Reel) :
     override fun content(): View {
         val sound = pcm
         return if (failed) page(bar(""), text(T("busy.fail"), 18)) else if (sound == null) column(gap(), busy(T("busy.film")), gap())
-        else if (ended) page(bar(""), column(credits(reel.clip, reel.film, reel.cast), bow(reel.cast.values), pad = 0), column(saves(listOf(reel))!!, button(T("premiere.again"), C.INK, 24) { play() }, pad = 0, gap = 8))
+        else if (ended) page(bar(""), column(credits(reel.clip, reel.film, reel.cast), bow(reel.cast.values), pad = 0), column(saves(listOf(reel))!!, button(T("premiere.again"), C.INK, 24, icon = Glyph.REDO) { play() }, pad = 0, gap = 8))
         else Cinema(this, reel.clip, reel.film, reel.cast) { end() }.also { cinema = it }.view
     }
     private fun play() { cinema?.stop(); ended = false; refresh(); pcm?.let { p -> val c = cinema; c?.play(p, reel.mouths) { if (cinema === c) end() } } }
@@ -257,7 +261,7 @@ fun Screen.saveButton(r: Reel, named: Boolean = false): View {
             act.root.post { act.world.saving--; b.text = label(); if (!act.isFinishing) toast(if (uri != null) T("save.done") else T("save.fail")) }
         }
     }
-    b = button(label(), C.LIME, 19) {
+    b = button(label(), C.LIME, 19, icon = Glyph.SAVE) {
         val done = r.video
         if (done != null) act.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("video/mp4").putExtra(android.content.Intent.EXTRA_STREAM, done)
             .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = android.content.ClipData.newRawUri(r.clip.title, done) }, null))
@@ -269,7 +273,7 @@ fun Screen.saveButton(r: Reel, named: Boolean = false): View {
 }
 
 /** The save button of the only film, or one that lists them all. */
-fun Screen.saves(films: List<Reel>): View? = if (films.isEmpty()) null else if (films.size == 1) saveButton(films[0]) else button(T("save.many"), C.LIME, 19) { sheet { close ->
+fun Screen.saves(films: List<Reel>): View? = if (films.isEmpty()) null else if (films.size == 1) saveButton(films[0]) else button(T("save.many"), C.LIME, 19, icon = Glyph.SAVE) { sheet { close ->
     panel(title(T("save.many"), 30), *films.map { saveButton(it, true) }.toTypedArray(), button(T("app.cancel")) { close() }, gap = 10)
 } }
 
