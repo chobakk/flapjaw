@@ -245,16 +245,16 @@ private val movies = java.util.concurrent.Executors.newSingleThreadExecutor { Th
 fun Screen.saveButton(r: Reel, named: Boolean = false): View {
     fun label() = (if (named) r.clip.title + ": " else "") + when { r.video != null -> T("save.share"); r.saving >= 0f -> T("save.busy", (r.saving * 100).toInt()); else -> T("save.do") }
     lateinit var b: android.widget.Button
-    fun follow() { b.text = label(); if (r.saving >= 0f && r.video == null) b.postDelayed({ if (b.isAttachedToWindow) follow() }, 300) }
+    fun follow() { val s = label(); if (s != "${b.text}") b.text = s; if (r.saving >= 0f && r.video == null) b.postDelayed({ if (b.isAttachedToWindow) follow() }, 300) }
     fun start() {
         if (r.saving >= 0f) return
         val sound = try { r.file.readBytes() } catch (e: java.io.IOException) { return toast(T("save.fail")) } // now: the game deletes it when it ends
-        r.saving = 0f; follow()
+        r.saving = 0f; follow(); act.world.saving++
         val app = act.applicationContext
         movies.execute {
             val uri = try { com.flapjaw.game.editor.Movie.save(app, r.clip, r.mouths, sound) { r.saving = it } } catch (e: Throwable) { android.util.Log.w("flapjaw", "saving a film", e); null }
             r.video = uri; r.saving = -1f
-            act.root.post { b.text = label(); if (!act.isFinishing) toast(if (uri != null) T("save.done") else T("save.fail")) }
+            act.root.post { act.world.saving--; b.text = label(); if (!act.isFinishing) toast(if (uri != null) T("save.done") else T("save.fail")) }
         }
     }
     b = button(label(), C.LIME, 19) {

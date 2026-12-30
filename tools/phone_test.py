@@ -57,10 +57,11 @@ class Phone:
 
     def say(self, s): print('%6.1f  %s' % (time.time() - self.began, s), flush=True)
 
-    def nodes(self, tries=6):
+    def nodes(self, seconds=60):
         """What is on screen. uiautomator waits for a calm moment, which a screen with a running clock never has."""
-        last = ''
-        for _ in range(tries):
+        last = ''; end = time.time() + seconds
+        while time.time() < end:
+            if last: self.health(); time.sleep(0.5)
             last = self.sh('rm -f /data/local/tmp/ui.xml; uiautomator dump /data/local/tmp/ui.xml')
             xml = self.sh('cat /data/local/tmp/ui.xml')
             if xml.startswith('<?xml'):
@@ -68,7 +69,6 @@ class Phone:
                     all_ = [Node(e) for e in ET.fromstring(xml).iter('node')]
                     self.list = max((n for n in all_ if n.rolls and n.b > n.t), key=lambda n: n.b - n.t, default=None); return all_
                 except ET.ParseError as e: last = str(e)
-            time.sleep(0.5)
         self.health()
         raise Broken('screen could not be read: ' + last)
 
@@ -116,11 +116,15 @@ class Phone:
     def see(self, want, seconds=20, what=None, scroll=False):
         end = time.time() + (max(seconds, 90) if scroll else seconds); down = True; before = None; stuck = 0
         while True:
-            nodes = self.nodes(); hits = self.find(nodes, want)
+            try: nodes = self.nodes()
+            except Broken as e:  # a text that changes all the time, like a percentage, is still worth waiting for
+                if 'could not be read' not in str(e) or time.time() > end: raise
+                continue
+            hits = self.find(nodes, want)
             if hits: return hits[-1]
             if time.time() > end:
                 self.shot('missing'); self.health()
-                raise Broken('not on screen: %s. There is: %s' % (what or want, [n.text or n.desc for n in self.nodes() if n.text or n.desc]))
+                raise Broken('not on screen: %s. There is: %s' % (what or want, [n.text or n.desc for n in nodes if n.text or n.desc]))
             if scroll:
                 now = [(n.text, n.y) for n in nodes]
                 stuck = stuck + 1 if now == before else 0
@@ -214,7 +218,8 @@ def films(p):
     for name in ('nobody', 'lift'):  # one acted in 3D, one made of paper
         p.press(lambda n: n.desc.startswith(T('scenes.%s.title' % name)), scroll=True, what='the film ' + name); p.see(T('editor.watch')); p.shot('film-' + name)
         p.press(T('editor.watch')); p.see(T('editor.stop'), 40); time.sleep(4); p.shot('film-running-' + name)
-        p.press(T('editor.stop')); p.see(T('editor.watch')); p.back(); p.see(T('own.title'), scroll=True)
+        p.press(T('editor.stop'))
+        p.see(T('editor.watch'), 90); p.back(); p.see(T('own.title'), scroll=True)  # on a slow machine the film may just have ended, and the tap starts it again: then until its end
     p.home()
 
 
@@ -273,7 +278,7 @@ def room(p):
     p.press(T('home.join')); p.see(T('join.go')); p.shot('join'); p.home()
     p.press(T('home.open')); p.press(lambda n: n.kind.endswith('EditText'), what='the name field')
     p.sh('input keyevent 123' + ' 67' * 12); p.write('Hana'); p.shot('open-room'); p.hide_keyboard()
-    p.press(T('open.go')); p.see(T('lobby.room'), 30); p.see('Hana'); p.shot('waiting-room'); changes(p)
+    p.press(T('open.go')); p.see(T('lobby.room'), 30); p.see('Hana', scroll=True); p.shot('waiting-room'); p.swipe(False); p.swipe(False); changes(p)
     p.press(T('lobby.chat'), scroll=True); p.press(lambda n: n.kind.endswith('EditText'), what='the chat field'); p.write('hello'); p.press(T('chat.send')); p.hide_keyboard(); p.see('hello'); p.shot('chat'); p.back()
     p.press(T('lobby.tables'), scroll=True); p.see(T('mini.title')); p.shot('small-games')
     if BAZAAR and p.has(T('mini.cards.name')): raise Broken('the store version has a game with chips')
@@ -332,9 +337,10 @@ def play(p, who, tag='', keep=False):
             # Without a look in between: reading a moving screen can take as long as the film
             p.tap(n.x, n.y); time.sleep(2); wide = p.shot('full-screen')
             if wide[0] < wide[1]: raise Broken('full screen is still upright')
-            out = p.find(p.nodes(), T('cinema.exit'))
+            time.sleep(3); p.shot('full-screen-later'); out = p.find(p.nodes(), T('cinema.exit'))
             if out: p.tap(out[0].x, out[0].y); time.sleep(1)
         p.shot(tag + 'film')
+        if first and tag and keep: time.sleep(2); p.shot(tag + 'film-later')
         if first and not tag: p.see(lambda n: n.text in (T('premiere.vote'), T('premiere.next')), 60, 'the end of the film')
         else: p.press(T('cinema.skip'))
         p.see(lambda n: n.text in (T('premiere.vote'), T('premiere.next')), 20, 'what comes after the film'); p.shot(tag + 'credits')
@@ -349,7 +355,8 @@ def save(p, tag=''):
     """The finished film goes to the gallery, and can be sent on from there."""
     p.press(T('save.do'), scroll=True)
     if p.api < 29 and 'WRITE_EXTERNAL_STORAGE: granted=true' not in p.sh('dumpsys package ' + APP): p.allow()
-    p.see(T('save.share'), 400, scroll=True); p.shot(tag + 'saved'); files = p.sh('ls -l /sdcard/Movies/Ververoo/'); p.say('gallery: ' + files)
+    p.see(T('save.share'), 1500, scroll=True)  # an emulator draws a 3D film's pictures without a graphics chip
+    p.shot(tag + 'saved'); files = p.sh('ls -l /sdcard/Movies/Ververoo/'); p.say('gallery: ' + files)
     if '.mp4' not in files: raise Broken('no video in the gallery')
     p.press(T('save.share'), scroll=True); p.see(lambda n: APP not in n.pkg and n.text, 30, 'the share sheet'); time.sleep(1); p.shot(tag + 'save-share'); p.back()
     if not p.has(T('save.share')): p.back()
@@ -429,12 +436,19 @@ def main():
         try: p.start(); part(p); p.health(); p.memory(); p.say('PASS ' + name)
         except (Broken, subprocess.TimeoutExpired, IndexError) as e:
             bad.append(name); p.say('FAIL %s: %s' % (name, e))
-            try: p.shot('failed-' + name)
-            except Exception as e2: p.say(str(e2)[:300])
+            for f in (lambda: p.shot('failed-' + name), lambda: last_words(p)):
+                try: f()
+                except Exception as e2: p.say(str(e2)[:300])
             keep_log(p, name); p.adb('logcat', '-c', check=False); p.sh('am force-stop ' + APP)
             p.sh('am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS')  # Android 8 leaves "has stopped" in front of the next part
     keep_log(p, 'end')
     p.say('RESULT ' + ('all parts passed' if not bad else 'failed: ' + ', '.join(bad))); sys.exit(1 if bad else 0)
+
+
+def last_words(p):
+    pid = p.pid(); log = p.adb('logcat', '-d', '-v', 'time', check=False, timeout=60).decode('utf-8', 'replace').splitlines()
+    mine = [l for l in log if '(%5s)' % pid in l] if pid else log
+    print('\n'.join('    ' + l[:240] for l in mine[-40:] + [l for l in log if 'GL error' in l or 'GL_INVALID' in l][-5:]), flush=True)
 
 
 def keep_log(p, name):

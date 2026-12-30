@@ -115,6 +115,8 @@ class World(private val act: MainActivity) {
     /** A film this phone can't draw: photos from now on, but the theatre stays. */
     private fun noFilms(why: Throwable) { Log.w("Flapjaw", "no 3D films on this phone", why); Handler(Looper.getMainLooper()).post { filming = false; film = null } }
 
+    /** How many films are being saved. That takes the graphics chip's time, so slow pictures say nothing about this phone meanwhile. */
+    @Volatile var saving = 0
     fun resume() { gl?.onResume(); talk(true) }
     fun pause() { gl?.onPause(); talk(false) }
     private fun talk(on: Boolean) { lips.off(); if (on && gl != null && now?.run { !calm && cast.any { it.jaw != null } } == true) lips.on() }
@@ -186,7 +188,7 @@ class World(private val act: MainActivity) {
             val s = minOf(w, h); if (s > 1080) post { holder.setFixedSize((w * 1080L / s).toInt(), (h * 1080L / s).toInt()) } else if (s > 0) post { holder.setSizeFromLayout() } }
 
         /** [end]: what to do when even the last level crawls. */
-        private inline fun judge(dt: Float, end: () -> Unit) { if (pace.frame(dt)) { engine.level = pace.level; Log.i("Flapjaw", "3D at level ${pace.level}") }; if (pace.tired) { pace.tired = false; end() } }
+        private inline fun judge(dt: Float, end: () -> Unit) { if (saving > 0) return pace.rest(); if (pace.frame(dt)) { engine.level = pace.level; Log.i("Flapjaw", "3D at level ${pace.level}") }; if (pace.tired) { pace.tired = false; end() } }
         private inline fun safe(job: () -> Unit) { if (!dead) try { job() } catch (e: Throwable) { dead = true; fail(e) } }
         override fun onSurfaceCreated(g: GL10?, c: EGLConfig?) = safe { frames = 0; engine.begin(); projector.lost() }
         override fun onSurfaceChanged(g: GL10?, w: Int, h: Int) = safe { engine.level = pace.level; engine.resize(w, h); pace.rest(); wide = w; high = h; projector.stale = true }
