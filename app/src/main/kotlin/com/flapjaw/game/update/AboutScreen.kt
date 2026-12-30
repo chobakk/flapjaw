@@ -23,7 +23,7 @@ class AboutScreen(act: MainActivity) : Screen(act) {
         updatePanel(this),
         *(if (Shop.SELLS) arrayOf(button(T("shop.title")) { Shop.open(act) }) else emptyArray()),
         panel(title(T("about.privacy"), 24), text(T("about.privacy.text"), 16)),
-        panel(title(T("about.madeBy"), 24), text(T("about.maker")), text(T("about.fonts"), 15), text(T("about.voices"), 15), text(T("about.clean"), 15), button(T("set.fonts"), sp = 18) { act.go(LicenceScreen(act)) }),
+        panel(title(T("about.madeBy"), 24), text(T("about.maker")), text(T("about.fonts"), 15), text(T("about.voices"), 15), text(T("about.clean"), 15), text(T("about.talk"), 15), button(T("set.fonts"), sp = 18) { act.go(LicenceScreen(act)) }),
         *(if (Edition.UPDATES_ITSELF) arrayOf(button(T("about.releases")) { browse("https://github.com/${Updater.REPO}/releases") }) else emptyArray()),
         gap = 18,
     ))

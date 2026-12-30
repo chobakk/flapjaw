@@ -26,5 +26,6 @@
   "about.fonts": "Lettering: Lalezar and Vazirmatn, both under the SIL Open Font License.",
   "about.voices": "Finding and taking out voices in your own videos: pyannote segmentation 3.0, Silero VAD, LR-ASD and ONNX Runtime (MIT License), 3D-Speaker CAM++ and BandIt v2 (Apache License 2.0), WeSpeaker ResNet152 (CC BY 4.0), YuNet (BSD License) and dlib's face network (public domain). All of it runs on your phone only.",
   "about.clean": "Clear voices: DeepFilterNet3 by Hendrik Schröter (MIT License). It runs on your phone only, too.",
+  "about.talk": "Voices of our films: computer voices by Kokoro 82M (Apache License 2.0). Nobody real speaks there.",
   "about.releases": "All versions on GitHub"
 }

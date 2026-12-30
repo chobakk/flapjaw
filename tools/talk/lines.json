@@ -1,0 +1,240 @@
+{
+"tahdig": [
+ {"role": "grandma", "voice": [9, 1, 1.0], "lines": [
+  ["شما بخورین، من جا ندارم!", "shomâ bokhorin, man jâ nadâram!", "You finish it, dears. I'm full!"],
+  ["دستِ کیه تو بشقابم؟", "daste kiye tu boshghÂbam?", "Whose hand is that? It isn't mine!"],
+  ["خودم پختم!", "khOdam pOkhtam!", "I cooked that!"],
+  ["به‌به، مهمون!", "bah bah, mehmun!", "Oh! Do come in!"]]},
+ {"role": "dad", "voice": [16, -3, 0.9], "lines": [
+  ["به جون بچه‌ها، سیرِ سیرم!", "be june bachchehâ, sire sIram!", "On my honour, not one more grain!"],
+  ["داشتم نمک برمی‌داشتم!", "dÂshtam namak bar mIdâshtam!", "I just want the salt!"],
+  ["پولش با من!", "pUlesh bâ man!", "I bought the rice!"],
+  ["بفرما، نوشِ جون!", "befarmâ, nushe jun!", "Please, have the last piece."]]},
+ {"role": "teen", "voice": [13, 0, 1.0], "lines": [
+  ["من که ته‌دیگ دوست ندارم.", "man ke tahdig dust nadâram.", "Crispy rice? I hate the stuff."],
+  ["وای! شتر! اون‌جا!", "vây! shotor! unjâ!", "Look! A camel! There!"],
+  ["من دیدمش!", "man dIdamesh!", "I saw it first!"],
+  ["نه، ما سیریم!", "na, mâ sIrim!", "No, no, we're stuffed!"]]},
+ {"role": "kid", "voice": [3, 4, 1.2], "lines": [
+  ["مرسی، من رژیم دارم.", "mersi, man rezhim dÂram.", "No, thank you. I'm on a diet."],
+  ["هیچ‌کی تکون نخوره!", "hichki tekun nAkhore!", "Nobody move a muscle!"],
+  ["نه! مالِ من!", "na! mâle man!", "No! It's mine!"],
+  ["نوش جونت... نامرد!", "nushe junet... nâmard!", "Enjoy it. I'm fine."]]}],
+"penalty": [
+ {"role": "striker", "voice": [16, -1, 0.95], "lines": [
+  ["این موها رو ببین! چه موجی!", "in muhâ ro bebin! che moji!", "Look at this hair! What a wave!"],
+  ["یه کم عقب‌تر، بازم!", "ye kam aghabtar, bâzam!", "A bit further back. And more!"],
+  ["برین کنار!", "bErin kenâr!", "Here I come! Move!"],
+  ["گُل! موهام هم سالمه!", "go:l! muhÂmam sâleme!", "Goal! And my hair's still perfect!"]]},
+ {"role": "keeper", "voice": [13, 4, 1.05], "lines": [
+  ["این دروازه‌ست یا پارکینگ؟", "in darvâzast, yâ pârking?", "Is that a goal, or a garage?"],
+  ["مامان! اومد!", "mâmân! umad!", "Mummy! He's here!"],
+  ["گرفتمش! من بهترینم!", "gereftamesh! man behtarInam!", "I got it! I'm the greatest!"],
+  ["نه! بازم؟", "na! bâzam?", "Oh no! Again?"]]},
+ {"role": "referee", "voice": [26, -2, 0.92], "lines": [
+  ["سوتِ نازم! عشقِ منی!", "sute nÂzam! eshghe mAni!", "My whistle! My one true love!"],
+  ["آهای! کجا می‌ری؟", "âhây! kojâ mIri?", "Hey! Where are you going?"],
+  ["وایسا! سوتم!", "vâysâ! sUtam!", "Stop! My whistle!"],
+  ["من سوت نزدم! از اول!", "man sut nAzadam! az avval!", "I never blew it! Again!"]]},
+ {"role": "ball", "voice": [2, 6, 1.24], "lines": [
+  ["پا نه! من قلقلکی‌ام!", "pâ na! man ghelghelakIyam!", "Not the foot! I'm ticklish!"],
+  ["آخیش! آزاد شدم!", "âkhish! âzâd shodam!", "He's gone! I'm free!"],
+  ["وااای! چه منظره‌ای!", "vâ:y! | che manzarEyi!", "/ˈɑːːː/! | Oh, what a view!"],
+  ["دوباره! بازم!", "dobâre! bâzam!", "Again! Again!"]]}],
+"heist": [
+ {"role": "boss", "voice": [26, 1, 1.0], "lines": [
+  ["نقشه اینه: بی سر و صدا!", "naghshe Ine: bi sar o sedâ!", "The plan is simple: not a sound."],
+  ["هیس! ساکت!", "his! sâket!", "/ʃː/! Quiet!"],
+  ["له شدم!", "leh shodam!", "Ow! I'm squashed!"],
+  ["جورابِ گمشده‌م!", "jurâbe gomshodam!", "My sock! My long lost sock!"]]},
+ {"role": "nerd", "voice": [9, 1, 1.03], "lines": [
+  ["این اصلاً صدا نداره.", "in aslan sedâ nadâre.", "My gadget makes no sound."],
+  ["هیس به خودت!", "his be khOdet!", "/ʃː/ yourself!"],
+  ["نه! دایناسور نه!", "na! dâynâsor na!", "Not the dinosaur!"],
+  ["واسه یه جوراب؟", "vâse ye jurâb?", "All for one sock?"]]},
+ {"role": "strong", "voice": [27, -4, 0.82], "lines": [
+  ["این خرسه مالِ من نیست.", "in khErse mâle man nist.", "This teddy isn't mine."],
+  ["هیس! همه‌تون!", "his! hamAtun!", "/ʃː/! All of you!"],
+  ["خودش شکست!", "khOdesh shekast!", "It was like that!"],
+  ["وای، دستم شکست!", "vây, dAstam shekast!", "My arms are killing me!"]]},
+ {"role": "hungry", "voice": [13, 4, 1.1], "lines": [
+  ["ببخشید، شکمم بود.", "bebakhshid, shekAmam bud.", "Sorry. That's my tummy."],
+  ["ساکت باشین!", "sÂ:ket bÂshin!", "Quiet! Everybody, quiet!"],
+  ["ساندویچم! نه!", "sândevIcham! na!", "No! Not my sandwich!"],
+  ["پس ناهار کِی می‌دن؟", "pas nâhâr key mIdan?", "So, when is lunch?"]]}],
+"nobody": [
+ {"role": "commander", "voice": [16, -1, 0.94], "lines": [
+  ["به نامِ خودم، این سیاره مالِ منه!", "be nâme khOdam, in sayyâre mâle mAne!", "In my own name, I claim this empty planet!"],
+  ["هیشکی مثل من میخ نمی‌کوبه!", "hishki mesle man mikh nEmikube!", "See that? Nobody hammers like me!"],
+  ["ببخشید! خواب بودین؟", "bebakhshid! khâb budin?", "Sorry! Were you asleep?"],
+  ["این تپه هم مالِ منه!", "in tappe ham mâle mAne!", "And this hill is mine, too!"]]},
+ {"role": "cadet", "voice": [3, 4, 1.15], "lines": [
+  ["قربان، زمین داره نفس می‌کشه!", "ghorbân, zamin dâre nafas mIkeshe!", "Sir? The ground is breathing!"],
+  ["کارِ اون بود! من خرگوشم!", "kâre un bud! man khargUsham!", "It was him! I'm a rabbit!"],
+  ["وای! من که گفتم!", "vâ:y! | man ke gOftam!", "/ˈɑːːː/! | I told you so!"]]},
+ {"role": "planet", "voice": [27, -6, 0.78], "lines": [
+  ["کی داره رو سرم میخ می‌کوبه؟", "ki dâre ru sAram mikh mIkube?", "Who is hammering on my head?"],
+  ["آ... آ... آپچه!", "â:! | â:! | âpche!", "/ˈɑː/! | /ˈɑː/! | /ˈɑːʧu/!"],
+  ["وای، باز داره میاد!", "vây, bâz dâre mIyâd!", "Oh no, not again!"]]}],
+"after": [
+ {"role": "pilot", "voice": [16, -2, 0.94], "lines": [
+  ["داریم می‌افتیم! آروم باشین!", "dârim mIyoftim! ârum bÂshin!", "We're going down! Please stay calm!"],
+  ["یه چتر داریم. بفرما شما!", "ye chatr dârim, befarmâ shomâ!", "One parachute, sir. It's all yours."],
+  ["اصلاً! جونِ شما نمی‌شه!", "aslan! june shomâ nEmishe!", "No, no, I insist. You first!"],
+  ["اول شما، جناب!", "avval shomâ, jenâb!", "After you, my friend!"]]},
+ {"role": "gentleman", "voice": [26, 1, 1.0], "lines": [
+  ["اختیار دارین! اول شما!", "ekhtiyâr dârin! avval shomâ!", "Oh, I couldn't possibly. After you!"],
+  ["من همین‌جوری هم راحتم!", "man haminjuri ham râhAtam!", "Upside down suits me fine!"],
+  ["وااای! مامان!", "vâ:y! | mâmâ:n!", "/ˈɑːːː/! | Mummy!"],
+  ["اول شما!", "avval shomâ!", "No, after you!"]]},
+ {"role": "granny", "voice": [9, 2, 1.06], "lines": [
+  ["کسی نمی‌خوادش؟ پس مالِ من!", "kasi nEmikhâdesh? pas mâle man!", "Nobody wants it? Then it's mine!"],
+  ["خدافظ! سرما نخورین!", "khodâfez! sarmâ nAkhorin!", "Bye! Don't catch a cold!"]]}],
+"foglane": [
+ {"role": "lamplighter", "voice": [16, 2, 1.0], "lines": [
+  ["نمی‌ترسم، اصلاً نمی‌ترسم!", "nEmitarsam, aslan nEmitarsam!", "I'm not scared. Not one bit!"],
+  ["منو نخور! من تلخم!", "mAno nAkhor! man tAlkham!", "Don't eat me! I taste bad!"],
+  ["آخی! کوچولو رو ببین!", "âkhi! kuchulu ro bebin!", "Oh, look at you! So tiny!"],
+  ["مرسی، خانوم!", "mersi, khânum!", "Thank you, ma'am!"]]},
+ {"role": "terror", "voice": [13, 7, 1.24], "lines": [
+  ["من هیولای این کوچه‌ام! بلرزین!", "man hayulâye in kuchÂm! belarzin!", "I am the terror of this street! Tremble!", {"voice": [27, -7, 0.78]}],
+  ["اول کلاهتو می‌خورم، بعد خودتو!", "avval kolÂheto mIkhoram! | ba'd khOdeto!", "First I'll eat your hat! | Then I'll eat you!", {"voice": [27, -7, 0.78]}],
+  ["ناز خودتی! من ترسناکم!", "nâz khOdeti! man tarsnÂkam!", "I am not cute! I'm horrifying!"],
+  ["مامان! آبروم رفت!", "mâmân! âberUm raft!", "Mum! Not in public!"]]},
+ {"role": "mum", "voice": [9, -6, 0.82], "lines": [
+  ["آهای! کجایی تو؟", "âhâ:y! kojÂyi to?", "Hello? Where are you?"],
+  ["شامت یخ کرد! بیا خونه!", "shÂmet yakh kard! biyâ khune!", "Your dinner's getting cold!"],
+  ["پس کلاهِ تو کو؟", "pas kolâhe tO ku?", "And where's your hat, dear?"]]}],
+"rent": [
+ {"role": "moon", "voice": [26, -6, 0.8], "lines": [
+  ["سلام! اولِ ماهه، اجاره‌تو بده!", "salâm! avvale mÂhe, ejârAto bede!", "Good evening. It's a full moon. Rent day!"],
+  ["سه ماهه ندادی! سه ماهِ کامل!", "se mÂhe nAdâdi! se mâhe kâmel!", "That's three months! Three whole moons!"],
+  ["پس اون چراغو برمی‌دارم!", "pas un cherÂgho bar mIdâram!", "Then I'm taking the lamp!"],
+  ["وای، چه بهم میاد!", "vây, che bEhem mIyâd!", "It really suits me!"]]},
+ {"role": "keeper", "voice": [16, 1, 1.0], "lines": [
+  ["لا لا لا، چراغِ نازِ من!", "lâ lâ lâ, cherâghe nâze man!", "La la la, my shiny little lamp!", {"sing": [55, 59, 62, 59, 60, 62, 59, 55]}],
+  ["جیبم خالیه! یه پروانه دارم!", "jIbam khâlIye! ye parvâne dÂram!", "Look, empty pockets! Only a moth!"],
+  ["یه هفته مهلت بده! به‌جاش ماهی بگیر!", "ye hafte mohlat bede! bejÂsh mâhi begir!", "One more week! Here, have a fish!"],
+  ["نه! چراغمو نبر!", "na! cherÂghamo nAbar!", "No! Not my lamp! Please!"]]}],
+"driving": [
+ {"role": "bear", "voice": [27, -5, 0.82], "lines": [
+  ["من آماده‌ام! بریم!", "man âmâdam! berim!", "I was born ready!"],
+  ["ببین، بدونِ دست! کیف می‌ده!", "bebin, bedune dast! keyf mIde!", "Look, no hands! This is fun!"],
+  ["وااای! پرواز می‌کنیم!", "vâ:y! parvâz mIkonim!", "/ˈwɑːː/! Are we flying?"],
+  ["قبول شدم! بیا بغلم!", "ghabul shodam! biyâ baghAlam!", "I passed! Come here, big hug!"]]},
+ {"role": "examiner", "voice": [9, 1, 1.02], "lines": [
+  ["کمربند، آینه، آروم برو!", "kamarband, âyene, ârum boro!", "Seat belt, mirrors, and drive slowly."],
+  ["اون مخروط بود! رفت تو موهام!", "un makhrut bud! raft tu muhâm!", "That was a cone! It's in my hair!"],
+  ["ترمز! ترمز! مامان!", "tormoz! tormoz! mâmâ:n!", "Brakes! Brakes! Brakes!"],
+  ["چه پارکِ دوبلی! قبولی!", "che pârke dubli! ghabUli!", "What perfect parking! You passed!"]]}],
+"hug": [
+ {"role": "cactus", "voice": [13, 0, 0.97], "lines": [
+  ["سلام عزیزم! نه، لوس بود.", "salâm azIzam! na, lus bud.", "Hello, gorgeous! Too much."],
+  ["برای شما! از سرم چیدم!", "barâye shomâ! az sAram chidam!", "For you! I picked them off my head."],
+  ["نه! بغل نه! من تیغ دارم!", "na! baghal na! man tigh dÂram!", "No! No hugs! I'm spiky!"],
+  ["رو تیغام چوب‌پنبه زدم!", "ru tighâm chubpambe zadam!", "Look! A cork on every spike!"]]},
+ {"role": "balloon", "voice": [2, 4, 1.14], "lines": [
+  ["سلام! با باد اومدم!", "salâm! bâ bâd umadam!", "Hi! The wind gave me a lift!"],
+  ["چه آقایی! یه بغل بده!", "che âghâyi! ye baghal bede!", "How sweet! Come and give me a hug!"],
+  ["آخیش! چه بغلِ نرمی!", "âkhish! che baghale narmi!", "/ˈmːː/, what a lovely hug!"],
+  ["وای! بادم داره در می‌ره! بازم بغل؟", "vâ:y! bÂdam dâre dar mIre! | bâzam baghal?", "/ˈwiːː/! I'm losing air! | Again?"]]}],
+"highnote": [
+ {"role": "diva", "voice": [9, -1, 0.95], "lines": [
+  ["ای گلِ من، آروم بخواب!", "ey gole man, ârum bekhâ:b!", "Sleep, my flower, sleep tonight!", {"sing": [60, 63, 67, 65, 63, 62, 60]}],
+  ["بیدار شو، ای دنیا!", "bidâr sho, ey donyâ:!", "Wake up, wake up, all the world!", {"sing": [67, 72, 70, 72, 75, 74]}],
+  ["آآآآ!", "â:::!", "/ˈɑːːː/!", {"sing": [72, 75, 79, 79, 79, 79, 79]}],
+  ["وای! هیک!", "vây! | hik!", "Oh! | /ˈhɪk/!"]]},
+ {"role": "maestro", "voice": [26, 5, 1.15], "lines": [
+  ["یک، دو، سه، آروم!", "yek, do, se, ârum!", "One, two, and gently!"],
+  ["یواش‌تر! لیوانم ترک خورد!", "yavâshtar! livÂnam tarak khord!", "Softer! You cracked my glass!"],
+  ["وای، لوستر! همه فرار کنین!", "vây, lustr! hame farâr kOnin!", "The chandelier! Everyone run!"],
+  ["محشر بود! دیگه نخون!", "mahshar bud! dige nAkhun!", "Superb! Now please stop!"]]}],
+"berg": [
+ {"role": "captain", "voice": [26, 1, 0.98], "lines": [
+  ["آهای یخ! برو کنار، من ناخدام!", "âhây yakh! boro kenâr, man nâkhodâm!", "You there, ice! Move! I'm the captain!"],
+  ["قانونِ یک: راه مالِ ناخداست!", "ghânune yek: râh mâle nâkhodâst!", "Rule number one: captains go first!"],
+  ["کشتیمو له کردی!", "kashtImo leh kardi!", "Look what you did to my ship!"],
+  ["ببخشید، من می‌رم کنار.", "bebakhshid, man mIram kenâr.", "So sorry. I'll just go around."]]},
+ {"role": "berg", "voice": [27, -7, 0.78], "lines": [
+  ["هان؟ نه، من خوابم.", "hân? na, man khÂbam.", "What? No. I'm asleep."],
+  ["ها ها ها! چه بامزه!", "hâ hâ hâ! che bâmaze!", "/hˈɑː hˈɑː hˈɑː/! Funny little book!"],
+  ["کوچولو، پایینو نگاه کن.", "kuchulu, pâyIno negâh kon.", "Little man, take a look down."],
+  ["آفرین. حالا، شب به‌خیر.", "âfarin. hâlâ, shab bekheyr.", "That's better. Good night."]]}],
+"lift": [
+ {"role": "courier", "voice": [13, -1, 0.97], "lines": [
+  ["چه هوایی! طبقه‌ی چند؟", "che havâyi! tabagheye chand?", "Nice weather! Which floor?"],
+  ["همه رو زدم! هیچی نمی‌شه!", "hamAro zadam! hichchi nEmishe!", "I've pressed them all! Nothing works!"],
+  ["گلدون! گلدون حرف زد!", "goldun! goldun harf zad!", "The plant! The plant just spoke!"],
+  ["چه منظره‌ای! زحله؟", "che manzarEyi! zohAle?", "What a view! Is that Saturn?"]]},
+ {"role": "lady", "voice": [9, 3, 1.04], "lines": [
+  ["با من حرف نزن. دیرم شده.", "bâ man harf nAzan. dIram shode.", "Don't talk to me. I'm late."],
+  ["همه‌مون می‌میریم! با این کلاه!", "hamAmun mImirim! bâ in kolâh!", "We're all going to die! In this hat!"],
+  ["وااای! به من نگاه نکن!", "vâ:y! be man negâh nAkon!", "/ˈɑːː/! Don't you look at me!"],
+  ["هل ندین! برگتون تو چشممه!", "hol nAdin! bargetun tu cheshmAme!", "Stop pushing! Your leaf's in my eye!"]]},
+ {"role": "plant", "voice": [27, -4, 0.86], "lines": [
+  ["یه کم ساکت، لطفاً.", "ye kam sâket, lotfan.", "Excuse me. Could you keep it down?"],
+  ["برین کنار. خودم بلدم.", "bErin kenâr. khOdam balAdam.", "Step aside. I know this lift."],
+  ["رسیدیم! همه بیاین تو!", "residim! hame biyâyn tu!", "We're here! Come in, everyone!"]]}],
+"sofa": [
+ {"role": "surgeon", "voice": [26, 0, 1.0], "lines": [
+  ["نترس! من جراحِ مبلم.", "nAtars! man jarrâhe mOblam.", "Don't worry. I'm a sofa surgeon."],
+  ["کنترل! چرخ! این کیفِ منه!", "kontrol! charkh! in kife mAne!", "A remote! A wheel! A bag!"],
+  ["یه چیزی اون تهه. می‌رم تو!", "ye chizi un tAhe. mIram tu!", "There's more in there. I'm going in!"]]},
+ {"role": "nurse", "voice": [3, 4, 1.15], "lines": [
+  ["بخواب! درد نداره!", "bekhâb! dard nadâre!", "Nighty night! This won't hurt!"],
+  ["هورا! پیدا شد! هورا!", "hurâ! peydâ shod! hurâ!", "Hooray! Just look at it all!"],
+  ["دکتر! دکتر، برگرد!", "doktor! doktor, bargard!", "Doctor! Doctor, come back!"],
+  ["خب، حالا دکتر منم. بعدی!", "khob, hâlâ doktor mAnam. ba'di!", "Well, I'm the doctor now. Next!"]]},
+ {"role": "sofa", "voice": [16, -5, 0.82], "lines": [
+  ["دکتر، شکمم درد می‌کنه!", "doktor, shekAmam dard mIkone!", "Doctor, my tummy hurts so much!"],
+  ["اون چیه دستتون؟ چکشه؟", "un chIye dastEtun? chakkOshe?", "What's that? Is that a hammer?"],
+  ["نکن! قلقلکم میاد!", "nAkon! ghelghelAkam mIyâd!", "/hi hi/! Stop it! That tickles!"],
+  ["اوغ! ببخشید، یه کم پر داشت.", "o:gh! | bebakhshid, ye kam par dâsht.", "/ˈʌːɹp/! | Pardon me. A bit feathery."]]}],
+"viewing": [
+ {"role": "agent", "voice": [13, -1, 0.97], "lines": [
+  ["آروم، ارزون، بی سر و صدا!", "ârum, arzun, bi sar o sedâ!", "Quiet, cheap, and no noisy neighbours!"],
+  ["چیزی نیست! کولره! کولر!", "chizi nist! kulEre! kuler!", "That? It's nothing! Just the wind!"],
+  ["لطفاً این‌جا رو امضا کنین. زود!", "lotfan injâ ro emzâ kOnin. zud!", "Sign here, please. Quickly, quickly!"]]},
+ {"role": "buyer", "voice": [9, 3, 1.05], "lines": [
+  ["وای، عاشقش شدم! چه نوری!", "vây, âshEghesh shodam! che nuri!", "Oh, I love it! So charming!"],
+  ["چه پارچه‌ی نازی! دو متر و نیم!", "che pârcheye nâzi! do metr o nim!", "What gorgeous fabric! Two metres forty!"],
+  ["عینِ پرده‌ی مامانم!", "eyne pardeye mâmÂnam!", "Perfect! Just like mother's curtains!"]]},
+ {"role": "ghost", "voice": [16, -5, 0.84], "lines": [
+  ["هووو! من روحم!", "hu::! man rUham!", "/hˈuːːː/! I am a ghost!"],
+  ["از خونه‌ی من برین بیرون!", "az khuneye man bErin birun!", "Get out of my house!"],
+  ["خانوم! چی کار می‌کنین؟", "khânum! chikâr mIkonin?", "Madam! What are you doing?"],
+  ["سیصد سال سابقه، شدم پرده!", "sisad sâl sâbeghe, shodam parde!", "Three hundred years, and now I'm a curtain."]]}],
+"cookies": [
+ {"role": "detective", "voice": [27, -3, 0.88], "lines": [
+  ["بگو ببینم! بیسکویتا کجان؟", "begu bebinam! biskuitâ kojân?", "Talk! Where are the cookies?"],
+  ["اینو می‌شناسی؟ خوب نگاه کن!", "Ino mIshnâsi? khub negâh kon!", "Recognise this one? Take a good look!"],
+  ["کی، من؟ این سبیله!", "ki, man? in sibIle!", "Who, me? That's just my moustache!"],
+  ["باشه، من بودم!", "bâshe, man budam!", "Fine, it was me. Yum!"]]},
+ {"role": "constable", "voice": [3, 4, 1.18], "lines": [
+  ["یه کم شیر بخور، عزیزم.", "ye kam shir bokhor, azIzam.", "Have some milk, you poor thing."],
+  ["خرده‌ها از این‌ور می‌رن.", "khordehâ az invar mIran.", "The crumbs go this way."],
+  ["تو پالتوتون چیه؟", "tu pâltotun chIye?", "Sir, what's in your coat?"]]},
+ {"role": "jar", "voice": [13, 3, 1.04], "lines": [
+  ["کارِ من نبود! به درم قسم!", "kâre man nAbud! be dAram ghasam!", "I didn't do it! I swear on my lid!"],
+  ["ببینین! من خالیِ خالی‌ام!", "bebinin! man khâliye khâlIyam!", "Look inside me! I'm empty!"],
+  ["خودش بود! بگیرینش!", "khOdesh bud! begirInesh!", "It was him! He ate them all!"],
+  ["حالا من سؤال می‌کنم.", "hâlâ man soâl mIkonam.", "Now I ask the questions."]]}],
+"portrait": [
+ {"role": "photographer", "voice": [26, 1, 1.0], "lines": [
+  ["همه صاف وایسین، لبخند!", "hame sâf vÂysin, labkhand!", "Stand up straight, and smile!"],
+  ["دوباره، آروم و قشنگ!", "dobâre, ârum o ghashang!", "Once more. Nice and calm."],
+  ["تایمرو زدم! صبر کنین، منم بیام!", "tâymEro zadam! | sabr kOnin, mAnam biyâm!", "The timer's on! | Wait for me! Wait!"]]},
+ {"role": "granny", "voice": [9, 3, 1.07], "lines": [
+  ["یقه‌تو درست کن، بچه!", "yaghAto dorost kon, bachche!", "Fix your collar! Sit up straight!"],
+  ["موهام! موهامو بگیرین!", "muhâm! muhÂmo begirin!", "My hair! Catch my hair!"],
+  ["همه بگین سیب!", "hame begin si:b!", "Everyone, cheese!"]]},
+ {"role": "uncle", "voice": [27, -5, 0.82], "lines": [
+  ["بیا دایی، نازی نازی!", "biyâ dâyi, nâzi nâzi!", "Who's a pretty baby, then?"],
+  ["ها... ها... هاپچه!", "hâ:! | hâpche!", "/ˈɑː/! | /ˈɑːʧu/!"],
+  ["ببخشید! عمدی نبود.", "bebakhshid! amdi nAbud.", "Sorry! It's hay fever."],
+  ["سیب!", "si:::b!", "/ʧˈiːːːz/!"]]},
+ {"role": "baby", "voice": [2, 7, 1.3], "lines": [
+  ["اَاَاَ! مامان!", "a:: a::! mâmâ:n!", "/wˈæːː/! /wˈæːː/! Mummy!"],
+  ["ها ها! کچل! کچل!", "hâ hâ! kachal! kachal!", "/hˈɑ hˈɑ/! Granny's bald!"],
+  ["سیب!", "si:::b!", "/ʧˈiːːːz/!"]]}]
+}

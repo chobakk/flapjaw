@@ -3,7 +3,7 @@ package com.flapjaw.game.audio
 import kotlin.math.*
 
 object Mixer {
-    private const val VOICE = 0.11f
+    internal const val VOICE = 0.11f
     private const val DUCKED = 0.5f
 
     /** Bed plus finished voices, ducked and limited, as long as the bed. */

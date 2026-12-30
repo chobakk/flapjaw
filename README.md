@@ -4,6 +4,8 @@ A dubbing party game for Android. Watch a short film with no sound, give the cha
 
 Players can dub **their own videos** too: pick one, and the phone finds the best scenes, tells the people apart by their voices and faces, takes out what they said and makes a film to play, all offline. That takes some minutes, and goes on while the screen is off or another app is open.
 
+**Films talk** the first time you watch them, and so do roles nobody records: a video with its original sound, the built-in films with the voices in `assets/talk/<fa|en>/<film>/<role>.m4a` or `.ogg`. What has no voice mumbles (`audio/Talk.kt`).
+
 After each take a needle shows how well the **timing** sat on the original line, whatever was said and however loud; the best of the round is named beside the votes. How it is measured is in `audio/Timing.kt`, and `./build.sh test TimingTest` prints what made and real speech gets.
 
 Every take loses the **noise and echo of the room** before anyone hears it: a small neural network ([DeepFilterNet3](https://github.com/Rikorose/DeepFilterNet), MIT) in plain Kotlin works along while the player is still recording, and whatever the player did loudly and near, laughs, claps and notes held for up to eight seconds, stays. A friend talking a few metres away mostly stays too. If a phone is too slow, the take stays as it was; **Settings > Clear voices** switches it off. The method is `audio/Cleaning.kt`, the same in Python to try on any recording is `tools/clean.py in.wav out.wav`, and `tools/clean-model.py` makes the network's file.
@@ -50,3 +52,5 @@ Fonts: Lalezar and Vazirmatn, SIL Open Font License. Your own videos are worked 
 | taking the voices out | BandIt v2 | Apache 2.0 (its code; its author calls the weights permissively licensed) |
 
 `tools/voices-model.py` and `tools/film-nets.py` make the files in the APK from what their authors published. ONNX Runtime 1.28.0 (MIT) runs all but the two small ones, pyannote and CAM++, which are plain Kotlin. Newer versions of it for Android report their use to Microsoft, so look before going past that one.
+
+The built-in films talk with the voices of Kokoro 82M (Apache 2.0). Their lines are in `tools/talk/lines.json`; `tools/talk/make.py` speaks them into `assets/talk`, and its first lines say how. Which voices were looked at and why this one: `tools/talk/VOICES.md`.

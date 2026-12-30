@@ -37,7 +37,8 @@ class EditorUiTest {
         Role("Martin", "Wants his soup back", C.PLAYERS[0], listOf(Cue(1000, 3200, "suspicious"), Cue(7000, 9500), Cue(15_000, 15_600))),
         Role("Mrs Okafor", "Knows too much", C.PLAYERS[1], listOf(Cue(3500, 6400, "very calm"), Cue(10_000, 13_800)))), 20_000, author = "Sam")
 
-    @Before fun up() { ClipStore.canShow = { true }; act = Shot.app() }
+    @Before fun up() { ClipStore.canShow = { true }; ClipStore.sound = { _, f, _ -> f.writeText("sound") }; act = Shot.app() }
+    @org.junit.After fun down() { ClipStore.sound = MediaKit::writeSound }
 
     private fun folder(id: String, d: Draft = draft): File = File(ClipStore.root(act), id).apply {
         mkdirs(); File(this, "video.mp4").writeText("video")

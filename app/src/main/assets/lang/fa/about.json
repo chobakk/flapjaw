@@ -26,5 +26,6 @@
  "about.fonts": "قلم‌ها: لاله‌زار و وزیرمتن، هر دو با مجوز آزاد SIL Open Font License.",
  "about.releases": "همهٔ نسخه‌ها در گیت‌هاب",
  "about.voices": "پیدا کردن و برداشتن صداها در ویدیوهای خودتان: pyannote segmentation 3.0، Silero VAD، LR-ASD و ONNX Runtime (مجوز MIT)، 3D-Speaker CAM++ و BandIt v2 (مجوز Apache 2.0)، WeSpeaker ResNet152 (مجوز CC BY 4.0)، YuNet (مجوز BSD) و شبکهٔ چهرهٔ dlib (آزاد برای همه). همه‌شان فقط روی گوشی خودتان کار می‌کنند.",
- "about.clean": "صاف کردن صدا: DeepFilterNet3 از هندریک شروتر (مجوز MIT). این هم فقط روی گوشی خودتان کار می‌کند."
+ "about.clean": "صاف کردن صدا: DeepFilterNet3 از هندریک شروتر (مجوز MIT). این هم فقط روی گوشی خودتان کار می‌کند.",
+ "about.talk": "صدای فیلم‌های خودمان: صداهای کامپیوتری Kokoro 82M (مجوز Apache 2.0). هیچ آدم واقعی‌ای آن‌جا حرف نمی‌زند."
 }

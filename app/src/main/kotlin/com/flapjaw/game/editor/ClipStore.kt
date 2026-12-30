@@ -5,6 +5,7 @@ import com.flapjaw.game.audio.Waves
 import com.flapjaw.game.model.Clip
 import com.flapjaw.game.model.ClipKind
 import com.flapjaw.game.scenes.SceneBook
+import java.io.DataOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -19,6 +20,8 @@ import java.util.zip.ZipOutputStream
 const val MAX_VIDEO_BYTES = 72L shl 20
 private const val MAX_BED_BYTES = 7L shl 20
 private const val MAX_JSON_BYTES = 256L shl 10
+/** Ends a .flap file whose film brings its original sound along: behind the zip follow that sound, its length and this. 0.2.3 and older refuse a zip with a fourth file in it, but read no further than its end. */
+private const val TALK = 0x464A5441
 const val MAX_PACK_BYTES = MAX_VIDEO_BYTES + MAX_BED_BYTES + (1L shl 20)
 
 /**
@@ -28,14 +31,16 @@ const val MAX_PACK_BYTES = MAX_VIDEO_BYTES + MAX_BED_BYTES + (1L shl 20)
  * mixes two versions, and a clip that arrives with an id we already have never replaces anything.
  *
  * Besides clip.json, video.mp4 and bed.m4a a folder may hold draft.json (edits not saved yet; a folder with only that is
- * a clip still being made), mix.pcm and voice.pcm (the sound before and the voices found in it), voices.bin (see [Talk];
- * these three only on the maker's phone), still.jpg and try (see [isTry]).
+ * a clip still being made), mix.pcm and voice.pcm (the sound before and the voices found in it), voices.bin (see [Heard];
+ * these three only on the maker's phone), talk.m4a (the sound before, as it travels; see audio/Talk), still.jpg and try (see [isTry]).
  */
 object ClipStore {
     private val packed = listOf("clip.json", "video.mp4", "bed.m4a")
     private val read = HashMap<File, Clip>()
     /** Opens a video and says whether it has a picture track we can show. Replaced in tests. */
     var canShow: (File) -> Boolean = { MediaKit.probe(it) != null }
+    /** Writes sound as an AAC file. Replaced in tests. */
+    var sound: (ShortArray, File, File) -> Unit = MediaKit::writeSound
 
     fun root(ctx: Context) = File(ctx.filesDir, "clips").apply { mkdirs() }
 
@@ -117,16 +122,28 @@ object ClipStore {
         // Ids never change meaning, see above; but an older version of the game packed less
         if (out.exists() && out.lastModified() > ctx.packageManager.getPackageInfo(ctx.packageName, 0).lastUpdateTime) return out
         val dir = clip.dir!!; val d = ClipJson.read(File(dir, "clip.json").readText()).second
-        val tmp = File.createTempFile("pack", null, out.parentFile)
+        val voice = Waves.voice(d.voice, dir); val tmp = File.createTempFile("pack", null, out.parentFile)
         try {
             ZipOutputStream(tmp.outputStream().buffered()).use { z ->
                 z.setLevel(Deflater.NO_COMPRESSION) // video and sound are compressed already
-                z.putNextEntry(ZipEntry("clip.json")); z.write(ClipJson.write(d.copy(voice = Waves.voice(d.voice, dir)), clip.id).toByteArray())
+                z.putNextEntry(ZipEntry("clip.json")); z.write(ClipJson.write(d.copy(voice = voice), clip.id).toByteArray())
                 for (n in listOf("video.mp4", "bed.m4a")) { z.putNextEntry(ZipEntry(n)); File(dir, n).inputStream().use { it.copyTo(z) } }
+            }
+            talk(ctx, dir, voice)?.takeIf { it.length() in 1..minOf(MAX_BED_BYTES, MAX_PACK_BYTES - tmp.length() - 8) }?.let { f ->
+                DataOutputStream(FileOutputStream(tmp, true).buffered()).use { o -> f.inputStream().use { it.copyTo(o) }; o.writeInt(f.length().toInt()); o.writeInt(TALK) }
             }
             if (!tmp.renameTo(out)) throw IOException("rename")
             return out
         } finally { tmp.delete() }
+    }
+
+    /** Encodes a video's sound with its voices to send it; null when nobody talks in it. The film goes without when that fails. */
+    private fun talk(ctx: Context, dir: File, voice: String): File? {
+        val f = File(dir, "talk.m4a"); val mix = File(dir, "mix.pcm")
+        if (!f.exists() && mix.exists() && voice.any { it != '0' }) try {
+            val tmp = File.createTempFile("talk", null, ctx.cacheDir); try { sound(Pcm.read(mix), tmp, ctx.cacheDir); tmp.renameTo(f) } finally { tmp.delete() }
+        } catch (e: Throwable) { android.util.Log.w("flapjaw", "original sound", e) } // also for lack of memory
+        return f.takeIf { it.exists() }
     }
 
     /** Checks and installs a .flap file from a stranger; null if it is not a valid clip. Slow. */
@@ -147,6 +164,10 @@ object ClipStore {
             val (id, d) = ClipJson.read(File(tmp, "clip.json").readText())
             if (!safeId(id) || SceneBook.scenes.any { it.clip.id == id } || !ClipJson.playable(d) || !canShow(File(tmp, "video.mp4"))) return null
             writeWhole(File(tmp, "clip.json"), ClipJson.write(d, id).toByteArray())
+            RandomAccessFile(pack, "r").use { f ->
+                val end = f.length() - 8; f.seek(end); val n = f.readInt()
+                if (f.readInt() == TALK && n in 1..minOf(MAX_BED_BYTES, end)) { f.seek(end - n); File(tmp, "talk.m4a").writeBytes(ByteArray(n).also { f.readFully(it) }) }
+            }
             synchronized(this) {
                 load(ctx, id)?.let { return it }
                 val to = File(root(ctx), id)

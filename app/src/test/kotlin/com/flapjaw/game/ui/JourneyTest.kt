@@ -152,7 +152,7 @@ class JourneyTest {
         // Tests start with the old single switch off, and whoever had that hears no music
         act = Shot.app(); assertFalse(act.prefs.music); Shot.save(act.root, "home-music-off"); press("home.music.on"); assertTrue(act.prefs.music); assertFalse("the little sounds stay as they were", act.prefs.sound); Shot.save(act.root, "home-music-on")
         fun ticks() = all().filterIsInstance<android.widget.CheckBox>().map { it.isChecked }
-        tap(T("home.settings")); assertEquals("music, sounds, clear voices", listOf(true, false, true), ticks()); Shot.save(act.root, "settings-music"); act.back()
+        tap(T("home.settings")); assertEquals("music, sounds, clear voices, films talk", listOf(true, false, true, true), ticks()); Shot.save(act.root, "settings-music"); act.back()
         press("home.music.off"); assertFalse(act.prefs.music)
     }
 

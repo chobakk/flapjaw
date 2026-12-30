@@ -150,13 +150,13 @@ class Ribbon(ctx: android.content.Context, private val colors: List<Int>) : View
     }
 }
 
-/** The mixed film: the bed, every voice with its effects, and a mumble where nobody recorded. Off the main thread. */
-fun mixFilm(clip: Clip, film: Film, voices: Map<Int, Performance>, bed: () -> ShortArray): Pair<ShortArray, List<FloatArray>> {
+/** The mixed film: the bed, every voice with its effects, and where nobody recorded the film's own voice: from [say], or for the roles in [kept] already in the bed, see [Talk]. Off the main thread. */
+fun mixFilm(clip: Clip, film: Film, voices: Map<Int, Performance>, kept: Map<Int, FloatArray> = emptyMap(), say: (Int) -> ShortArray = { Mumble.voice(clip.roles[it], clip.lengthMs, it + 1) }, bed: () -> ShortArray): Pair<ShortArray, List<FloatArray>> {
     val mouths = MutableList(clip.roles.size) { FloatArray(0) }
     // A sequence, so that only one voice is in memory at a time
-    val sound = film.parts.asSequence().filter { it.role in clip.roles.indices }.map { p ->
-        val v = voices[p.id]?.let { FxRack.apply(it.pcm, it.fx) } ?: Mumble.voice(clip.roles[p.role], clip.lengthMs, p.id)
-        mouths[p.role] = Mixer.mouth(v); v
+    val sound = film.parts.asSequence().filter { it.role in clip.roles.indices }.mapNotNull { p ->
+        val v = voices[p.id]?.let { FxRack.apply(it.pcm, it.fx) } ?: if (p.role in kept) null else say(p.role)
+        mouths[p.role] = if (v == null) kept.getValue(p.role) else Mixer.mouth(v); v
     }
     return Mixer.mix(msToSamples(clip.lengthMs), sound, bed = bed) to mouths
 }
@@ -227,7 +227,8 @@ class PremiereScreen(g: Game) : GameScreen(g) {
         }
         if (c == null) return made(i, null, f, null)
         Work.run({
-            val (pcm, mouths) = mixFilm(c, f, voices) { Bed.of(act, c) }
+            val kept = Talk.kept(act, c)
+            val (pcm, mouths) = mixFilm(c, f, voices, kept, { Talk.orMumble(act, c, it) }) { Talk.bed(act, c, kept.keys, f.parts.filter { it.id in voices }.map { it.role }.toSet()) }
             val file = File(act.cacheDir, "reel-${st.round}-$i.aac")
             // Watching again later is a bonus; a full disk or a stubborn encoder must not stop the premiere
             try { file.delete(); Codec.encode(pcm).let { if (it.isNotEmpty()) file.writeBytes(it) } } catch (e: Throwable) { file.delete() }

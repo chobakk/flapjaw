@@ -21,6 +21,10 @@ class Prefs(ctx: Context) {
     var clean: Boolean
         get() = p.getBoolean("clean", true)
         set(v) = p.edit().putBoolean("clean", v).apply()
+    /** Characters speak in films until somebody dubs them; else they mumble. */
+    var talk: Boolean
+        get() = p.getBoolean("talk", true)
+        set(v) = p.edit().putBoolean("talk", v).apply()
     var name: String
         get() = p.getString("name", "")!!
         set(v) = p.edit().putString("name", v).apply()
