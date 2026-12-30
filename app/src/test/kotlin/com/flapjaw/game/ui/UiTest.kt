@@ -173,6 +173,14 @@ class UiTest {
         act.back(); act.back(); act.go(HomeScreen(act)); shot("07-home")
     }
 
+    /** A Persian sentence stays one when it begins with a name in Latin letters. */
+    @Test fun latinNameInPersian() {
+        start("r-"); try { T.load(act, "fa"); val way = android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR
+            for (k in listOf("final.one", "card.you", "vote.title")) T(k, "Mira").let { assertTrue(k, way.isRtl(it, 0, it.length)) }
+            act.go(object : Screen(act) { override val color = C.INK; override fun content() = column(Poster(act, T("final.one", "Mira"), 66, C.WHITE, 2, true), title(T("card.you", "Mira"), 30)) }); shot("name")
+        } finally { act.home(); T.load(act, "en") }
+    }
+
     @Test fun fullScreenIsLandscape() {
         calm(); val c = Shot.build().setup(); act = c.get(); prefix = "e-"; stock()
         val s = FakeSession(act, true, ""); Game(act, s, true).open(); s.addPlayer("Mira"); s.addPlayer("Jonas"); s.cast(); settle(); s.startRecording(); s.skipWaiting(); on<PremiereScreen>(); val cin = cinema(s)

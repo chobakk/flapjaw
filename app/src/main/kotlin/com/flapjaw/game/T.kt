@@ -40,6 +40,8 @@ object T {
 
     operator fun invoke(key: String, vararg args: Any): String {
         var s = cur[key] ?: en[key] ?: key
+        // A name in Latin letters at the front would turn the whole sentence round; an invisible mark keeps it right to left
+        if (s.startsWith("{") && key in cur && rtl) s = "\u200F$s"
         args.forEachIndexed { i, a -> s = s.replace("{$i}", a.toString()) }
         return s
     }
