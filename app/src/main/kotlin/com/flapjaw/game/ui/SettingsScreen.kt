@@ -32,7 +32,7 @@ class SettingsScreen(act: MainActivity) : Screen(act) {
 
 class LicenceScreen(act: MainActivity) : Screen(act) {
     override val color = C.SKY
-    override fun content() = page(bar(T("set.fonts")), column(*listOf("Lalezar" to "fonts/Lalezar-OFL.txt", "Vazirmatn" to "fonts/Vazirmatn-OFL.txt", "pyannote segmentation 3.0" to "voices/pyannote-MIT.txt", "3D-Speaker CAM++" to "voices/CAMPlusPlus-Apache.txt").map { (n, f) ->
+    override fun content() = page(bar(T("set.fonts")), column(*listOf("Lalezar" to "fonts/Lalezar-OFL.txt", "Vazirmatn" to "fonts/Vazirmatn-OFL.txt", "pyannote segmentation 3.0" to "voices/pyannote-MIT.txt", "3D-Speaker CAM++" to "voices/CAMPlusPlus-Apache.txt", "Kokoro 82M" to "talk/Kokoro-Apache.txt").map { (n, f) ->
         panel(title(n, 30), text(act.assets.open(f).use { it.readBytes().decodeToString() }, 13).apply { textDirection = View.TEXT_DIRECTION_LTR })
     }.toTypedArray(), pad = 0))
 }

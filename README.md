@@ -38,3 +38,5 @@ On Ubuntu 24.04 with Java 21: `tools/fetch-libs.sh ~/flapjaw-libs`, then `export
 **Films acted in 3D** ("Nobody Lives Here", "After You", "The Terror of Fog Lane", "The Last Crispy Piece", "The Penalty", "The Perfect Heist") use the same puppets; how to make one is written at the top of `stage/Director.kt`. `tools/glview/see.sh nobody@3.9,12.6,20-21.5/8` shows moments of one. After changing a film, make the photos that lists and phones without OpenGL ES 3 show: `tools/glview/stills.sh nobody`.
 
 Fonts: Lalezar and Vazirmatn, SIL Open Font License. Voice finding for your own videos runs on the phone with pyannote segmentation 3.0 (MIT) and 3D-Speaker CAM++ (Apache 2.0), converted by `tools/voices-model.py`.
+
+The built-in films talk with the voices of Kokoro 82M (Apache 2.0). Their lines are in `tools/talk/lines.json`; `tools/talk/make.py` speaks them into `assets/talk`, and its first lines say how. Which voices were looked at and why this one: `tools/talk/VOICES.md`.
