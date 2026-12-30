@@ -72,10 +72,11 @@ class BigTextTest {
                 press(T("review.fx.n", 3)); look("$n-booth-mix"); r.g.takes[p.id]!!.fx = listOf(FxSlot(FxRack.all[2])); r.paused(); act.top!!.backPressed(); settle(); press(T("review.fx.n", 1)); look("$n-booth"); r.g.takes[p.id]!!.fx = FxRack.all.take(3).map { FxSlot(it) }; act.top!!.backPressed(); settle()
                 press(T("review.send")); settle()
             }
-            look("$n-premiere"); (act.top as PremiereScreen).finished(); look("$n-credits"); s.openVoting()
+            look("$n-premiere"); (act.top as PremiereScreen).finished(); look("$n-credits")
+            s.state.films[0].let { f -> act.go(object : Screen(act) { override val color = C.INK; override fun content() = Cinema(this, s.clip(f.clipId)!!, f, s.state.players.associateBy { it.id }) {}.view }) }; look("$n-cinema"); act.back(); s.openVoting()
             look("$n-vote")
             s.poke { it.copy(voted = listOf(1, 2, 3, 4)) }; look("$n-votes-in"); s.poke { it.copy(phase = Phase.RESULTS, tally = mapOf(it.films[0].parts[0].id to 3)) }; repeat(80) { ShadowLooper.idleMainLooper(60, TimeUnit.MILLISECONDS) }; look("$n-results")
-            s.poke { it.copy(phase = Phase.FINAL, players = it.players.map { p -> p.copy(score = 3) }) }; look("$n-final"); act.top!!.backPressed(); look("$n-leave"); act.home()
+            s.poke { it.copy(phase = Phase.FINAL, players = it.players.map { p -> p.copy(score = 3) }) }; look("$n-final"); repeat(110) { ShadowLooper.idleMainLooper(60, TimeUnit.MILLISECONDS) }; look("$n-winners"); act.top!!.backPressed(); look("$n-leave"); act.home()
         }
         val d = Draft("A title that takes all forty letters ok", "Two neighbours argue about a ladder.", (0..2).map { Role("Character name $it", "Somebody", C.PLAYERS[it], listOf(Cue(1000 + it * 3000, 3000 + it * 3000, "hint"))) }, 20_000)
         File(ClipStore.root(act), "abc").mkdirs(); ClipStore.keepDraft(act, "abc", d); File(ClipStore.root(act), "abc/mix.pcm").writeBytes(ByteArray(960)); File(ClipStore.root(act), "abc/voice.pcm").writeBytes(ByteArray(960))

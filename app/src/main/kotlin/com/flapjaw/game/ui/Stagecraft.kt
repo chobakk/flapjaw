@@ -251,6 +251,8 @@ class Balcony(ctx: Context, private val cast: List<Player>, val jaws: FloatArray
     private val u = ctx.dp(1).toFloat(); private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val moves = ctx.moves(); private var cloth: Shader? = null; private var brass: Shader? = null
     private val words = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.bold(ctx); textSize = 14 * resources.displayMetrics.scaledDensity; color = C.INK }
     private val ledge = maxOf(30 * u, words.textSize * 2f); private val spoke = LongArray(cast.size); private val up = FloatArray(cast.size) { 1f }
+    /** Something flew at the screen above, [x] 0..1 from the left: whoever sits there starts up. */
+    fun startle(x: Float) { if (up.isNotEmpty() && moves) (x * up.size).toInt().coerceIn(0, up.size - 1).let { up[if (layoutDirection == LAYOUT_DIRECTION_RTL) up.size - 1 - it else it] = 1.25f } }
     init { contentDescription = cast.joinToString { it.name }; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES }
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         cloth = LinearGradient(0f, h - ledge, 0f, h.toFloat(), C.TOMATO, 0xFF5A0C1C.toInt(), Shader.TileMode.CLAMP); brass = LinearGradient(0f, h - ledge - 2 * u, 0f, h - ledge + 3 * u, BRASS, null, Shader.TileMode.CLAMP)
@@ -281,36 +283,75 @@ class Balcony(ctx: Context, private val cast: List<Player>, val jaws: FloatArray
     private companion object { val SHADE = LightingColorFilter(0xFFBFBFBF.toInt(), 0) }
 }
 
-/** Three wooden steps with their winners, for phones without 3D. [ranked] is best first: step 1..3 and who stands on it. While it is [dark] nobody can tell who that is. */
-class Podium(ctx: Context, private val ranked: List<Pair<Int, Player>>, dark: Boolean = false) : View(ctx) {
+/** The prize beside a winner's face, small. */
+object Trophy : Drawn() { override fun draw(c: Canvas) { val s = bounds.width() * 0.46f; Puppet.prize(c, 0, bounds.right - s * 0.42f, bounds.bottom - s * 0.5f, s) } }
+
+/**
+ * The prize giving for phones without 3D. While it is [dark] one lamp looks for the winner among [all], and nobody can tell who that is, see FinalScreen. Then three wooden steps with
+ * their winners, [ranked] best first: step 1..3 and who stands on it; or, when a place is shared by too many, the winners alone.
+ */
+class Podium(ctx: Context, private val all: List<Player>, private val ranked: List<Pair<Int, Player>>, dark: Boolean = false) : View(ctx) {
     var dark = dark; set(v) { if (field != v) { field = v; from = SystemClock.uptimeMillis(); invalidate() } }
-    private val night = Paint().apply { colorFilter = PorterDuffColorFilter(0xFF1A0B2E.toInt(), PorterDuff.Mode.SRC_IN) }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val u = ctx.dp(1).toFloat(); private val moves = ctx.moves(); private var from = SystemClock.uptimeMillis()
     private val words = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.display(ctx); textAlign = Paint.Align.CENTER; color = 0xFF5A2A12.toInt() }
-    private val side = Path(); private var wood: Shader? = null; private var glow: Shader? = null
+    private val side = Path(); private var wood: Shader? = null; private var glow: Shader? = null; private val ray = Path(); private var light: Shader? = null
     /** Second, first, third from left to right, as on any podium. */
-    private val order = listOf(1, 0, 2).filter { it < ranked.size }
+    private val order = listOf(1, 0, 2).filter { it < ranked.size }; private val stairs = ranked.size <= 3; private val stars = ranked.filter { it.first == 1 }.map { it.second }
+    /** Where the lamp stops, never twice in a row at the same puppet; below 0 beside the stage. */
+    private val stops = IntArray((FinalScreen.HUNT / HALT).toInt()).also { l -> for (i in l.indices) l[i] = if (all.size == 1) i % 2 - 1 else if (i == 0) all.indices.random() else (l[i - 1] + (1 until all.size).random()) % all.size }
+    private var x = 0f; private var y = 0f; private var s = 0f
     init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         wood = LinearGradient(0f, h * 0.5f, 0f, h.toFloat(), 0xFFF2B661.toInt(), 0xFF9A5526.toInt(), Shader.TileMode.CLAMP)
-        glow = RadialGradient(w / 2f, h * 0.35f, maxOf(1f, h * 0.6f), 0x88FFE7A6.toInt(), 0x00FFE7A6, Shader.TileMode.CLAMP)
+        glow = RadialGradient(w / 2f, h * 0.5f, maxOf(1f, h * 0.5f), 0x88FFE7A6.toInt(), 0x00FFE7A6, Shader.TileMode.CLAMP)
+        light = LinearGradient(0f, -h * 1.2f, 0f, 0f, 0x10FFE7A6, 0xAAFFE7A6.toInt(), Shader.TileMode.CLAMP)
     }
+    /** Puts [x], [y] (its feet) and [s] where number [i] of [n] stands, in one row or two, with [head] times its size free above it. */
+    private fun place(i: Int, n: Int, head: Float) {
+        val rows = if (n > 4) 2 else 1; val per = (n + rows - 1) / rows; val r = i / per; val here = minOf(per, n - r * per); s = minOf(width / per.toFloat(), (height - 14 * u) / rows / (1 + head), 190 * u)
+        x = width / 2f + (i % per - (here - 1) / 2f) * s * (if (layoutDirection == LAYOUT_DIRECTION_RTL) -1 else 1); y = height - 10 * u - (rows - 1 - r) * s * (1 + head)
+    }
+    private fun ground(c: Canvas) = Soft.draw(c, x - s * 0.26f, y - 3 * u, x + s * 0.26f, y + 2 * u, s * 0.12f, 0xFF120418.toInt().alpha(0.7f))
     override fun onDraw(c: Canvas) {
-        val t = if (moves && !dark) (SystemClock.uptimeMillis() - from) / 1000f else 9f; val h = height.toFloat(); val each = minOf(width / 3f, h * 0.52f); val left = (width - each * order.size) / 2
-        p.color = C.WHITE; p.shader = glow; c.drawRect(0f, 0f, width.toFloat(), h, p); p.shader = null; val whole = if (dark) c.saveLayer(null, night) else c.save()
-        order.forEachIndexed { i, k ->
-            val (step, who) = ranked[k]; val x = left + each * (i + 0.5f); val w = each * 0.94f
-            // Third rises first, the winner last
-            val up = ((t - 0.25f - (3 - step) * 0.35f) / 0.5f).coerceIn(0f, 1f).let { 1 - (1 - it).pow(3) + 0.12f * sin(it * 3.1416f) }; val high = h * (0.44f - 0.10f * step) * up; val y = h - high - 4 * u; val d = 9 * u
-            Soft.draw(c, x - w / 2, h - 10 * u, x + w / 2, h - 4 * u, 9 * u, C.NIGHT.alpha(0.8f))
-            p.color = C.WHITE; p.shader = wood; c.drawRect(x - w / 2, y, x + w / 2, h - 4 * u, p); p.shader = null
-            side.reset(); side.moveTo(x - w / 2, y); side.lineTo(x - w / 2 + d, y - d); side.lineTo(x + w / 2 - d, y - d); side.lineTo(x + w / 2, y); side.close(); p.color = 0xFFFFDC9A.toInt(); c.drawPath(side, p)
-            p.color = BRASS[1]; c.drawRect(x - w / 2, y, x + w / 2, y + 3 * u, p); p.color = 0x33401408; c.drawRect(x - w / 2, h - 12 * u, x + w / 2, h - 4 * u, p)
-            words.textSize = minOf(high * 0.62f, each * 0.5f); if (up > 0.3f) c.drawText("%d".format(T.locale, step), x, y + (high) / 2 - (words.ascent() + words.descent()) / 2, words)
-            val s = each * (if (step == 1) 0.98f else 0.78f); val joy = if (step == 1 && moves) abs(sin(t * 4.2f)) * 7 * u else 0f
-            Soft.draw(c, x - s * 0.24f, y - d * 0.7f, x + s * 0.24f, y - d * 0.4f, s * 0.12f, 0xFF2A0A1E.toInt().alpha(0.6f))
-            Puppet.draw(c, x - s / 2, y - s * 0.98f - joy, s, who.color, if (dark) 0 else who.kind, if (step == 1) abs(sin(t * 6f)) * 0.9f else 0.15f, 0f, t % 3.1f < 0.12f)
+        val t = if (moves) (SystemClock.uptimeMillis() - from) / 1000f else 9f
+        if (dark) hunt(c, t - FinalScreen.OPEN / 1000f) else {
+            p.color = C.WHITE; p.shader = glow; c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), p); p.shader = null
+            if (stairs) steps(c, t) else for (i in stars.indices) { place(i, stars.size, 0.45f); ground(c); star(c, stars[i], t + i * 0.09f) }
+            roses(c, t)
         }
-        c.restoreToCount(whole); if (moves && !dark) postInvalidateOnAnimation()
+        if (moves) postInvalidateOnAnimation()
     }
+    private fun hunt(c: Canvas, t: Float) {
+        val on = t >= 0 && t < FinalScreen.HUNT / 1000f; val k = (t * 1000 / HALT).toInt().coerceIn(0, stops.size - 1); val n = all.size; var lx = 0f; var ly = 0f; var ls = 0f
+        if (on) { val a = stops[k]; val b = if (k == 0) -1 else stops[k - 1]; fun at(i: Int) { place(maxOf(i, 0), n, 0f); if (i < 0) x = width * 1.4f }
+            // It rushes over, a little too far and back
+            val q = 1 - ((t * 1000 % HALT) / 230f).coerceAtMost(1f); val e = q * q * cos(q * 4.2f); at(b); val bx = x; val by = y; at(a); lx = x + (bx - x) * e; ly = y + (by - y) * e; ls = s
+            c.save(); c.translate(lx, ly); ray.rewind(); ray.moveTo(-ls * 0.06f, -height * 1.2f); ray.lineTo(ls * 0.06f, -height * 1.2f); ray.lineTo(ls * 0.55f, 0f); ray.lineTo(-ls * 0.55f, 0f); ray.close(); p.color = C.WHITE; p.shader = light; c.drawPath(ray, p); p.shader = null
+            p.color = 0xCCFFE7A6.toInt(); c.drawOval(-ls * 0.55f, -ls * 0.09f, ls * 0.55f, ls * 0.09f, p); c.restore() }
+        for (i in 0 until n) { place(i, n, 0f); val who = all[i]; val here = on && abs(x - lx) < s * 0.4f && abs(y - ly) < s * 0.4f; val shake = if (here) 0f else sin(t * 47 + i) * 0.7f * u; if (here) ground(c)
+            Puppet.draw(c, x - s / 2 + shake, y - s * 0.98f, s, who.color, who.kind, if (here) 0.6f + 0.3f * sin(t * 9) else 0.15f, if (here) 0f else sin(t * 3.7f + i), !here && (t + i * 0.7f) % 2.3f < 0.12f, if (here) null else GLOOM) }
+    }
+    private fun steps(c: Canvas, t: Float) {
+        val h = height.toFloat(); val each = minOf(width / 3f, h * 0.52f); val left = (width - each * order.size) / 2
+        for (i in order.indices) {
+            val (step, who) = ranked[order[i]]; x = left + each * (i + 0.5f); val w = each * 0.94f
+            val up = (t / 0.4f).coerceIn(0f, 1f).let { 1 - (1 - it).pow(3) + 0.12f * sin(it * 3.1416f) }; val high = h * (0.44f - 0.10f * step) * up; val top = h - high - 4 * u; val d = 9 * u
+            Soft.draw(c, x - w / 2, h - 10 * u, x + w / 2, h - 4 * u, 9 * u, C.NIGHT.alpha(0.8f))
+            p.color = C.WHITE; p.shader = wood; c.drawRect(x - w / 2, top, x + w / 2, h - 4 * u, p); p.shader = null
+            side.rewind(); side.moveTo(x - w / 2, top); side.lineTo(x - w / 2 + d, top - d); side.lineTo(x + w / 2 - d, top - d); side.lineTo(x + w / 2, top); side.close(); p.color = 0xFFFFDC9A.toInt(); c.drawPath(side, p)
+            p.color = BRASS[1]; c.drawRect(x - w / 2, top, x + w / 2, top + 3 * u, p); p.color = 0x33401408; c.drawRect(x - w / 2, h - 12 * u, x + w / 2, h - 4 * u, p)
+            words.textSize = minOf(high * 0.62f, each * 0.5f); if (up > 0.3f) c.drawText(PLACES[step - 1], x, top + high / 2 - (words.ascent() + words.descent()) / 2, words)
+            s = each * (if (step == 1) 0.98f else 0.78f); y = top; ground(c); if (step == 1) star(c, who, t) else Puppet.draw(c, x - s / 2, y - s * 0.98f, s, who.color, who.kind, 0.15f, 0f, t % 3.1f < 0.12f)
+        }
+    }
+    /** A winner at [x], [y] with the prize on its head, or on the prize's way there. */
+    private fun star(c: Canvas, who: Player, t: Float) {
+        val got = t > FALL; val joy = if (got && moves) abs(sin(t * 4.2f)) * s * 0.05f else 0f; val k = s * 0.62f; val on = maxOf(k * 0.44f, y - s * 0.90f - k * 0.40f - joy); val fly = (1 - t / FALL).coerceAtLeast(0f)
+        Puppet.draw(c, x - s / 2, y - s * 0.98f - joy, s, who.color, who.kind, if (got) abs(sin(t * 6f)) * 0.9f else 0.5f, 0f, got && t % 3.1f < 0.12f)
+        c.save(); c.translate(x, on - fly * (2 - fly) * height * 1.1f); c.rotate(fly * 420 + if (moves && got) 7 * sin(t * 4.2f + 1) else 0f, 0f, k * 0.4f); Puppet.prize(c, if (sin(t * 11f) > 0.2f) 1 else 0, 0f, 0f, k); c.restore()
+    }
+    private fun roses(c: Canvas, t: Float) { for (i in 0 until 7) { val a = ((t - 1.1f - i * 0.21f) / 0.9f).coerceIn(0f, 1f); if (a == 0f) continue
+        val e = if (i % 2 == 0) -1f else 1f; val to = width / 2f + e * width * (0.08f + 0.40f * (i * 0.37f % 1f)); c.save(); c.translate(to + (1 - a) * e * width * 0.4f, height - 12 * u - 4 * a * (1 - a) * height * 0.55f); c.rotate(e * (20 * (i % 3) + (1 - a) * 500)); Puppet.prize(c, 2, 0f, 0f, 46 * u); c.restore() } }
+    private val PLACES = Array(3) { "%d".format(T.locale, it + 1) }
+    private companion object { const val FALL = FinalScreen.CATCH / 1000f; const val HALT = 1000 * com.flapjaw.game.stage.Engine.HALT; val GLOOM = LightingColorFilter(0xFF42345E.toInt(), 0) }
 }

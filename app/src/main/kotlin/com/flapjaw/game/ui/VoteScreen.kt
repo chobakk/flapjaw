@@ -133,7 +133,7 @@ class ResultsScreen(g: Game) : GameScreen(g) {
     /** With two people there was nothing to vote on: the page only says who played whom. */
     private val counted = st.tally.isNotEmpty() || st.contest()
     private fun best() = (st.tally.values.maxOrNull() ?: 0).let { top -> st.ballot().filter { top > 0 && st.tally[it.id] == top } }
-    override val show get() = best().map { it.playerId }.let { won -> Show(Place.JURY, color, st.players.map { p -> Doll(p.color, p.kind, if (!revealed) Mood.NERVOUS else if (p.id in won || !counted) Mood.CHEER else Mood.IDLE) { encore.jaw(p.id) } }) }
+    override val show get() = best().map { it.playerId }.let { won -> Show(Place.JURY, color, st.players.map { p -> Doll(p.color, p.kind, if (!revealed) Mood.NERVOUS else if (!counted) Mood.CHEER else if (p.id in won) Mood.LIFT else Mood.IDLE) { encore.jaw(p.id) } }) }
 
     override fun body(): View {
         val parts = st.ballot().sortedByDescending { st.tally[it.id] ?: 0 }; val best = best()
@@ -147,18 +147,25 @@ class ResultsScreen(g: Game) : GameScreen(g) {
             (cards.reversed() + listOfNotNull(more)).forEachIndexed { i, v ->
                 v.alpha = 0f; v.scaleX = 0.7f; v.scaleY = 0.7f; v.rotationX = 50f
                 v.animate().alpha(1f).scaleX(1f).scaleY(1f).rotationX(0f).setStartDelay(at(i)).setDuration(340).setInterpolator(android.view.animation.OvershootInterpolator(1.8f)).withLayer()
-                if (i < cards.size) act.root.postDelayed({ if (visible) { if (i < others) Sfx.play(Sfx.Kind.TICK) else v.buzz() } }, at(i) + 60)
+                if (i < cards.size) act.root.postDelayed({ if (visible && (!revealed || i >= others)) { if (i < others) Sfx.play(Sfx.Kind.TICK) else v.buzz() } }, at(i) + 60)
             }
-            if (best.isNotEmpty()) act.root.postDelayed({ if (visible) Sfx.play(Sfx.Kind.DRUMROLL) }, at(others) - 1700)
-            act.root.postDelayed({ revealed = true; cue(); if (visible && best.isNotEmpty()) { act.world.burst(Burst.CONFETTI); act.world.burst(Burst.APPLAUSE) } }, at(others) + 150)
+            if (best.isNotEmpty()) act.root.postDelayed({ if (visible && !revealed) { Sfx.play(Sfx.Kind.DRUMROLL); act.world.hunt(1.55f) } }, at(others) - 1700)
+            act.root.postDelayed({ reveal() }, at(others) + 150)
         } else revealed = true
         // Several phones in one room would talk over each other
         if (!sung && session.isHost && best.isNotEmpty()) act.root.postDelayed({ if (visible && !sung) { sung = true; encore.play(best) } }, (if (live) at(others) else 0) + 2800)
         val mine = g.reels.filter { it.key.startsWith("${st.round}-") }; val last = st.round >= st.rules.rounds
-        return page(head(T("results.title", maxOf(1, st.round))), column(*crowd(if (tall) 190 else 150), *cards.toTypedArray(),
+        val page = page(head(T("results.title", maxOf(1, st.round))), column(*crowd(if (tall) 190 else 150), *cards.toTypedArray(),
             if (encore.can(best)) button(T("results.hear"), C.LILAC, 19, icon = Glyph.PLAY) { sung = true; encore.play(best) } else null, more,
             if (mine.isEmpty()) null else button(T("results.watch"), C.VELVET, 19, icon = Glyph.REEL) { reels(mine) }, saves(mine), pad = 0, gap = 14),
-            slot({ session.isHost to hostName }) { hostButton(T(if (!last) "results.next" else if (counted) "results.final" else "results.end"), "results.wait") { session.advance() } })
+            slot({ session.isHost to hostName }) { hostButton(T(if (!last) "results.next" else if (counted) "results.final" else "results.end"), "results.wait") { session.advance() } }); veil = null
+        return if (!live || best.isEmpty()) page else FrameLayout(act).apply { addView(page); addView(veil { Sfx.hush(); reveal(); refresh() }.also { it.contentDescription = it.text; it.text = ""; veil = it }) /* its place is taken by the button */ }
+    }
+    private var veil: View? = null
+    private fun reveal() {
+        if (revealed) return; revealed = true; if (!visible) return // the lamp may be looking for the winner on the next page by now
+        cue(); act.world.hunt(0f); veil?.gone()
+        if (best().isNotEmpty()) { act.world.burst(Burst.CONFETTI); act.world.burst(Burst.APPLAUSE) }
     }
 
     /** [stamps]: ms until its votes are stamped on, below 0 when they are there already. */
@@ -166,16 +173,32 @@ class ResultsScreen(g: Game) : GameScreen(g) {
         val f = st.films.first { p in it.parts }; val who = st.player(p.playerId); val n = st.tally[p.id] ?: 0
         val role = session.clip(f.clipId)?.roles?.getOrNull(p.role)?.name ?: ""
         val votes = if (!counted) null else Rosettes(act, n, if (best) 34 else 26, stamps).apply { contentDescription = T("results.votes", n) }.size(-2)
-        return panel(row(who?.let { (if (wordy) 44 else if (best) 104 else 60).let { s -> face(it, chatter = best, spot = best).size(s, s) } }, column(
+        return panel(row(who?.let { (if (wordy) 44 else if (best) 104 else 60).let { s -> face(it, chatter = best, spot = best).apply { if (best) foreground = Trophy }.size(s, s) } }, column(
             if (best) text(T("results.best"), 15, bold = true) else null, title(who?.name ?: T("nobody"), if (best) 36 else 24), text(T("vote.as", role), 15), if (p in st.onTime()) medal(p.timing) else null, pad = 0, gap = 0).stretch(), votes, gap = 8)).apply {
             if (best) { background = Ticket(C.MUSTARD, act.dp(1).toFloat(), 5f, 12f, true, act.moves()); setPadding(act.dp(18), act.dp(16), act.dp(18), act.dp(22)) }
         }
     }
     override fun paused() = encore.stop()
-    override fun onHide() = encore.stop()
+    override fun onHide() { encore.stop(); act.world.hunt(0f) }
 }
 
+/** Lies over a page that keeps a secret for a moment. A tap anywhere but on the way out ends the wait; then it goes away. */
+private fun Screen.veil(skip: () -> Unit) = text(T("final.skip"), 16, C.PAPER, bold = true).apply {
+    textAlignment = View.TEXT_ALIGNMENT_CENTER; gravity = Gravity.BOTTOM; setPadding(0, 0, 0, act.dp(40)); setOnClickListener { skip() }; setShadowLayer(4f * act.dp(1), 0f, 0f, C.NIGHT)
+    layoutParams = FrameLayout.LayoutParams(-1, -1).apply { topMargin = act.dp(84) }
+}
+private fun View.gone() { (parent as? android.view.ViewGroup)?.removeView(this) }
+
+/**
+ * The prize giving: the curtain opens on a dark stage, one lamp looks for the winner, everything goes out, and then the light, the prize and the name come, in this order.
+ * [HUNT] and [DARK] keep time with Props.suspense, the rest with Props.triumph. Ties stand on the same step and get a prize each.
+ */
 class FinalScreen(g: Game) : GameScreen(g) {
+    companion object {
+        const val OPEN = 900L; const val HUNT = 3000L; const val DARK = 450L; const val CATCH = 550L
+        /** Losing by one vote hurts most. */
+        fun mood(step: Int, kind: Int) = if (step == 1) Mood.LIFT else if (step == 2) Mood.SULK else if (kind % 2 == 0) Mood.WAVE else Mood.CHEER
+    }
     private val best = st.players.maxOfOrNull { it.score } ?: 0
     private val winners = st.players.filter { it.score == best && best > 0 }
     /** The three steps, best first; a shared place is a shared step. */
@@ -183,38 +206,50 @@ class FinalScreen(g: Game) : GameScreen(g) {
     private val encore = Encore(this)
     /** What the winners said in the last round. */
     private val lines get() = st.ballot().filter { p -> winners.any { it.id == p.playerId } }
-    override val color = winners.firstOrNull()?.color ?: C.LIME
-    override val show get() = Show(Place.PODIUM, color, st.players.map { p -> val step = ranked.firstOrNull { it.second.id == p.id }?.first ?: 0; Doll(p.color, p.kind, if (step == 1 || best == 0) Mood.CHEER else Mood.IDLE, step) { encore.jaw(p.id) } })
-    /** The winner is known: after a drum roll behind the shut curtain, and only once. Until then nothing on the page tells: [veiled] comes with the winner, [later] a moment after. */
-    private var crowned = !act.moves(); private var told = false; private val veiled = ArrayList<View>(); private val later = ArrayList<View>()
-    private var steps: Podium? = null; private var rain: FrameLayout? = null
+    /** The winner is known. Until then nothing on the page tells, not even its colour: [veiled] comes with the winner, [later] a moment after. [placed]: the cast has gone to its steps, in the dark. */
+    private var crowned = !act.moves() || act.world.frozen; private var placed = crowned || winners.isEmpty(); private var told = false; private val veiled = ArrayList<View>(); private val later = ArrayList<View>()
+    override val color get() = if (crowned) winners.firstOrNull()?.color ?: C.LIME else C.LILAC
+    override val music get() = crowned || winners.isEmpty()
+    override val show get() = Show(Place.PODIUM, color, st.players.map { p -> val step = ranked.firstOrNull { it.second.id == p.id }?.first ?: 0
+        Doll(p.color, p.kind, if (!placed) Mood.NERVOUS else if (best == 0) Mood.CHEER else mood(step, p.kind), if (placed) step else 0) { encore.jaw(p.id) } })
+    private var steps: Podium? = null; private var rain: FrameLayout? = null; private var tease: View? = null; private var veil: View? = null
     override fun onShow() {
-        if (told) return; told = true; if (!crowned) Sfx.play(Sfx.Kind.DRUMROLL)
-        act.world.sweep(1700) { crowned = true; if (visible) {
-            for (v in veiled) { v.visibility = View.VISIBLE; v.scaleX = 0.6f; v.scaleY = 0.6f; v.animate().alpha(1f).scaleX(1f).scaleY(1f).setStartDelay(0).setDuration(380).setInterpolator(android.view.animation.OvershootInterpolator(1.8f)).withLayer() }
-            for (v in later) { v.visibility = View.VISIBLE; v.animate().alpha(1f).setStartDelay(600).setDuration(300) }
-            steps?.dark = false; rain?.addView(Confetti(act), 0)
-            Sfx.play(Sfx.Kind.FANFARE); act.world.burst(Burst.CONFETTI); act.root.postDelayed({ if (visible) act.world.burst(Burst.FIREWORKS) }, 900)
-            if (session.isHost) act.root.postDelayed({ if (visible) encore.play(lines) }, 3200) } }
+        if (told) return; told = true
+        if (crowned || winners.isEmpty()) return act.world.sweep(OPEN) { crown() }
+        act.world.sweep(OPEN) { if (visible && !crowned) { act.world.hunt(HUNT / 1000f); Sfx.play(Sfx.Kind.SUSPENSE) } }
+        act.root.postDelayed({ if (!crowned) { placed = true; cue() } }, OPEN + HUNT + 150); act.root.postDelayed({ if (!crowned) crown() }, OPEN + HUNT + DARK)
+    }
+    /** Light. [now]: somebody can't wait. */
+    private fun crown(now: Boolean = false) {
+        placed = true; crowned = true; if (!visible) return; cue(); act.world.hunt(0f)
+        fun after(ms: Long, job: () -> Unit) = act.root.postDelayed({ if (visible) job() }, ms)
+        val named = if (now || winners.isEmpty()) 0L else CATCH; veil?.gone(); tease?.visibility = View.INVISIBLE
+        for (v in veiled) { v.visibility = View.VISIBLE; v.scaleX = 0.6f; v.scaleY = 0.6f; v.animate().alpha(1f).scaleX(1f).scaleY(1f).setStartDelay(named).setDuration(380).setInterpolator(android.view.animation.OvershootInterpolator(1.8f)).withLayer() }
+        for (v in later) { v.visibility = View.VISIBLE; v.animate().alpha(1f).setStartDelay(if (now) 0 else named + 600).setDuration(300) }
+        steps?.dark = false; rain?.run { if (childCount == 1) addView(Confetti(act), 0) }
+        Sfx.play(if (winners.isEmpty()) Sfx.Kind.FANFARE else Sfx.Kind.TRIUMPH); act.tune(); act.world.burst(Burst.CONFETTI)
+        after(CATCH) { act.root.buzz(); act.world.burst(Burst.APPLAUSE) }; after(1400) { act.world.burst(Burst.FIREWORKS) }
+        if (session.isHost) after(4000) { encore.play(lines) }
     }
     override fun paused() = encore.stop()
-    override fun onHide() = encore.stop()
+    override fun onHide() { encore.stop(); act.world.hunt(0f) }
 
     override fun body(): View {
-        val flat = act.world.view == null; val stars = winners.ifEmpty { st.players }; val stairs = ranked.size in 1..3 && winners.isNotEmpty()
-        val size = if (stars.size == 1) 210 else if (stars.size == 2) 150 else 92; steps = null; rain = null
-        val crowd = onStage { if (stairs) Podium(act, ranked, !crowned).also { steps = it } else Flow(act, 0, center = true).set(stars.map { face(it, chatter = true).apply { layoutParams = android.view.ViewGroup.LayoutParams(act.dp(size), act.dp(size)) } }) }
-        if (stairs || !flat) crowd.size(h = if (tall) 350 else 250)
+        val flat = act.world.view == null; val wait = !crowned && winners.isNotEmpty(); steps = null; rain = null
+        val crowd = onStage { if (winners.isNotEmpty()) Podium(act, st.players, ranked, !crowned).also { steps = it } else Flow(act, 0, center = true).set(st.players.map { face(it, chatter = true).apply { layoutParams = android.view.ViewGroup.LayoutParams(act.dp(92), act.dp(92)) } }) }
+        if (winners.isNotEmpty() || !flat) crowd.size(h = if (tall) 350 else 250)
         val head = when { winners.size == 1 -> T("final.one", winners[0].name); winners.size > 1 -> T("final.many", winners.joinToString(" + ") { it.name }); else -> T("final.none") }
-        val name = Poster(act, head, if (tall) 54 else 46, C.WHITE, 2, true); val points = if (best == 0) null else panel(scores(st.players, 2300) { if (crowned) it.score else 0 })
+        val name = Poster(act, head, if (tall) 54 else 46, C.WHITE, if (winners.size > 3) 3 else 2, true).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }; val points = if (best == 0) null else panel(scores(st.players, 2300) { if (crowned) it.score else 0 })
+        val top = FrameLayout(act).apply { clipChildren = false; addView(name, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER)); tease = if (wait) Poster(act, T("final.tease"), 34, C.PAPER, 2, true).also { addView(it, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER)) } else null }
         val more = OwnVideo.last(act)?.takeIf { g.shared }?.let { l -> button(T("own.more"), C.PINK, 20, icon = Glyph.CAMERA) { leave { act.go(FindScreen(act, l.picked)) } } }
         val rest = listOfNotNull(saves(g.reels), points, if (encore.can(lines)) button(T("results.hear"), C.LILAC, 20, icon = Glyph.PLAY) { encore.play(lines) } else null,
             if (g.reels.isEmpty()) null else button(T("final.watch"), C.SKY, 20, icon = Glyph.REEL) { reels(g.reels) }, more, button(T("final.leave"), C.VELVET, 20, icon = Glyph.DOOR) { leave() })
         val foot = slot({ session.isHost to hostName }) { hostButton(T("final.again"), "final.wait") { session.advance() } }
         veiled.clear(); later.clear()
         // Invisible, so that neither a finger nor TalkBack finds out first
-        if (!crowned) { veiled += name; if (flat && !stairs) veiled += crowd; later += rest; later += foot; for (v in veiled + later) { v.alpha = 0f; v.visibility = View.INVISIBLE } }
-        val page = page(head(""), column(name, crowd, *rest.toTypedArray(), pad = 0, gap = 12), foot)
-        return if (!flat) page else FrameLayout(act).apply { rain = this; if (crowned) addView(Confetti(act)); addView(page) }
+        if (!crowned) { veiled += name; if (steps == null && flat) veiled += crowd; later += rest; later += foot; for (v in veiled + later) { v.alpha = 0f; v.visibility = View.INVISIBLE } }
+        val page = page(head(""), column(top, crowd, *rest.toTypedArray(), pad = 0, gap = 12), foot); veil = null
+        if (!flat && !wait) return page
+        return FrameLayout(act).apply { if (flat) { rain = this; if (crowned) addView(Confetti(act)) }; addView(page); if (wait) addView(veil { Sfx.hush(); act.world.curtain(false); crown(now = true) }.also { veil = it }) }
     }
 }

@@ -92,7 +92,8 @@ class UiTest {
             tapPart(s, pick); if (i == 0) shot("21-vote"); tap("vote.go", s.state.player(pick.playerId)!!.name)
         }
         on<ResultsScreen>(); settle(6000); shot("22-results"); tap("results.final")
-        on<FinalScreen>(); settle(5000); shot("23-final"); tap("final.again"); on<LobbyScreen>()
+        on<FinalScreen>(); settle(1500); val won = T("final.one", s.state.players.maxByOrNull { it.score }!!.name)
+        assertFalse("the name comes late", all().any { it.isShown && (it as? TextView)?.text?.toString() in listOf(won, T("final.again")) }); tap("final.skip"); settle(1000); sees("final.again"); assertNull(find(T("final.skip"))); shot("23-final"); tap("final.again"); on<LobbyScreen>()
         assertTrue(act.top!!.backPressed()); shot("24-leave"); tap("leave.yes")
         assertTrue(s.left); assertEquals(0, s.listeners); on<HomeScreen>()
     }
@@ -164,7 +165,16 @@ class UiTest {
         film(act.top as PremiereScreen) // even though one voice never arrives
         act.top!!.paused(); assertEquals(PremiereScreen.Step.CREDITS, (act.top as PremiereScreen).step); shot("04-credits")
         s.openVoting(); s.poke { it.copy(phase = Phase.RESULTS, tally = emptyMap()) }; on<ResultsScreen>(); settle(5000); shot("05-results")
-        s.poke { it.copy(phase = Phase.FINAL) }; on<FinalScreen>(); settle(5000); shot("06-final")
+        s.poke { it.copy(phase = Phase.FINAL) }; on<FinalScreen>(); settle(7000); shot("06-final")
+    }
+
+    /** Somebody calls during the drum roll: afterwards the winner is there, and so is the way on. And a game nobody got a vote in ends without a prize. */
+    @Test fun prizeInTheBackground() {
+        start("w-"); act.finish(); val c = Shot.build().setup(); act = c.get()
+        for (score in listOf(3, 0)) { val s = FakeSession(act, true, ""); val g = Game(act, s, true); g.open(); listOf("Mira", "Jonas", "Tilly").forEach { s.addPlayer(it) }; s.cast()
+            s.poke { it.copy(phase = Phase.FINAL, players = it.players.mapIndexed { i, p -> p.copy(score = if (i == 1) score else 0) }) }; on<FinalScreen>()
+            if (score > 0) { settle(1200); assertNull(find(T("final.one", "Jonas"))); c.pause(); settle(6000); c.resume(); settle(500); sees("final.one", "Jonas") } else { settle(3000); sees("final.none"); assertNull(find(T("final.skip"))) }
+            sees("final.again"); shot("final-$score"); act.home() }
     }
 
     @Test fun settings() {
@@ -334,7 +344,7 @@ class UiTest {
     }
 
     @Test fun everyTextExists() {
-        start("z-"); val used = File("app/src/main/kotlin/com/flapjaw/game/ui").listFiles()!!.flatMap { f -> Regex("\"((?:home|how|set|lang|mic|door|open|join|leave|lobby|chat|rules|cast|film|gate|card|tape|rec|busy|review|booth|wait|premiere|cinema|credits|reels|save|vote|results|final|app)\\.[a-z0-9.]+)\"").findAll(f.readText()).map { it.groupValues[1] } }.toSet()
+        start("z-"); val used = File("app/src/main/kotlin/com/flapjaw/game/ui").listFiles()!!.flatMap { f -> Regex("\"((?:home|how|set|lang|mic|door|open|join|leave|lobby|chat|rules|cast|film|gate|card|tape|rec|busy|review|booth|wait|premiere|cinema|toss|credits|reels|save|vote|results|final|app)\\.[a-z0-9.]+)\"").findAll(f.readText()).map { it.groupValues[1] } }.toSet()
         assertTrue(used.size > 150); assertEquals(emptyList<String>(), used.filter { it !in T.english() && it != "lang.code" })
     }
 

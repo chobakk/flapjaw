@@ -101,13 +101,13 @@ class Poster(ctx: Context, s: String, private val sp: Int, private val fill: Int
 object Puppet {
     private const val HEAD = 384; private const val EYE_X = 108; private const val EYE_Y = 122; private const val EYE_W = 212; private const val EYE_H = 150 // as in tools/glview/pack.js
     private class Sheet { @Volatile var pic: Bitmap? = null; @Volatile var tried = false }
-    private val sheets = Array(9) { Sheet() }; private var assets: android.content.res.AssetManager? = null; private var shrink = 1
+    private val sheets = Array(10) { Sheet() }; private var assets: android.content.res.AssetManager? = null; private var shrink = 1
     private val photo = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG); private val from = Rect(); private val to = RectF()
 
     /** Before the first page: opens the pictures in the background, the mascot first. */
     fun load(c: Context) {
         assets = c.applicationContext.assets; shrink = if (c.getSystemService(android.app.ActivityManager::class.java).run { isLowRamDevice || memoryClass < 256 }) 2 else 1
-        Thread({ for (i in 8 downTo 0) sheet(i) }, "faces").apply { isDaemon = true }.start()
+        Thread({ for (i in 8 downTo 0) sheet(i); sheet(9) }, "faces").apply { isDaemon = true }.start()
     }
     /** Whoever needs a picture waits for that one only. */
     private fun sheet(i: Int): Bitmap? {
@@ -118,6 +118,9 @@ object Puppet {
     }
     private fun Canvas.cut(b: Bitmap, x: Int, y: Int, w: Int, h: Int, l: Float, t: Float, k: Float) { val s = b.width / (3f * HEAD)
         from.set((x * s).toInt(), (y * s).toInt(), ((x + w) * s).toInt(), ((y + h) * s).toInt()); to.set(l, t, l + w * k, t + h * k); drawBitmap(b, from, to, photo) }
+
+    /** The prize with its mouth shut (0) or open (1), or a rose (2), [size] wide around ([x], [y]): 9.webp, photographed like the heads. */
+    fun prize(c: Canvas, cell: Int, x: Float, y: Float, size: Float) { val b = sheet(9) ?: return; photo.colorFilter = null; c.cut(b, cell * HEAD, 0, HEAD, HEAD, x - size / 2, y - size / 2, size / HEAD) }
 
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND }
     private val path = Path()

@@ -84,5 +84,7 @@ class FakeSession(act: MainActivity, override val isHost: Boolean, code: String,
     override fun skipWaiting() { calls += "skip"; if (state.phase == Phase.RECORDING) state.openParts.forEach { done(it) } else count() }
     override fun performance(partId: Int) = voices[partId]
     override fun clip(id: String) = SceneBook.scenes.firstOrNull { it.clip.id == id }?.clip ?: com.flapjaw.game.editor.ClipStore.get(RuntimeEnvironment.getApplication(), id)
+    override var tossed = 0 to 0; override var onToss: ((Toss) -> Unit)? = null
+    override fun toss(t: Toss): Boolean { calls += "toss ${t.by} ${t.rose}"; tossed = if (t.rose) tossed.first + 1 to tossed.second else tossed.first to tossed.second + 1; return true }
     override fun leave() { left = true }
 }

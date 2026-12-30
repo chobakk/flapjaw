@@ -101,6 +101,7 @@ class Hub(private val ctx: Context, val code: String) {
 
     fun send(peers: Collection<Int>, o: JSONObject) = peers.forEach { pipes[it]?.send(o) }
     fun send(peers: Collection<Int>, b: Blob) = peers.forEach { pipes[it]?.send(b) }
+    fun pass(peers: Collection<Int>, o: JSONObject) = peers.forEach { pipes[it]?.pass(o) }
     /** Says [last] and hangs up. */
     fun drop(peer: Int, last: JSONObject? = null) { pipes[peer]?.let { if (last != null) it.send(last); it.finish() } }
     /** Says [last] to everyone and shuts the room. */

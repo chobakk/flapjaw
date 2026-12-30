@@ -262,28 +262,46 @@ object Rooms {
         }
     }
 
-    // ---- the podium: stars, columns of bulbs, the cup ----
+    // ---- the podium: stars and columns of bulbs ----
     private fun podium(): Room {
         val c = Clay()
         for (i in 0..1) { c.set(0f, 3.6f, 0f); c.box(i, 0, .34f, 3.6f, .34f, .05f); for (y in floatArrayOf(.16f, 7.1f)) { c.set(0f, y, 0f); c.box(i, 1, .46f, .16f, .46f, .05f) }; for (s in intArrayOf(-1, 1)) c.set().rod(i, 1, .04f, s * .32f, .3f, .32f, s * .32f, 3.6f, .32f, s * .32f, 7f, .32f, nv = 8)
             for (k in 0..15) { c.turn = 1 + k; c.set(0f, .62f + k * .41f, .37f); c.bulb(i, 2, .115f) }; c.turn = 0; c.set(0f, 7.72f, 0f); c.star(i, 1, 5, .52f, .25f, .17f) }
-        // The cup, with two ears and a star
-        c.set(); c.lathe(2, 1, floatArrayOf(0f, .30f, .13f, .31f, .10f, .42f, .13f, .50f, .34f, .66f, .46f, .92f, .50f, 1.28f, .54f, 1.32f, .50f, 1.35f, .44f, 1.28f, .36f, .92f, .10f, .72f, 0f, .70f), nu = 36, soft = 4); c.set(0f, .08f, 0f); c.box(2, 3, .30f, .10f, .30f, .04f); c.set(0f, .24f, 0f); c.box(2, 1, .20f, .06f, .20f, .04f)
-        for (s in intArrayOf(-1, 1)) c.set().tube(2, 1, floatArrayOf(s * .46f, 1.18f, 0f, s * .74f, 1.24f, 0f, s * .82f, 1.0f, 0f, s * .62f, .76f, 0f, s * .36f, .70f, 0f), 10, 22) { .045f }; c.set(0f, 1.0f, .46f, rx = -.12f); c.star(2, 4, 5, .19f, .09f, .06f)
-        for (s in intArrayOf(-1, 1)) c.set().rod(3, 1, .012f, s * .46f, 0f, 0f, s * .5f, 6f, 0f, s * .5f, 14f, 0f, nu = 5, nv = 7)
         // Floor lamps that throw the beams
-        for (i in 0..1) { c.set(); c.lathe(4 + i, 5, floatArrayOf(0f, -.42f, .20f, -.38f, .26f, -.1f, .30f, .28f, .26f, .28f, .20f, .10f, 0f, .10f), nu = 20, soft = 2); c.set(0f, .16f, 0f); c.ball(4 + i, 2, .19f, .08f, .19f, 12, 6) }
+        for (i in 0..1) { c.set(); c.lathe(2 + i, 5, floatArrayOf(0f, -.42f, .20f, -.38f, .26f, -.1f, .30f, .28f, .26f, .28f, .20f, .10f, 0f, .10f), nu = 20, soft = 2); c.set(0f, .16f, 0f); c.ball(2 + i, 2, .19f, .08f, .19f, 12, 6) }
         val sky = drapes(0xFF17185A.toInt(), 0xFF3A46C8.toInt(), Pattern.STARS)
         val p = FloatArray(6 * 12).paint(0, 0xFF8A1238.toInt(), .3f).paint(1, 0xFFFFC04A.toInt(), .18f, metal = 1f).paint(2, BULB, .3f, pattern = Pattern.GLOW, glow = 5.5f).paint(3, 0xFF3A1A2E.toInt(), .25f).paint(4, 0xFFFFF0C0.toInt(), .3f, glow = .8f).paint(5, 0xFF1C1830.toInt(), .3f, metal = .5f)
-        return Room(floor(0xFF5E1A4C.toInt(), .18f), listOf(Thing(c.fire(), Bones(6), p, shades = false, twin = true), sky), 4) { f ->
+        return Room(floor(0xFF5E1A4C.toInt(), .18f), listOf(Thing(c.fire(), Bones(4), p, shades = false, twin = true), sky), 4) { f ->
             hang(sky, f); val s = f.size.coerceAtMost(1.9f); for (i in 0..1) { val e = i * 2 - 1; b.put(i, f.mid(-3.6f) + e * maxOf(f.half(-3.6f) - .55f * s, minOf(f.wide + .9f, f.half(-3.6f))), 0f, -3.6f, s) }
-            // The cup comes down on two strings and turns over the winner's head
-            val y = f.tall * 2 - 1.16f + .06f * sin(f.t * 1.3f); val k = s.coerceAtMost(1.35f); b.put(2, f.cup, y, f.cupZ, k); b.turnZ(2, .06f * sin(f.t * 1.1f)); b.copy(2, 3); b.move(3, 0f, 1.3f, 0f); b.turnY(2, f.t * .9f)
+            val y = f.tall * 2 - 1.16f
             set(0, 0f, .55f, .12f); set(1, .10f, .085f, .20f); set(2, .10f, .05f, .08f); set(3, f.cup, y + .5f, f.cupZ + 1.6f, 2.8f * s); set(4, 1.5f, .95f, .36f); set(5, 0f, 3.2f, -4.6f, 4.0f * s); set(6, .55f + f.tint[0] * .6f, .32f + f.tint[1] * .6f, .3f + f.tint[2] * .6f)
-            for (i in 0..1) { val e = i * 2 - 1; val x = f.mid(-4.6f) + e * f.half(-4.6f) * .55f; val a = .34f * sin(f.t * .62f + i * 2.1f) - e * .16f; b.put(4 + i, x, .45f, -4.6f, s); b.turnZ(4 + i, -a); val l = maxOf(11f, f.top(-4.6f) * 1.15f)
+            for (i in 0..1) { val e = i * 2 - 1; val x = f.mid(-4.6f) + e * f.half(-4.6f) * .55f; val a = .34f * sin(f.t * .62f + i * 2.1f) - e * .16f; b.put(2 + i, x, .45f, -4.6f, s); b.turnZ(2 + i, -a); val l = maxOf(11f, f.top(-4.6f) * 1.15f)
                 beam(i, x + sin(a) * .3f, .45f + .3f, -4.6f, .20f, x + sin(a) * l, .45f + cos(a) * l, -4.9f, l * .15f, .16f + f.tint[0] * .5f, .14f + f.tint[1] * .5f, .18f + f.tint[2] * .5f, .9f)
                 val w = f.half(1f); val q = .10f * sin(f.t * .8f + i * 1.9f); beam(2 + i, f.mid(1f) + e * w * .98f, f.top(1f), f.back, .15f, f.cup - e * .2f + q * 8, .2f, f.back, 1.7f * s, .62f, .46f, .25f) }
         }
+    }
+
+    /** The Golden Jaw, for whoever wins: a cup that is a big mouth. Part 0 is the foot and the lower jaw with its two ears and a tongue that hangs out, part 1 the lid with the eyes and two teeth; see Actor.carry. About 2 high. */
+    fun prize(): Thing {
+        val c = Clay(); c.set(0f, .11f, 0f); c.box(0, 1, .34f, .11f, .34f, .04f); c.set(0f, .25f, 0f); c.box(0, 0, .24f, .05f, .24f, .03f)
+        c.set(); c.lathe(0, 0, floatArrayOf(0f, .28f, .15f, .29f, .10f, .40f, .14f, .48f, .36f, .60f, .52f, .84f, .57f, 1.05f, .61f, 1.09f, .57f, 1.12f, .52f, 1.08f), nu = 36, soft = 4); c.lathe(0, 2, floatArrayOf(.54f, 1.09f, .44f, .90f, 0f, .80f), nu = 28, soft = 3)
+        for (s in intArrayOf(-1, 1)) c.set().tube(0, 0, floatArrayOf(s * .53f, .98f, 0f, s * .80f, 1.10f, 0f, s * .92f, .86f, 0f, s * .70f, .64f, 0f, s * .40f, .62f, 0f), 10, 22) { .055f }
+        c.set().tube(0, 3, floatArrayOf(0f, .92f, -.15f, 0f, 1.08f, .25f, 0f, 1.13f, .52f, 0f, 1.03f, .70f, 0f, .84f, .71f), 14, 22, .42f) { t -> .17f + .03f * t }
+        c.set(0f, .56f, .40f, rx = .55f); c.star(0, 4, 5, .13f, .06f, .05f)
+        c.set(); c.lathe(1, 0, floatArrayOf(.52f, 1.16f, .57f, 1.13f, .61f, 1.16f, .59f, 1.24f, .54f, 1.44f, .40f, 1.62f, .20f, 1.72f, 0f, 1.74f), nu = 36, soft = 4); c.set(rx = TAU / 2, y = 2.36f); c.lathe(1, 2, floatArrayOf(.55f, 1.18f, .44f, 1.08f, 0f, 1.0f), nu = 28, soft = 3)
+        for (s in intArrayOf(-1, 1)) { c.set(s * .105f, 1.08f, .53f); c.box(1, 4, .098f, .115f, .04f, .035f); c.set(s * .23f, 1.62f, .36f); c.ball(1, 4, .215f, nu = 20, nv = 14); c.set(s * .20f, 1.63f, .515f); c.ball(1, 5, .10f, .11f, .075f, 14, 10) }
+        c.set(0f, 1.76f, -.05f); c.lathe(1, 0, floatArrayOf(0f, -.04f, .10f, -.02f, .06f, .06f, 0f, .08f), nu = 14, soft = 2); c.set(0f, 1.97f, -.05f); c.star(1, 0, 5, .20f, .095f, .07f)
+        return Thing(c.fire(), Bones(2), FloatArray(72).paint(0, 0xFFFFBE3C.toInt(), .16f, metal = 1f).paint(1, 0xFF4A1230.toInt(), .2f).paint(2, 0xFF7A0F22.toInt(), .8f).paint(3, 0xFFF0506C.toInt(), .25f).paint(4, 0xFFFFF9EC.toInt(), .12f).paint(5, 0xFF150F24.toInt(), .08f))
+    }
+    /** Eight roses that fly in for the winner, each on its own bone: bloom at the origin, stem along -y. */
+    fun roses(): Thing {
+        val c = Clay(); for (b in 0 until 8) { val p = b % 2
+            // Petals in rings, each a cup inside the next: the outer ones roll over at the rim, the heart stays shut
+            for (k in 0..3) { val r = .235f - k * .052f; val n = 5 - k / 2; c.set(ry = k * 1.1f, y = -.05f); c.sheet(b, p, 20 - k * 3, 5, round = false) { u, v, o -> val a = u * TAU; val lobe = abs(cos(a * n / 2)).pow(.6f); val w = r * (sin(.25f + v * 1.75f) + (if (k < 2) .30f else -.16f) * v * v * lobe); o[0] = w * cos(a); o[1] = v * (.17f + k * .035f) * (.72f + .28f * lobe) - (if (k == 0) .05f else 0f) * v * v; o[2] = w * sin(a) } }
+            c.dim(b, p) { x, y, z -> .34f + .66f * ease(.0f, .24f, y - .10f + (x * x + z * z) * 3) }
+            c.set(y = .06f); c.ball(b, p, .035f, .07f, .035f, 6, 4); c.set(y = -.05f); c.lathe(b, 2, floatArrayOf(.11f, .03f, .07f, -.03f, 0f, -.06f), nu = 10, soft = 1)
+            c.set().rod(b, 2, .022f, 0f, -.05f, 0f, .03f, -.45f, 0f, 0f, -.85f, .02f, nu = 6, nv = 3); c.set(.11f, -.42f, 0f, rz = -.9f); c.ball(b, 2, .05f, .13f, .015f, 6, 4) }
+        return Thing(c.fire(), Bones(8), FloatArray(36).paint(0, 0xFFD01230.toInt(), .5f, felt = .5f).paint(1, 0xFFE8285A.toInt(), .5f, felt = .5f).paint(2, 0xFF2E7A34.toInt(), .5f))
     }
 
     /** A box for each puppet that stands higher: the back rows and the winners. Engine puts its top (bones 8..15) under their feet and stretches the rest (0..7) down to the boards. */

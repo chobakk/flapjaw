@@ -353,7 +353,9 @@ def play(p, who, tag='', keep=False):
             p.tap(n.x, n.y); time.sleep(2); wide = p.shot(tag + 'full-screen')
             if wide[0] < wide[1]: time.sleep(2); wide = p.shot(tag + 'full-screen')  # caught while it was turning
             if wide[0] < wide[1]: raise Broken('full screen is still upright')
-            time.sleep(3); p.shot(tag + 'full-screen-later'); out = p.find(p.nodes(), T('cinema.exit'))
+            # A few tomatoes at the film: a tap on it throws one
+            for x in (4, 5, 6): p.tap(wide[0] * x // 10, wide[1] * 4 // 10)
+            p.shot(tag + 'throws'); time.sleep(3); p.shot(tag + 'full-screen-later'); out = p.find(p.nodes(), T('cinema.exit'))
             if out: p.tap(out[0].x, out[0].y); time.sleep(3)
         p.shot(tag + 'film')
         if first and not tag: p.see(lambda n: n.text in after, 60, 'the end of the film')
@@ -361,12 +363,13 @@ def play(p, who, tag='', keep=False):
             n = p.see(lambda n: n.text in (T('cinema.skip'),) + after)
             if n.text == T('cinema.skip'): p.tap(n.x, n.y)
         p.see(lambda n: n.text in after, 20, 'what comes after the film'); p.shot(tag + 'credits')
+        if first and (keep or not tag): p.see(lambda n: n.text in [T('toss.tomatoes.one', 1)] + [T('toss.tomatoes', i) for i in (2, 3)], what='how many tomatoes were thrown')
         if first and (keep or not tag): save(p, tag)
         first = False
         if not p.has(T('premiere.next')): break
     if p.has(T('premiere.vote')): p.press(T('premiere.vote')); vote(p, who, tag)
     else: p.press(T('premiere.on'))  # two people in one film have nobody to choose between
-    end = lambda n: n.text in (T('results.final'), T('results.end')); p.see(end, 20); time.sleep(4); p.shot(tag + 'results'); p.press(end, what='the end'); p.see(T('final.again'), 20); time.sleep(1); p.shot(tag + 'final')
+    end = lambda n: n.text in (T('results.final'), T('results.end')); p.see(end, 20); time.sleep(4); p.shot(tag + 'results'); p.press(end, what='the end'); p.see(T('final.again'), 40); time.sleep(1); p.shot(tag + 'final')
 
 
 def save(p, tag=''):

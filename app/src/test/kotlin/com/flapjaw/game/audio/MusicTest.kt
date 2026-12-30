@@ -70,6 +70,14 @@ class MusicTest {
 
     @Test fun tunesMeetAtTheSamePlaceOfAPhrase() { for (at in listOf(0, 8, 72)) for (from in listOf(0, RATE / 2, 9 * RATE, 83 * RATE + RATE / 2)) { val p = Music.entry(at, from); assertEquals(from % (8 * RATE), p % (8 * RATE)); assertTrue(p in at * RATE until (at + 8) * RATE) } }
 
+    /** The dark is silent from when the lamp goes out until the light comes, and the prize is heard when it is caught. */
+    @Test fun thePrizeGivingKeepsTime() {
+        val p = com.flapjaw.game.scenes.Props(); val a = p.suspense(); val b = p.triumph(); java.io.File("build/shots").mkdirs(); for ((n, x) in listOf("suspense" to a, "triumph" to b)) java.io.File("build/shots/$n.pcm").writeBytes(ByteBuffer.allocate(2 * x.size).order(ByteOrder.LITTLE_ENDIAN).also { it.asShortBuffer().put(x) }.array())
+        fun loud(x: ShortArray, ms: Long, n: Int = 40): Double { val at = msToSamples(ms.toInt()); return Math.sqrt((at until at + msToSamples(n)).sumOf { x[it].toDouble() * x[it] } / msToSamples(n)) }
+        val hunt = com.flapjaw.game.ui.FinalScreen.HUNT; val catch = com.flapjaw.game.ui.FinalScreen.CATCH; assertTrue("the last clack", loud(a, hunt) > 3 * loud(a, hunt + com.flapjaw.game.ui.FinalScreen.DARK - 60)); assertTrue(loud(a, 2600, 300) > 1.5 * loud(a, 300, 300))
+        assertTrue("the catch", loud(b, catch) > 1.5 * loud(b, catch - 60)); for (x in listOf(a, b)) assertTrue("too long for the sound pool", x.size * 2 < 1_000_000)
+    }
+
     @Test fun soundsStayAwayFromAnOpenMicrophone() {
         Sfx.load(ctx); waitFor { Sfx.Kind.APPLAUSE.ids.get(0) != 0 }
         val pool = shadowOf(ReflectionHelpers.getField<android.media.SoundPool>(Sfx, "pool"))

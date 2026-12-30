@@ -132,6 +132,7 @@ internal class Band(ms: Int) {
     /** Peaks near -10 dBFS so that voices sit on top. [air]: how much of the room around it is heard. [start], [end]: samples of fade. */
     fun print(peak: Float = 10300f, air: Float = 0.16f, ring: Float = 0.6f, start: Int = 480, end: Int = 480): ShortArray {
         val room = Room(ring); for (k in out.indices) out[k] = tanh((out[k] + room.run(out[k]) * air) * 0.9f)
+        val lean = out.average().toFloat(); for (k in out.indices) out[k] -= lean
         for (k in 0 until min(n, start)) out[k] *= k / start.toFloat()
         for (k in 0 until min(n, end)) out[n - 1 - k] *= k / end.toFloat()
         val g = peak / max(0.05f, out.maxOf { abs(it) })

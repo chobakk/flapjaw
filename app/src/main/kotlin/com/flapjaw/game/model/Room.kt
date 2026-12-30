@@ -26,6 +26,9 @@ data class Part(val id: Int, val film: Int, val role: Int, val playerId: Int, va
 /** A performance of a clip. */
 data class Film(val index: Int, val clipId: String, val parts: List<Part>)
 
+/** Something player [by] throws at the running film: a rose or a tomato, to a place in the picture, 0..1 from its top left corner. */
+class Toss(val by: Int, val rose: Boolean, val x: Float, val y: Float)
+
 data class ChatLine(val playerId: Int, val name: String, val text: String)
 
 /** Immutable snapshot, the only thing the screens read. */
