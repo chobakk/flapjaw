@@ -10,9 +10,12 @@ Every finished film, with everyone's voices in it, can be **saved to the gallery
 
 ## Publish an update
 
-1. Open **Actions > Release Ververoo > Run workflow**.
-2. Type a version higher than the last one (for example `0.2.0`) and what's new.
-3. Press **Run workflow**. It tests, builds, signs and publishes. Players see the update in the app.
+From any phone or computer, in one of two ways:
+
+- **Button:** open [Actions > Release Ververoo](../../actions/workflows/release.yml), press **Run workflow** twice. Version and text are filled in from the files `VERSION` and `WHATS_NEW` (first line the version, then what's new) unless you type others.
+- **Push:** push a commit that is on `main` to the branch `release`, for example `git push origin main:release`.
+
+Both test, build, sign and publish, and players see the update in the app. Nothing goes out that isn't on `main`, isn't newer than the last version, or hasn't passed the test on Android emulators (push the same commit to `device` first).
 
 It needs two repository secrets: `SIGNING_KEY` (the `.jks` file as base64) and `SIGNING_PASSWORD`. Keep the key safe: phones refuse updates signed with any other key.
 
