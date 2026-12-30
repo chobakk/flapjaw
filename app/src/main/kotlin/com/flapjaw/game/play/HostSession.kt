@@ -77,7 +77,7 @@ class HostSession(gear: Gear, private val hub: Hub?, rnd: Random = Random.Defaul
     override fun skipWaiting() = change { skipWaiting() }
 
     override fun submit(partId: Int, performance: Performance) = change {
-        if (!submit(device, partId)) return@change
+        if (!submit(device, partId, performance.timing)) return@change
         val ids = keep(partId, performance)
         if (hub != null) work {
             // When the encoder fails, one byte that is no voice: the other phones mumble this part and don't wait for it
@@ -200,9 +200,9 @@ class HostSession(gear: Gear, private val hub: Hub?, rnd: Random = Random.Defaul
                 val dev = p.device
                 if (dev.isEmpty()) return@ui
                 if (pcm == null) { change { giveUp(dev, id) }; return@ui }
-                val take = Performance(fit(id, pcm), if (state.rules.effects) fx else emptyList())
+                val take = Performance(fit(id, pcm), if (state.rules.effects) fx else emptyList(), head.optInt("timing", -1))
                 change {
-                    if (submit(dev, id)) { val ids = keep(id, take); p.sent += ids; p.got += ids; publish(ids, bytes, take) }
+                    if (submit(dev, id, take.timing)) { val ids = keep(id, take); p.sent += ids; p.got += ids; publish(ids, bytes, take) }
                 }
             }
         }

@@ -57,7 +57,7 @@ class SessionsTest {
     private fun same(what: String) = wait("$what everywhere") { open.all { it.state == open[0].state } }
 
     /** What a player "says": recognisable, one second long. */
-    private fun voice(part: Part) = Performance(ShortArray(msToSamples(1_000)) { (part.playerId % 1000 + part.role * 7 + it).toShort() }, listOf(FxSlot("robot", 0.25f)))
+    private fun voice(part: Part) = Performance(ShortArray(msToSamples(1_000)) { (part.playerId % 1000 + part.role * 7 + it).toShort() }, listOf(FxSlot("robot", 0.25f)), part.playerId % 90 + 1)
     private fun record(s: Session) {
         for (id in s.state.openParts) { val p = s.state.part(id) ?: continue; if (s.localPlayers.any { it.id == p.playerId }) { wait("clip on ${s.device}") { s.clip(s.state.films[p.film].clipId) != null }; s.submit(id, voice(p)) } }
     }
@@ -65,6 +65,7 @@ class SessionsTest {
         val parts = h.state.films.flatMap { it.parts }.filter { it.done }
         wait("voices on all phones") { open.all { s -> !s.loading && parts.all { s.performance(it.id) != null } } }
         for (s in open) for (p in parts) { val want = voice(h.state.twins(p.id)[0]); val got = s.performance(p.id)!!; assertArrayEquals(want.pcm, got.pcm); assertEquals(want.fx, got.fx) }
+        for (s in open) for (p in parts) assertEquals("the same number on every phone", voice(h.state.twins(p.id)[0]).timing, s.state.part(p.id)!!.timing)
     }
 
     /** host with two people, a guest phone with two, another with one */
@@ -156,6 +157,17 @@ class SessionsTest {
         w.say("""{"t":"blob","blob":1,"size":4,"kind":"voice","part":$part,"fx":[{"fx":"robot","amount":"NaN"}]}"""); Pipe.writeFrame(w.getOutputStream(), byteArrayOf(2, 0, 0, 0, 1, 1, 2, 3, 4))
         wait("the voice") { h.state.part(part)!!.done }; assertEquals(emptyList<FxSlot>(), h.performance(part)!!.fx)
         w.close(); h.leave()
+    }
+
+    /** A phone with an older game says nothing about timing and gets a room it can still read; nonsense is cut to size. */
+    @Test fun olderPhonesKnowNoTiming() {
+        val (h, dial) = host(); h.addPlayer("Ana"); val w = dial(); w.say(badHello); w.say("""{"t":"add","id":5000,"name":"Eve"}"""); wait("Eve") { h.state.players.size == 2 }
+        fun send(blob: Int, more: String): Int { val part = h.state.films[0].parts.first { it.playerId == 5000 }.id
+            w.say("""{"t":"blob","blob":$blob,"size":4,"kind":"voice","part":$part,"fx":[]$more}"""); Pipe.writeFrame(w.getOutputStream(), byteArrayOf(2, 0, 0, 0, blob.toByte(), 1, 2, 3, 4)); wait("the voice") { h.state.part(part)!!.done }; return h.state.part(part)!!.timing }
+        h.setRules(Rules(rounds = 3, clipIds = listOf("a2")))
+        for ((i, c) in listOf("" to -1, ""","timing":5000""" to 100, ""","timing":"x"""" to -1).withIndex()) { h.advance(); h.startRecording(); assertEquals(c.second, send(i + 1, c.first)); record(h); wait("premiere") { h.state.phase == Phase.PREMIERE }; h.openVoting() }
+        val o = RoomJson.write(h.state); o.getJSONObject("rules").remove("timing"); o.getJSONArray("films").objects { f -> f.getJSONArray("parts").objects { it.remove("timing") } }
+        val s = RoomJson.read(o); assertTrue(s.rules.timing); assertTrue(s.films[0].parts.all { it.timing == -1 }); w.close(); h.leave()
     }
 
     /** The host's own encoder fails: its empty voice broke every guest's line, again after each reconnect. */

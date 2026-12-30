@@ -229,11 +229,11 @@ class Engine(
     fun startRecording() { if (state.phase == Phase.CASTING) { state = state.copy(phase = Phase.RECORDING); settle() } }
 
     /** Marks a part as handed in. False when the room does not want it (any more). Any own part counts, open or not, so a take that was cut off by a lost connection still gets in. */
-    fun submit(by: String, partId: Int): Boolean {
+    fun submit(by: String, partId: Int, timing: Int = -1): Boolean {
         val p = state.part(partId) ?: return false
         if (state.phase != Phase.RECORDING || p.done || own(by, p.playerId) == null) return false
         val ids = state.twins(partId).map { it.id }
-        edit { if (it.id in ids) it.copy(done = true) else it }
+        edit { if (it.id in ids) it.copy(done = true, timing = if (state.rules.timing) timing.coerceIn(-1, 100) else -1) else it }
         settle()
         return true
     }

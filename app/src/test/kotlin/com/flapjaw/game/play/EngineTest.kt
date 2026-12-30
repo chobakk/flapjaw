@@ -124,6 +124,13 @@ class EngineTest {
         assertEquals("last role speaks first in this clip", listOf(3, 2, 1, 0), order)
     }
 
+    @Test fun timingIsKeptOnlyWhenTheRuleIsOn() {
+        for (on in listOf(true, false)) { val e = room(4, Rules(mode = GameMode.VERSUS, timing = on)); e.advance(); e.startRecording()
+            for (id in e.state.openParts) { val p = e.state.part(id)!!; e.submit(e.state.player(p.playerId)!!.device, id, 40 + p.playerId) }
+            for (p in e.parts()) assertEquals("one recording, one number, in both films", if (on && p.playerId > 0) 40 + p.playerId else -1, p.timing); val before = e.state.players.map { it.score }
+            e.openVoting(); e.voteAll(); assertEquals("points come from votes only", e.state.tally.values.sum(), e.state.players.sumOf { it.score } - before.sum()) }
+    }
+
     @Test fun turnsPassOverLostPhones() {
         val e = room(4, Rules(recordMode = RecordMode.IN_TURNS, clipIds = listOf("e4"))); e.advance(); e.startRecording()
         val lost = e.state.players.last()

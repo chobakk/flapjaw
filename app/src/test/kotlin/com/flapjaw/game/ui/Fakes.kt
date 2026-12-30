@@ -59,9 +59,9 @@ class FakeSession(act: MainActivity, override val isHost: Boolean, code: String,
     override fun renamePlayer(id: Int, name: String) = poke { s -> s.copy(players = s.players.map { if (it.id == id) it.copy(name = name) else it }) }
     override fun chat(playerId: Int, text: String) = poke { it.copy(chat = it.chat + ChatLine(playerId, it.player(playerId)!!.name, text)) }
     override fun mini(playerId: Int, move: String) {}
-    override fun submit(partId: Int, performance: Performance) { calls += "submit $partId"; voices[partId] = performance; done(partId) }
-    fun done(partId: Int) {
-        poke { s -> val films = s.films.map { f -> f.copy(parts = f.parts.map { if (it.id == partId) it.copy(done = true) else it }) }; s.copy(films = films, openParts = s.openParts - partId) }
+    override fun submit(partId: Int, performance: Performance) { calls += "submit $partId"; voices[partId] = performance; done(partId, performance.timing) }
+    fun done(partId: Int, timing: Int = -1) {
+        poke { s -> val films = s.films.map { f -> f.copy(parts = f.parts.map { if (it.id == partId) it.copy(done = true, timing = timing) else it }) }; s.copy(films = films, openParts = s.openParts - partId) }
         if (state.films.flatMap { it.parts }.all { it.done || it.playerId < 0 }) poke { it.copy(phase = Phase.PREMIERE, openParts = emptyList(), filmOnScreen = 0, playCount = 0) }
     }
     override fun vote(playerId: Int, votedPart: Int) {

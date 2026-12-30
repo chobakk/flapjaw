@@ -15,6 +15,7 @@ data class Rules(
     val casting: Casting = Casting.RANDOM,
     val secretNotes: Boolean = true,
     val effects: Boolean = true,
+    val timing: Boolean = true,
     /** Clip ids the host picked. Empty means shuffle everything that fits. */
     val clipIds: List<String> = emptyList(),
 )
@@ -22,8 +23,8 @@ data class Rules(
 /** [device] names the phone the player sits at; several players can share one phone. */
 data class Player(val id: Int, val name: String, val color: Int, val device: String, val connected: Boolean = true, val score: Int = 0)
 
-/** One role in one film, voiced by one player. playerId -1: nobody, the app mumbles it. */
-data class Part(val id: Int, val film: Int, val role: Int, val playerId: Int, val note: String = "", val done: Boolean = false)
+/** One role in one film, voiced by one player. playerId -1: nobody, the app mumbles it. [timing]: how well the take sat on the line, 0..100, or -1 when nobody measured it. */
+data class Part(val id: Int, val film: Int, val role: Int, val playerId: Int, val note: String = "", val done: Boolean = false, val timing: Int = -1)
 
 /** A performance of a clip. In VERSUS a round has two films of the same clip; [duelRole] is the contested role. */
 data class Film(val index: Int, val clipId: String, val parts: List<Part>, val duelRole: Int = -1)
@@ -56,5 +57,5 @@ data class RoomState(
     fun part(id: Int) = films.flatMap { it.parts }.firstOrNull { it.id == id }
 }
 
-/** What a phone hands in for a part: the raw voice, already trimmed to the clip, plus the effects to put on it. */
-class Performance(pcm: ShortArray, val fx: List<FxSlot>) { private val shelf = Shelf(pcm); val pcm get() = shelf.read() }
+/** What a phone hands in for a part: the raw voice, already trimmed to the clip, plus the effects to put on it and its [Part.timing]. */
+class Performance(pcm: ShortArray, val fx: List<FxSlot>, val timing: Int = -1) { private val shelf = Shelf(pcm); val pcm get() = shelf.read() }
