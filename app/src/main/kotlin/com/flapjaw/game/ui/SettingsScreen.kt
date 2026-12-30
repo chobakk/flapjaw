@@ -26,13 +26,14 @@ class SettingsScreen(act: MainActivity) : Screen(act) {
         panel(title(T("set.language"), 28), button(Lang.name(T.code), C.MUSTARD, 26) { act.go(LanguageScreen(act)) }, gap = 10),
         toggle(T("set.music"), T("set.music.more"), act.prefs.music) { act.music(it) },
         toggle(T("set.sound"), T("set.sound.more"), act.prefs.sound) { act.prefs.sound = it; Sfx.load(act) },
+        toggle(T("set.clean"), T("set.clean.more"), act.prefs.clean) { act.prefs.clean = it },
         panel(title(T("set.mic"), 28), text(T("set.mic.why")), button(T("set.mic.open"), C.PINK) { act.go(MicScreen(act)) }, gap = 10),
         button(T("about.title"), C.VELVET, 24) { act.go(AboutScreen(act)) }, pad = 0, gap = 14))
 }
 
 class LicenceScreen(act: MainActivity) : Screen(act) {
     override val color = C.SKY
-    override fun content() = page(bar(T("set.fonts")), column(*listOf("Lalezar" to "fonts/Lalezar-OFL.txt", "Vazirmatn" to "fonts/Vazirmatn-OFL.txt", "pyannote segmentation 3.0" to "voices/pyannote-MIT.txt", "3D-Speaker CAM++" to "voices/CAMPlusPlus-Apache.txt").map { (n, f) ->
+    override fun content() = page(bar(T("set.fonts")), column(*listOf("Lalezar" to "fonts/Lalezar-OFL.txt", "Vazirmatn" to "fonts/Vazirmatn-OFL.txt", "pyannote segmentation 3.0" to "voices/pyannote-MIT.txt", "3D-Speaker CAM++" to "voices/CAMPlusPlus-Apache.txt", "DeepFilterNet3" to "clean/DeepFilterNet-MIT.txt").map { (n, f) ->
         panel(title(n, 30), text(act.assets.open(f).use { it.readBytes().decodeToString() }, 13).apply { textDirection = View.TEXT_DIRECTION_LTR })
     }.toTypedArray(), pad = 0))
 }

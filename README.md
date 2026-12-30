@@ -6,6 +6,8 @@ Players can dub **their own videos** too: pick one, and the phone finds the best
 
 After each take a needle shows how well the **timing** sat on the original line, whatever was said and however loud; the best of the round is named beside the votes. How it is measured is in `audio/Timing.kt`, and `./build.sh test TimingTest` prints what made and real speech gets.
 
+Every take loses the **noise and echo of the room** before anyone hears it: a small neural network ([DeepFilterNet3](https://github.com/Rikorose/DeepFilterNet), MIT) in plain Kotlin works along while the player is still recording, and whatever the player did loudly and near, laughs and claps, stays. A friend talking a few metres away mostly stays too. If a phone is too slow, the take stays as it was; **Settings > Clear voices** switches it off. The method is `audio/Cleaning.kt`, the same in Python to try on any recording is `tools/clean.py in.wav out.wav`, and `tools/clean-model.py` makes the network's file.
+
 Every finished film, with everyone's voices in it, can be **saved to the gallery** as a video and sent on from there.
 
 **Install:** download the newest `.apk` from [Releases](../../releases/latest) and open it on a phone with Android 8.0 or newer. After that the game fetches new versions from GitHub by itself: it asks each time it is opened, the download goes on after every cut, also with the game closed, and one tap on the first page installs it. **Settings > About** has the switch.

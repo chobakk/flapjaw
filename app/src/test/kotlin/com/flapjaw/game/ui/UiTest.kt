@@ -218,6 +218,7 @@ class UiTest {
     @Test fun interruptedRedoKeepsTheOldTake() {
         start("w-"); val s = FakeSession(act, true, ""); s.addPlayer("Mira"); Game(act, s, true).open(); s.cast(); s.startRecording(); val r = on<RecordScreen>(); val id = r.part!!.id
         r.took(voice(4000)); settle(); val old = g(r).takes[id]!!
+        org.robolectric.shadows.ShadowAudioRecord.setSource(object : org.robolectric.shadows.ShadowAudioRecord.AudioRecordSource { override fun readInShortArray(b: ShortArray, off: Int, n: Int, blocking: Boolean): Int { Thread.sleep(20); return n } })
         fun taping() { tap("review.redo"); var n = 0; while (r.step == RecordScreen.Step.COUNT && n++ < 200) ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS); assertEquals(RecordScreen.Step.TAPE, r.step) }
         taping(); r.paused(); settle(); assertEquals(RecordScreen.Step.REVIEW, r.step); assertSame(old, g(r).takes[id]); sees("rec.left")
         taping(); val am = shadowOf(act.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager)
@@ -225,6 +226,20 @@ class UiTest {
         assertEquals(RecordScreen.Step.REVIEW, r.step); assertSame(old, g(r).takes[id]); sees("rec.fail")
         assertNull("the old take must not start playing into a call", find(T("busy.mix"))); assertNull(find(T("review.playing")))
         tap("review.send"); assertNull("only the session keeps it", g(r).takes[id])
+    }
+
+    /** The room goes out of every take unless the switch in the settings is off; leaving the app while that is worked on keeps the take as it was. */
+    @Test fun clearVoicesHaveASwitch() {
+        // Short, because this microphone needs no time at all and the cleaning can't work ahead
+        start("w-"); val clip = com.flapjaw.game.editor.Fake.film(act, 7000, "Short"); val s = FakeSession(act, true, ""); s.addPlayer("Mira"); Game(act, s, true).open(); s.play(clip); s.startRecording(); val r = on<RecordScreen>(); val id = r.part!!.id; act.prefs.micDelayMs = 0
+        val fan = java.util.Random(1); org.robolectric.shadows.ShadowAudioRecord.setSource(object : org.robolectric.shadows.ShadowAudioRecord.AudioRecordSource { override fun readInShortArray(b: ShortArray, off: Int, n: Int, blocking: Boolean): Int { for (i in 0 until n) b[off + i] = (fan.nextGaussian() * 1000).toInt().toShort(); return n } })
+        val open = clip.micOpen(r.part!!.role)[0]; fun loud() = Loudness(g(r).takes[id]!!.pcm.copyOfRange(msToSamples(open.first + 200), msToSamples(open.last - 200))).rms.average()
+        val mic = RecordScreen::class.java.getDeclaredField("recorder").apply { isAccessible = true }.get(r) as Recorder
+        fun tape(key: String, ok: () -> Boolean) { tap(key); var n = 0; while (r.step == RecordScreen.Step.COUNT && n++ < 200) ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS); n = 0; while (!ok()) { assertTrue("${r.step}", n++ < 12_000); Thread.sleep(5); if (mic.plain == null || n % 20 == 0) ShadowLooper.idleMainLooper(1, TimeUnit.MILLISECONDS) } }
+        tape("card.record.now") { r.step == RecordScreen.Step.REVIEW }; assertTrue("${loud()}", loud() < 0.003)
+        tape("review.redo") { mic.plain != null }; r.paused(); settle(); assertEquals(RecordScreen.Step.REVIEW, r.step); assertNull(find(T("rec.left"))); assertEquals(1000.0 / 32768, loud(), 0.002)
+        act.prefs.clean = false; tape("review.redo") { r.step == RecordScreen.Step.REVIEW }; assertEquals(1000.0 / 32768, loud(), 0.002)
+        act.go(SettingsScreen(act)); settle(); val box = all().filterIsInstance<android.widget.CheckBox>().single { it.text.startsWith(T("set.clean")) }; assertFalse(box.isChecked); box.performClick(); assertTrue(act.prefs.clean)
     }
 
     /** A take that follows the line gets a number and a remark, a better one says by how much, and the best of the round is named beside the votes. */
