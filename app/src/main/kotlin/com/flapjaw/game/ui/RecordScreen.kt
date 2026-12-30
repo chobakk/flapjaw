@@ -112,7 +112,7 @@ class RecordScreen(g: Game) : GameScreen(g) {
     private fun headphones() = act.getSystemService(android.media.AudioManager::class.java).getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).any {
         it.type in intArrayOf(android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES, 22, 26) } // USB and low-energy headsets, newer than our android.jar
     /** Headphones pulled out in the middle of a take: the film would go on aloud, into the microphone. */
-    private val pulled = object : android.content.BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { if (step == Step.TAPE) player.stop() else if (step == Step.BOOTH) unplugged() } }
+    private val pulled = object : android.content.BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { if (step == Step.TAPE) player.stop() else if (step == Step.BOOTH && g.front) unplugged() } }
 
     private fun mine() = st.openParts.mapNotNull { st.part(it) }.filter { p -> !p.done && p.id !in sent && session.localPlayers.any { it.id == p.playerId } }
 
@@ -343,8 +343,8 @@ class RecordScreen(g: Game) : GameScreen(g) {
                     square(Glyph.CLOSE, T("booth.remove", T("fx.${s.fx}")), C.PINK) { set(t.fx.toMutableList().apply { removeAt(i) }) }, gap = 4), amount(i), gap = 0)
             }.toTypedArray(), pad = 0, gap = 8)
         }
-        // The one effect's amount stays in reach, and its room is kept when there is none
-        slots += slot({ mixing to t.fx.map { it.fx } }) { if (mixing) null else if (t.fx.isEmpty()) View(act).apply { minimumHeight = act.dp(48) } else amount(0) }
+        // The one effect's amount stays in reach, and its room is kept when there is none; a bare View would take the whole page
+        slots += slot({ mixing to t.fx.map { it.fx } }) { if (mixing) null else if (t.fx.isEmpty()) android.widget.Space(act).apply { minimumHeight = act.dp(48) } else amount(0) }
         show()
         return page(row(FrameLayout(act).apply { addView(stage) }.size(if (big) 196 else 168), column(onOff, mix, pad = 0, gap = 8).stretch()),
             column(Flow(act, act.dp(if (big) 8 else 6)).set(keys), slots[0], pad = 0, gap = 14), column(slots[1], button(T("booth.done"), C.INK, 26) { to(Step.REVIEW) }, pad = 0, gap = 6))
