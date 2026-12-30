@@ -266,6 +266,8 @@
  "set.music.more": "The tunes in the menus. Films keep their sound.",
  "set.sound": "Sound effects",
  "set.sound.more": "Buttons, drum rolls and applause.",
+ "set.clean": "Clear voices",
+ "set.clean.more": "Takes fans, hiss and echo out of your recordings. If it swallows a noise you made, switch it off.",
  "busy.sound": "Getting the film's sound ready…",
  "card.ears": "With wired headphones you hear the film while you record, too.",
  "rules.timing": "Timing meter",

@@ -25,5 +25,6 @@
   "about.maker": "chobakk",
   "about.fonts": "Lettering: Lalezar and Vazirmatn, both under the SIL Open Font License.",
   "about.voices": "Voice finding: pyannote segmentation 3.0 (MIT License) and 3D-Speaker CAM++ (Apache License 2.0). It runs on your phone only.",
+  "about.clean": "Clear voices: DeepFilterNet3 by Hendrik Schröter (MIT License). It runs on your phone only, too.",
   "about.releases": "All versions on GitHub"
 }

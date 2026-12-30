@@ -17,6 +17,10 @@ class Prefs(ctx: Context) {
     var sound: Boolean
         get() = p.getBoolean("sound", true)
         set(v) = p.edit().putBoolean("music", music).putBoolean("sound", v).apply() // else the music would follow until its own switch is used
+    /** Take the noise and the echo of the room out of every take. */
+    var clean: Boolean
+        get() = p.getBoolean("clean", true)
+        set(v) = p.edit().putBoolean("clean", v).apply()
     var name: String
         get() = p.getString("name", "")!!
         set(v) = p.edit().putString("name", v).apply()

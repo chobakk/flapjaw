@@ -188,7 +188,7 @@ class RecordScreen(g: Game) : GameScreen(g) {
             strip.show(t)
             if (recording) { val v = if (live(t)) View.VISIBLE else View.GONE; if (on.visibility != v || off.visibility == v) { act.world.live(step == Step.TAPE && live(t)); on.visibility = v; off.visibility = if (v == View.GONE) View.VISIBLE else View.GONE } }
             val cue = r.cues.firstOrNull { it.endMs > t }
-            val a = when { cue == null -> T("tape.done"); t >= cue.startMs -> T("tape.now"); else -> T("tape.in", (cue.startMs - t + 999) / 1000) }
+            val a = when { recorder.plain != null -> T("busy.mix"); cue == null -> T("tape.done"); t >= cue.startMs -> T("tape.now"); else -> T("tape.in", (cue.startMs - t + 999) / 1000) }
             val b = cue?.let { c.hint(focus, r.cues.indexOf(it)) } ?: ""
             if (label.text != a) label.text = a; if (line.text.toString() != b) line.text = b
         }
@@ -210,7 +210,7 @@ class RecordScreen(g: Game) : GameScreen(g) {
                 n.post { tick(3) }
             }
             else -> { val run = job
-                recorder.start(recordMs(c, r), { if (run == job) took(it) }, { if (run == job) { note = T("rec.fail"); to(landing()); quiet() } }) // quiet: an older take must not start playing into a call
+                recorder.start(recordMs(c, r), { if (run == job) took(it) }, { if (run == job) { if (it != null) took(it) else { note = T("rec.fail"); to(landing()) }; quiet() } }, act.prefs.clean) // quiet: no take must start playing into a call
                 val film = if (headphones()) guide?.takeIf { it.key == c to focus }?.pcm else null; var rolling = false
                 strip.mine = { t -> if (live(t)) talk(recorder.levelAt(t)) else 0f }
                 stage.run(focus, { i, t -> mouth(c, i, t) }) { val t = recorder.positionMs; if (!rolling && t > 0 && film != null && run == job) { rolling = true; player.play(if (t < 40) film else film.copyOfRange(msToSamples(t).coerceAtMost(film.size), film.size)) {} }; loud = if (!live(t)) 0f else talk(recorder.level); meter.jaw = loud; vu.level = loud; say(t); t } }
@@ -371,7 +371,7 @@ class RecordScreen(g: Game) : GameScreen(g) {
     }
 
     override fun paused() {
-        when (step) { Step.WATCH -> to(Step.CARD); Step.COUNT, Step.TAPE -> { note = T("rec.left"); to(landing()) }; else -> { quiet(); if (step == Step.REVIEW || step == Step.BOOTH) refresh() } }
+        when (step) { Step.WATCH -> to(Step.CARD); Step.COUNT, Step.TAPE -> recorder.plain?.let { took(it) } ?: run { note = T("rec.left"); to(landing()) }; else -> { quiet(); if (step == Step.REVIEW || step == Step.BOOTH) refresh() } }
     }
     override fun onShow() { act.registerReceiver(pulled, android.content.IntentFilter(android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY)) }
     override fun onHide() { quiet(); act.unregisterReceiver(pulled) }

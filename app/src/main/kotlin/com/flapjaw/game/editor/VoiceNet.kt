@@ -1,6 +1,6 @@
 package com.flapjaw.game.editor
 
-import java.io.DataInputStream
+import com.flapjaw.game.audio.*
 import java.io.InputStream
 import kotlin.math.*
 
@@ -29,12 +29,8 @@ class VoiceNet(input: InputStream) {
     }
 
     // ---- reading the numbers ----
-    private val raw = DataInputStream(input.buffered(1 shl 16)).also { require(it.readInt() == 0x464A5631) { "not a voice model" } }
-    private fun read(n: Int): FloatArray { val b = ByteArray(2 * n); raw.readFully(b); return FloatArray(n) { half(b[2 * it].toInt() and 255 or (b[2 * it + 1].toInt() shl 8)) } }
-    private fun half(h: Int): Float {
-        val e = h shr 10 and 31; val m = h and 1023; val s = h and 0x8000 shl 16
-        return if (e == 0) (if (s != 0) -m else m) * 5.9604645e-8f else Float.fromBits(s or (e + 112 shl 23) or (m shl 13))
-    }
+    private val from = Weights(input, 0x464A5631)
+    private fun read(n: Int) = from.read(n)
 
     private class Conv(val w: FloatArray, val b: FloatArray?, val out: Int, val inp: Int)
     private inner class Norm(n: Int) { val w = read(n); val b = read(n) }
@@ -61,27 +57,11 @@ class VoiceNet(input: InputStream) {
     private val blocks = listOf(Block(128, 12, 1), Block(256, 24, 2), Block(512, 16, 2))
     private val norm9 = Norm(512); private val last = Mat(1024, SIZE)
 
-    init { raw.use { require(it.read() < 0) { "voice model has another shape" } } }
+    init { from.end() }
 
     // ---- arithmetic ----
     /** Channels as rows of [len] numbers. */
     private class Rows(val r: Array<FloatArray>, val len: Int) { constructor(ch: Int, len: Int) : this(Array(ch) { FloatArray(len) }, len); val ch get() = r.size }
-    private fun lines(w: FloatArray, len: Int) = Array(w.size / len) { w.copyOfRange(it * len, it * len + len) }
-
-    /**
-     * Nearly all the time goes here: y += eight rows, weighted. Every row is an array of its own and read at the same place
-     * as y, because in this form both ART and desktop Java can use vector instructions.
-     */
-    private fun add8(y: FloatArray, x: Array<FloatArray>, w: FloatArray, k: Int, n: Int) {
-        val a = x[k]; val b = x[k + 1]; val c = x[k + 2]; val d = x[k + 3]; val e = x[k + 4]; val f = x[k + 5]; val g = x[k + 6]; val h = x[k + 7]
-        val s = w[k]; val t = w[k + 1]; val u = w[k + 2]; val v = w[k + 3]; val o = w[k + 4]; val p = w[k + 5]; val q = w[k + 6]; val r = w[k + 7]
-        for (i in 0 until n) y[i] += s * a[i] + t * b[i] + u * c[i] + v * d[i] + o * e[i] + p * f[i] + q * g[i] + r * h[i]
-    }
-    private fun add1(y: FloatArray, x: FloatArray, w: Float, n: Int) { for (i in 0 until n) y[i] += w * x[i] }
-    /** y += the first [k] rows of x, weighted. */
-    private fun sum(y: FloatArray, x: Array<FloatArray>, w: FloatArray, k: Int) {
-        var i = 0; while (i + 8 <= k) { add8(y, x, w, i, y.size); i += 8 }; while (i < k) { add1(y, x[i], w[i], y.size); i++ }
-    }
     /** [len] numbers from [by] on, zeros beyond both ends. For reading only: it can be [x] itself. */
     private fun shifted(x: FloatArray, by: Int, len: Int) = if (by == 0 && len == x.size) x else FloatArray(len).also { val a = max(0, by); System.arraycopy(x, a, it, a - by, max(0, min(x.size - a, len - (a - by)))) }
 
@@ -120,10 +100,6 @@ class VoiceNet(input: InputStream) {
     /** The loudest of every three. */
     private fun pool(x: Rows) = Rows(Array(x.ch) { c -> val d = x.r[c]; FloatArray(x.len / 3) { max(d[3 * it], max(d[3 * it + 1], d[3 * it + 2])) } }, x.len / 3)
     private fun turned(x: Rows) = Rows(Array(x.len) { t -> FloatArray(x.ch) { x.r[it][t] } }, x.ch)
-
-    /** 1 / (1 + e^-x) from a table: exact to 1e-6, and much faster than exp. */
-    private val curve = FloatArray(16 * 256 * 2 + 2) { (1 / (1 + exp(16 - it / 256.0))).toFloat() }
-    private fun sigmoid(x: Float): Float { val p = (x + 16f) * 256f; if (p <= 0f) return 0f; if (p >= 8192f) return 1f; val i = p.toInt(); val a = curve[i]; return a + (curve[i + 1] - a) * (p - i) }
 
     // ---- who talks ----
     /**

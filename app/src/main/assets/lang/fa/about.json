@@ -25,5 +25,6 @@
  "about.maker": "chobakk",
  "about.fonts": "قلم‌ها: لاله‌زار و وزیرمتن، هر دو با مجوز آزاد SIL Open Font License.",
  "about.releases": "همهٔ نسخه‌ها در گیت‌هاب",
- "about.voices": "پیدا کردن صداها: pyannote segmentation 3.0 (مجوز MIT) و 3D-Speaker CAM++ (مجوز Apache 2.0). فقط روی گوشی خودتان کار می‌کند."
+ "about.voices": "پیدا کردن صداها: pyannote segmentation 3.0 (مجوز MIT) و 3D-Speaker CAM++ (مجوز Apache 2.0). فقط روی گوشی خودتان کار می‌کند.",
+ "about.clean": "صاف کردن صدا: DeepFilterNet3 از هندریک شروتر (مجوز MIT). این هم فقط روی گوشی خودتان کار می‌کند."
 }

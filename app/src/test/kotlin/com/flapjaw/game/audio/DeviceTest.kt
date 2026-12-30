@@ -48,6 +48,16 @@ class DeviceTest {
         assertEquals(0f, r.level, 0f)
     }
 
+    /** Without the room a take is as long and as early as with it, and a call while that is worked on doesn't cost the take. */
+    @Test fun cleansWhatItRecords() {
+        shadowOf(ctx).grantPermissions(Manifest.permission.RECORD_AUDIO); Prefs(ctx).micDelayMs = 80; val said = speech(4000, noise = 0.02f); var at = 0; val r = Recorder(ctx); var take: ShortArray? = null; var cut: ShortArray? = null
+        mic { b, off, n -> for (i in 0 until n) b[off + i] = said.getOrElse(at++ - msToSamples(80)) { 0 }; n }
+        fun start() { at = 0; take = null; r.start(4000, { take = it }, { cut = it }, clean = true); val end = System.nanoTime() + 5_000_000_000; while (r.plain == null) { assertTrue(System.nanoTime() < end); Thread.sleep(2) } }
+        start(); val end = System.nanoTime() + 60_000_000_000; while (take == null) { assertTrue(System.nanoTime() < end); Thread.sleep(5); ShadowLooper.idleMainLooper() }
+        assertEquals(said.size, take!!.size); assertEquals(0, lagMs(said, take!!)); val gap = { x: ShortArray -> rms(x, msToSamples(3200), msToSamples(3240)) }; assertTrue("${gap(said)} to ${gap(take!!)}", gap(take!!) < gap(said) / 4)
+        start(); shadowOf(ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as AudioManager).lastAudioFocusRequest.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT); assertArrayEquals(said, cut); assertNull(take); assertNull(r.plain)
+    }
+
     /** What the player sees of their voice while recording stands where it will be in the take. */
     @Test fun theWaveStandsWhereTheTakeWillBe() {
         shadowOf(ctx).grantPermissions(Manifest.permission.RECORD_AUDIO); Prefs(ctx).micDelayMs = 80; var at = 0; val r = Recorder(ctx)

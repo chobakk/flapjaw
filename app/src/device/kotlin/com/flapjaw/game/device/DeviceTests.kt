@@ -1,3 +1,6 @@
+// build.sh compiles these as a stranger to main, so internals need this
+@file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+
 package com.flapjaw.game.device
 
 import android.app.Activity
@@ -57,7 +60,7 @@ class DeviceTests : Instrumentation() {
         // The tests build their own downloads; a public release must not arrive in the middle of them
         app.getSharedPreferences("update", 0).edit().putBoolean("auto", false).commit()
         act = startActivitySync(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
-        check("codec", ::codec); check("player", ::player); check("recorder", ::recorder); check("bed", ::bed); check("mediaSound", ::mediaSound)
+        check("codec", ::codec); check("player", ::player); check("recorder", ::recorder); check("clean", ::clean); check("bed", ::bed); check("mediaSound", ::mediaSound)
         check("importTurned") { import("turned.mp4", 2500, 9000) }
         check("importHevc") { import("hevc.mp4", 1000, 6000) }
         check("importSmall") { import("small.mp4", 0, 7000) }
@@ -205,6 +208,19 @@ class DeviceTests : Instrumentation() {
         Prefs(app).micDelayMs = 0; var take: ShortArray? = null; main { r.start(3500, { take = it }, {}) }; until("microphone", 5) { r.positionMs > 0 }; val at = r.positionMs; main { p.play(tone) {} }
         until("loop take", 10) { take != null }; Prefs(app).micDelayMs = 80
         val (d, like) = if (take!!.any { abs(it.toInt()) > 200 }) lag(tone, take!!, RATE) else 0 to 0.0; say("  loop: " + if (like > 0.3) "heard itself ${samplesToMs(d) - at} ms after play(), likeness ${"%.2f".format(like)}" else "microphone does not hear the speaker here")
+    }
+
+    /** Taking the room out of a take of 40 s, which comes in as slowly as from the microphone: how long after the last word is it there? */
+    private fun clean() {
+        val n = msToSamples(40_000); val hiss = java.util.Random(2); val x = speech(40_000).also { for (i in it.indices) it[i] = (it[i] + hiss.nextGaussian() * 150).toInt().coerceIn(-32768, 32767).toShort() }
+        fun work() = Cleaning(x, 0, n) { app.assets.open("clean/model.bin") }
+        val (all, t) = timed { work().run { heard(n); start(); result(600_000) } }; must(all != null) { "no clean take" }; say("  clean, 40 s at once: $t ms")
+        val (r, heap) = peak { val c = work(); val t0 = SystemClock.elapsedRealtime(); c.start()
+            while (true) { val at = ((SystemClock.elapsedRealtime() - t0) * RATE / 1000).toInt(); c.heard(min(at, n)); if (at >= n) break; Thread.sleep(20) }; timed { c.result(12_000) } }
+        say("  clean, 40 s while they come in: ${if (r.first == null) "NOT IN TIME, the plain take is used" else "ready ${r.second} ms after the end"}, peak heap $heap MB")
+        val y = r.first ?: all!!; near("samples", y.size, n, 0); val pause = { z: ShortArray -> rms(z.copyOfRange(msToSamples(32_600), msToSamples(33_100))) }; must(pause(y) < pause(x) / 4) { "noise ${pause(x)} is still ${pause(y)}" }
+        // Without a chip for vectors an emulator may be slower than sound, a phone may not
+        must(r.first != null || t > 40_000) { "at once in $t ms, but not in time" }
     }
 
     private fun bed() {
