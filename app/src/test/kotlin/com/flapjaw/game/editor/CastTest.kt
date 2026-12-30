@@ -41,7 +41,7 @@ class CastTest {
 
     @Test fun aFilmOfOneBuzzingVoiceAndNoFaces() {
         val x = VoiceNetTest.talk; val half = File.createTempFile("ears", null).apply { delete() }; val far = ArrayList<Float>()
-        val blank = Film { each -> val p = Pic(160, 96); for (i in 0 until 250) each(i, p) }
+        val blank = Footage { each -> val p = Pic(160, 96); for (i in 0 until 250) each(i, p) }
         val c = nets.use { Cast.of(VoiceNetTest.net, it, x, blank, half) { f -> far += f } }; assertTrue("$far", far.zipWithNext().all { (a, b) -> b >= a - 1e-6f } && far.last() in 0.6f..1f)
         assertTrue(half.exists())
         // Ended while watching: what was heard is there, so the ear isn't asked again

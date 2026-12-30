@@ -12,7 +12,7 @@ import java.io.IOException
 import kotlin.math.*
 
 /** The pictures of a film in the game's folder for [Faces], at most 640 wide or high, from [offsetMs] on, [count] of them whatever happens. */
-class Frames(private val f: File, private val info: VideoInfo, private val offsetMs: Int, private val count: Int) : Film {
+class Frames(private val f: File, private val info: VideoInfo, private val offsetMs: Int, private val count: Int) : Footage {
     private val turned = info.rotation % 180 != 0
     private val k = min(1f, 640f / max(info.width, info.height)); private val w = (info.width * k).toInt() / 2 * 2; private val h = (info.height * k).toInt() / 2 * 2
 

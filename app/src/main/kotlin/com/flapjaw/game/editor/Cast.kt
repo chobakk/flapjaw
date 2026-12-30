@@ -160,7 +160,7 @@ class Cast(val pieces: Pieces, /** The person of each piece by the ear alone. */
          * Listens and, with a [film], watches. Slow. [x] is the sound at [NET_RATE], -1..1; [step] gets 0..1 and may throw
          * [Cancelled]. What was heard is put into [half], so that it needn't be done again when Android ends the game while it watches.
          */
-        fun of(small: VoiceNet, nets: Nets, x: FloatArray, film: Film?, half: File? = null, step: (Float) -> Unit = {}): Cast {
+        fun of(small: VoiceNet, nets: Nets, x: FloatArray, film: Footage?, half: File? = null, step: (Float) -> Unit = {}): Cast {
             val ears = if (film == null) 1f else EARS
             val c = half?.takeIf { it.exists() }?.let { runCatching { read(it) }.getOrNull() } ?: Ear.listen(small, nets, x) { step(it * ears) }.let { (p, two) ->
                 Cast(p, Sort(p).people(nets.mean()), two, null, FloatArray(p.size) { Speakers.pitch(x, p.lookFrom[it] * 160, min(x.size, p.lookTo[it] * 160)) })

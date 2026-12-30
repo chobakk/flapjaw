@@ -32,7 +32,7 @@ class Shares(n: Int, m: Int) {
 }
 
 /** Something that shows a film from its start, [FPS] pictures a second, as often as asked. The picture may be reused after [each] returns. */
-fun interface Film { fun play(each: (Int, Pic) -> Unit) }
+fun interface Footage { fun play(each: (Int, Pic) -> Unit) }
 const val FPS = 25
 
 /** One face followed through a shot. [box] has a row for each picture from [start] on: left, top, right, bottom, both eyes, nose, both corners of the mouth, how sure. */
@@ -153,7 +153,7 @@ object Faces {
     const val SMALL = 16
 
     /** Slow. [sound] is the film's at [NET_RATE]. Faces that are to be seen for a third of a second or more. */
-    fun watch(film: Film, frames: Int, sound: FloatArray, nets: Nets, step: (Float) -> Unit = {}): List<Track> {
+    fun watch(film: Footage, frames: Int, sound: FloatArray, nets: Nets, step: (Float) -> Unit = {}): List<Track> {
         val found = ArrayList<List<FloatArray>>(); val change = ArrayList<Float>(); var was: FloatArray? = null; val find = nets["face"]; val buf = arrayOfNulls<FloatBuffer>(1)
         film.play { i, p ->
             if (i % 5 == 0) step(0.45f * i / frames); found += faces(p, find, buf)
