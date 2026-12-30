@@ -57,7 +57,9 @@ class MainActivity : Activity() {
         Making.resume(this); if (b == null && Making.now == null) OwnVideo.forget(this)
         Making.news = { if (front) top?.toast(T(if (it != null) "own.ready" else "own.trouble")) }
         go(HomeScreen(this))
-        b?.getString("film")?.let { go(PeopleScreen(this, it)) } ?: b?.getString("video")?.let { go(FindScreen(this, Uri.parse(it))) }
+        // While it was closed the film may have been finished
+        val done = b?.getStringArray("had")?.let { had -> if (Making.now == null) ClipStore.videos(this).firstOrNull { it.id !in had }?.id else null }
+        (b?.getString("film") ?: done)?.let { go(PeopleScreen(this, it)) } ?: b?.getString("video")?.let { go(FindScreen(this, Uri.parse(it))) }
         // Not when Android brings back what it closed, or from the list of recent apps: that file was opened the first time
         if (b == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) received(intent)
     }
@@ -116,7 +118,7 @@ class MainActivity : Activity() {
     private fun <E> ArrayList<E>.removeLastOrNull(): E? = if (isEmpty()) null else removeAt(size - 1)
 
     @Deprecated("platform") override fun onBackPressed() { Sfx.play(Sfx.Kind.BACK); if (top?.shut() == true) return; if (top?.backPressed() != true) back() }
-    override fun onResume() { super.onResume(); front = true; Sfx.away = false; world.resume(); Music.arrive(this); tune(); Updater.resumed(this) }
+    override fun onResume() { super.onResume(); front = true; Sfx.away = false; world.resume(); Music.arrive(this); tune(); Making.serve(this); Updater.resumed(this) }
     override fun onPause() { front = false; Sfx.away = true; world.pause(); tune(); Updater.paused(); top?.paused(); super.onPause() }
 
     private var size = 0f

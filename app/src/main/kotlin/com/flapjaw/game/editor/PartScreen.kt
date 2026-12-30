@@ -136,14 +136,17 @@ object Importer {
 
     fun run(ctx: Context, uri: Uri, info: VideoInfo, startMs: Int, endMs: Int, step: (String, Float) -> Unit): String {
         val len = endMs - startMs; val root = ClipStore.root(ctx); val job = "$uri $startMs $endMs"
-        val tmp = root.listFiles().orEmpty().firstOrNull { f -> f.name.startsWith(".new-") && runCatching { File(f, "job").readText() }.getOrNull() == job } ?: File(root, ".new-${newClipId()}")
+        val had = root.listFiles().orEmpty().firstOrNull { f -> !File(f, "clip.json").exists() && runCatching { File(f, "job").readText() }.getOrNull() == job }
+        val id = had?.name?.removePrefix(".new-") ?: newClipId(); val tmp = File(root, ".new-$id"); if (had != null && had != tmp) had.renameTo(tmp) // ended after the last step here
         fun file(name: String) = File(tmp, name)
         fun say(k: Int): (Float) -> Unit = { step(T(STEPS[k]), AT[k] + it.coerceIn(0f, 1f) * ((AT.getOrNull(k + 1) ?: 1f) - AT[k])) }
         try {
-            if (!file("cut").exists() && root.usableSpace < MAX_VIDEO_BYTES + msToSamples(len) * 4L) throw NoRoom()
-            tmp.mkdirs(); file("job").writeText(job); val id = tmp.name.removePrefix(".new-"); val clip = file("video.mp4")
-            // Ended again and again: probably for want of memory, so do without the biggest network, and in the end without this film
-            val tries = 1 + (runCatching { file("tries").readText().toInt() }.getOrNull() ?: 0); if (tries > 6) throw OutOfMemoryError(); file("tries").writeText("$tries")
+            // Three files of sound at once while the voices are taken out
+            if (!file("cut").exists() && root.usableSpace < MAX_VIDEO_BYTES + msToSamples(len) * 6L) throw NoRoom()
+            tmp.mkdirs(); file("job").writeText(job); val clip = file("video.mp4")
+            // Ended again and again: probably for want of memory, so do without the big networks, and in the end without this film
+            val tries = 1 + (runCatching { file("tries").readText().toInt() }.getOrNull() ?: 0); if (tries > 6) throw OutOfMemoryError(); file("tries").writeText("$tries"); val big = tries < 4
+            if (file("draft.json").exists()) { if (!tmp.renameTo(File(root, id))) throw IOException("rename"); return id }
             if (!file("cut").exists()) {
                 val at = MediaKit.picture(ctx, uri, info, startMs, endMs, clip, say(0)); if (!ClipStore.canShow(clip)) throw IOException("unreadable result")
                 file("cut.part").writeText("$at"); file("cut.part").renameTo(file("cut"))
@@ -153,30 +156,34 @@ object Importer {
                 val raw = MediaKit.sound(ctx, uri, startMs, len, { SoundTrack(it, len, true) }, say(1)); raw?.mono() // without sound it is silence
                 Pcm.write(file("mix.part"), if (raw == null) ShortArray(msToSamples(len)) else Pcm.toAppRate(raw.l, raw.rate, msToSamples(len))); file("mix.part").renameTo(file("mix.pcm"))
             }
-            var roles = if (info.hasSound) people(ctx, tmp, len, offset, step = say(2)) else emptyList()
+            var roles = if (info.hasSound) people(ctx, tmp, len, offset, big = big, step = say(2)) else emptyList()
             // A very long line is parted where the picture changes
             val long = roles.flatMap { it.cues }.filter { it.endMs - it.startMs > 8000 }.map { it.startMs + offset..it.endMs + offset }
             val seen = if (long.isEmpty()) null else MediaKit.probe(clip)
-            if (seen != null) Eye(ctx, Uri.fromFile(clip), seen).cuts(long, 10_000) { say(2)(1f) }.let { c -> if (c.isNotEmpty()) roles = people(ctx, tmp, len, offset, c.map { it - offset }) {} }
-            val cues = split(ctx, tmp, len, roles.flatMap { it.cues }.map { it.startMs..it.endMs }, tries < 4, say(3))
+            if (seen != null) Eye(ctx, Uri.fromFile(clip), seen).cuts(long, 10_000) { say(2)(1f) }.let { c -> if (c.isNotEmpty()) roles = people(ctx, tmp, len, offset, c.map { it - offset }, big) {} }
+            val (cues, byNet) = split(ctx, tmp, len, roles.flatMap { it.cues }.map { it.startMs..it.endMs }, big, say(3))
             if (roles.isEmpty()) roles = listOf(Role(T("editor.voice_n", 1), "", C.PLAYERS[0], cues))
-            val draft = Draft(roles = roles, lengthMs = len, offsetMs = offset, author = clean(Prefs(ctx).name, NAME_LEN))
-            file("draft.json").writeText(ClipJson.write(draft, id)); for (n in listOf("job", "tries", "cut")) file(n).delete()
+            var draft = Draft(roles = roles, lengthMs = len, offsetMs = offset, author = clean(Prefs(ctx).name, NAME_LEN))
+            // The old way hardly gets voices out from under loud music. Then silence is better than two people talking at once
+            if (!byNet && roles.none { it.cues.isEmpty() } && Pcm.drop(Pcm.read(file("mix.pcm")), Pcm.read(file("voice.pcm")), draft) < 10) draft = draft.copy(hush = true)
+            file("draft.part").writeText(ClipJson.write(draft, id)); file("draft.part").renameTo(file("draft.json"))
             if (!tmp.renameTo(File(root, id))) throw IOException("rename")
             return id
         } finally { tmp.deleteRecursively() }
     }
+    /** When the film in [dir] is as good as saved: what was only needed to go on with it. */
+    fun forget(dir: File) { for (n in listOf("job", "tries", "cut")) File(dir, n).delete() }
     private val STEPS = listOf("editor.step_picture", "editor.step_sound", "editor.step_who", "editor.step_voices")
 
     /** One role per person heard. Empty when that fails, also for lack of memory: the import goes on without. */
-    fun people(ctx: Context, dir: File, len: Int, offsetMs: Int = 0, cuts: List<Int> = emptyList(), step: (Float) -> Unit): List<Role> =
-        try { Voices.roles(Voices.heard(ctx, dir, offsetMs, step), 0, len, cuts) } catch (e: Cancelled) { throw e } catch (e: Throwable) { android.util.Log.w("flapjaw", "telling voices apart", e); emptyList() }
+    fun people(ctx: Context, dir: File, len: Int, offsetMs: Int = 0, cuts: List<Int> = emptyList(), big: Boolean = true, step: (Float) -> Unit): List<Role> =
+        try { Voices.roles(Voices.heard(ctx, dir, offsetMs, big, step), 0, len, cuts) } catch (e: Cancelled) { throw e } catch (e: Throwable) { android.util.Log.w("flapjaw", "telling voices apart", e); emptyList() }
 
-    /** Writes voice.pcm and returns where somebody seems to talk. [talk] is what is known about that, if anything. */
-    private fun split(ctx: Context, dir: File, len: Int, talk: List<IntRange>, big: Boolean, step: (Float) -> Unit): List<Cue> {
+    /** Writes voice.pcm and returns where somebody seems to talk, and whether the network took the voices out. [talk] is what is known about that, if anything. */
+    private fun split(ctx: Context, dir: File, len: Int, talk: List<IntRange>, big: Boolean, step: (Float) -> Unit): Pair<List<Cue>, Boolean> {
         val mix = Pcm.read(File(dir, "mix.pcm")); val part = File(dir, "voice.part")
-        val voice = try { if (big) Nets(ctx).use { Unmix.voice(mix, it, part, step) } else null } catch (e: Cancelled) { throw e } catch (e: Throwable) { android.util.Log.w("flapjaw", "taking out the voices", e); null } ?: VoiceSplit.voice(mix, talk.ifEmpty { null }, step)
+        val net = try { if (big) Nets(ctx).use { Unmix.voice(mix, it, part, step) } else null } catch (e: Cancelled) { throw e } catch (e: Throwable) { android.util.Log.w("flapjaw", "taking out the voices", e); null }; val voice = net ?: VoiceSplit.voice(mix, talk.ifEmpty { null }, step)
         Pcm.write(File(dir, "voice.pcm"), voice); part.delete()
-        return if (talk.isNotEmpty()) emptyList() else tidy(SpeechFinder.find(voice, mix).map { Cue(it.first, it.last) }, len)
+        return (if (talk.isNotEmpty()) emptyList() else tidy(SpeechFinder.find(voice, mix).map { Cue(it.first, it.last) }, len)) to (net != null)
     }
 }
