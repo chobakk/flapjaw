@@ -45,7 +45,7 @@ internal class Turntable(private var now: Round) {
 
 /** The player's first lines of a take straight after one another, over the film's own sound at those moments. A silence of up to [gap] ms stays in. */
 class Loop(take: ShortArray, bed: ShortArray, gap: Int = 1000) {
-    private val parts = stretches(take, gap)
+    private val loud = Loudness(take); private val parts = stretches(loud, gap)
     private val voice = join(take); private val under = join(bed)
     val size get() = voice.size
 
@@ -64,10 +64,10 @@ class Loop(take: ShortArray, bed: ShortArray, gap: Int = 1000) {
 
     /** With [fx] on the voice and mixed as in the film: all of it, or [len] samples from [from] on. Slow; off the main thread. */
     fun render(fx: List<FxSlot>, from: Int = 0, len: Int = size): Round {
-        // What was heard just before belongs to it: echoes, and how far the film's sound is turned down
+        // What was heard just before belongs to it: echoes, and how far the film's sound is turned down. The whole take sets the level, as in the film; a quiet piece alone would come out loud
         val n = LEAD + len + RATE / 100; val a = from - LEAD
-        val v = FxRack.apply(ShortArray(n) { voice[(a + it).mod(size)] }, fx)
-        val mix = Mixer.mix(ShortArray(n) { under[(a + it).mod(size)] }, listOf(v))
+        val v = FxRack.apply(ShortArray(n) { voice[(a + it).mod(size)] }, fx, loud.talk)
+        val mix = Mixer.mix(ShortArray(n) { under[(a + it).mod(size)] }, listOf(v), loud.talk)
         val out = mix.copyOfRange(LEAD, LEAD + len)
         if (len < size) return Round(out, from, size)
         for (i in 0 until FRAME) out[size - FRAME + i] = fade(out[size - FRAME + i], mix[LEAD - FRAME + i], i, FRAME)
@@ -79,8 +79,8 @@ class Loop(take: ShortArray, bed: ShortArray, gap: Int = 1000) {
         private val IntRange.n get() = last + 1 - first
 
         /** Where in a take somebody talks, in samples and whole frames: enough of it for the ear, and short enough for quick work. */
-        fun stretches(take: ShortArray, gap: Int): List<IntRange> {
-            val l = Loudness(take); val end = max(l.rms.size, 1); val all = ArrayList<IntRange>()
+        fun stretches(l: Loudness, gap: Int): List<IntRange> {
+            val end = max(l.rms.size, 1); val all = ArrayList<IntRange>()
             for (f in l.rms.indices) if (l.rms[f] >= l.gate) { val p = all.lastOrNull(); if (p != null && f - p.last <= gap / 20) all[all.size - 1] = p.first..f else all += f..f }
             val out = ArrayList<IntRange>(); var n = 0
             // A little air around the words, and room for an echo after them

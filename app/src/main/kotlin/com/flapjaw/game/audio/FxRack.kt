@@ -33,10 +33,9 @@ object FxRack {
     /** The 17 effect ids; names are T("fx.<id>"). */
     val all: List<String> = rack.map { it.id }
 
-    /** Runs a stack in order. Same length out as in. Slow; off the main thread, and interrupting that thread ends it with an InterruptedException. Unknown ids are skipped; amount 0 changes nothing. */
-    fun apply(pcm: ShortArray, stack: List<FxSlot>): ShortArray {
+    /** Runs a stack in order. Same length out as in. Slow; off the main thread, and interrupting that thread ends it with an InterruptedException. Unknown ids are skipped; amount 0 changes nothing. [talk]: how loud the talking is, for a piece of a longer take. */
+    fun apply(pcm: ShortArray, stack: List<FxSlot>, talk: Float = Loudness(pcm).talk): ShortArray {
         val todo = stack.take(MAX_FX).mapNotNull { s -> rack.firstOrNull { it.id == s.fx && s.amount > 0 }?.let { it to min(1f, s.amount) } }
-        val talk = Loudness(pcm).talk
         if (todo.isEmpty() || talk == 0f) return pcm
         // Effects that distort work at one level, so quiet and loud players get the same sound
         val g = 0.1f / talk
@@ -119,7 +118,7 @@ object FxRack {
         shift(x, y) { r }
         shift(x, y, 0.8f * a) { r * 0.5f }
         val drive = 1 + 5 * a; var p = 0.0; val step = TAU / RATE
-        for (i in y.indices) {
+        each(y) { i ->
             p += step * (31 + 9 * sin(i * step * 2.3))
             y[i] = tanh(y[i] * drive * (1 - 0.75f * a * (0.5f + 0.5f * sin(p.toFloat()))))
             if (p > TAU) p -= TAU
@@ -129,7 +128,7 @@ object FxRack {
 
     private fun alien(x: FloatArray, y: FloatArray, a: Float) {
         var p = 0.0; val step = TAU / RATE
-        for (i in x.indices) { p += step * (110 + 260 * a * (0.5 + 0.5 * sin(i * step * 0.8))); if (p > TAU) p -= TAU; y[i] = x[i] * sin(p.toFloat()) }
+        each(x) { i -> p += step * (110 + 260 * a * (0.5 + 0.5 * sin(i * step * 0.8))); if (p > TAU) p -= TAU; y[i] = x[i] * sin(p.toFloat()) }
         blend(x, y, 1.5f * a)
     }
 
@@ -138,25 +137,25 @@ object FxRack {
         for (len in intArrayOf(1423, 1523, 1613, 1709, 1801, 1901, 1997, 2089)) {
             val line = FloatArray(len); var p = 0; var lp = 0f
             val g = 10f.pow(-3 * len / (seconds * RATE))
-            for (i in x.indices) { val o = line[p]; y[i] += o; lp = o * 0.7f + lp * 0.3f; line[p] = x[i] + lp * g; if (++p == len) p = 0 }
+            each(x) { i -> val o = line[p]; y[i] += o; lp = o * 0.7f + lp * 0.3f; line[p] = x[i] + lp * g; if (++p == len) p = 0 }
         }
         for (len in intArrayOf(601, 433, 239)) {
             val line = FloatArray(len); var p = 0
-            for (i in y.indices) { val o = line[p]; val v = y[i] + 0.6f * o; line[p] = v; y[i] = o - 0.6f * v; if (++p == len) p = 0 }
+            each(y) { i -> val o = line[p]; val v = y[i] + 0.6f * o; line[p] = v; y[i] = o - 0.6f * v; if (++p == len) p = 0 }
         }
         blend(x, y, 0.65f * a)
     }
 
     private fun echo(x: FloatArray, y: FloatArray, a: Float) {
         val d = msToSamples(270); var lp = 0f; val g = 0.75f * a
-        for (i in x.indices) { if (i >= d) lp += (y[i - d] - lp) * 0.35f; y[i] = x[i] + g * lp }
+        each(x) { i -> if (i >= d) lp += (y[i - d] - lp) * 0.35f; y[i] = x[i] + g * lp }
     }
 
     private fun megaphone(x: FloatArray, y: FloatArray, a: Float) {
         Biquad.high(500.0).run(x, y); Biquad.high(500.0).run(y, y); Biquad.peak(1900.0, 1.6, 12.0).run(y, y)
         val drive = 3 + 22 * a
         // lopsided on purpose: even harmonics give the honk
-        for (i in y.indices) y[i] = tanh(y[i] * drive + 0.25f) - 0.2449f
+        each(y) { i -> y[i] = tanh(y[i] * drive + 0.25f) - 0.2449f }
         Biquad.high(400.0).run(y, y); Biquad.low(4200.0).run(y, y)
         val d = msToSamples(95)
         for (i in y.size - 1 downTo d) y[i] += 0.4f * a * y[i - d]
@@ -165,7 +164,7 @@ object FxRack {
 
     private fun lofi(x: FloatArray, y: FloatArray, a: Float) {
         val hold = 1 + 12 * a; val levels = 2f.pow(9 - 5 * a); var next = 0f; var v = 0f
-        for (i in x.indices) { if (i >= next) { v = (x[i] * levels).roundToInt() / levels; next += hold }; y[i] = v }
+        each(x) { i -> if (i >= next) { v = (x[i] * levels).roundToInt() / levels; next += hold }; y[i] = v }
         Biquad.low(7000.0).run(y, y)
         blend(x, y, 3 * a)
     }
@@ -173,7 +172,7 @@ object FxRack {
     private fun underwater(x: FloatArray, y: FloatArray, a: Float) {
         val step = (TAU / RATE).toFloat(); val top = 3000 * (1 - a).pow(1.5f) + 420
         var low = 0f; var mid = 0f; var low2 = 0f; var mid2 = 0f; var f = 0f; val damp = 0.7f
-        for (i in x.indices) {
+        each(x) { i ->
             if (i % 32 == 0) { val t = i * step; f = 2 * sin(PI.toFloat() * top * (1 + 0.45f * sin(t * 1.1f) + 0.2f * sin(t * 3.7f)) / RATE) }
             val d = 130 * a * (1 + sin(i * (TAU / RATE) * 2.1)).toFloat(); val k = ceil(d).toInt()
             val v = at(x, i - k, k - d)
@@ -186,14 +185,14 @@ object FxRack {
 
     private fun jet(x: FloatArray, y: FloatArray, a: Float) {
         val g = 0.88f * a.pow(0.6f)
-        for (i in x.indices) {
+        each(x) { i ->
             val d = 48 + 190 * (1 - cos(i * (TAU / RATE) * 0.35)).toFloat(); val k = d.toInt(); val t = d - k
             y[i] = x[i] - if (i > k) g * (y[i - k] * (1 - t) + y[i - k - 1] * t) else 0f
         }
     }
 
     private fun nervous(x: FloatArray, y: FloatArray, a: Float) {
-        for (i in x.indices) {
+        each(x) { i ->
             val t = i * (TAU / RATE); val w = sin(8 * t + 1.5 * sin(1.7 * t)).toFloat()
             val d = 95 * a * (1 + w); val k = ceil(d).toInt()
             y[i] = at(x, i - k, k - d) * (1 - 0.7f * a * (0.5f + 0.5f * w))
