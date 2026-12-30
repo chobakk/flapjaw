@@ -25,6 +25,12 @@ class CastTest {
         val (who, _) = c.sort(2); for (r in 0 until 7) assertEquals(1, who.indices.filter { c.pieces.run[it] == r }.map { who[it] }.toSet().size)
     }
 
+    @Test fun twoTheEarTookForOne() {
+        fun lone(vararg says: Triple<Int, Int, Int>) = castOf(says.toList()).pieces.let { p -> Cast(p, IntArray(p.size), emptyList(), null, FloatArray(p.size)) }
+        val c = lone(Triple(0, 0, 4000), Triple(1, 5000, 9000), Triple(0, 10_000, 13_000)); val (who, n) = c.sort(0); assertEquals(2, n); assertEquals(listOf(true, false, true), listOf(0, 25, who.size - 1).map { who[it] == who[0] }); assertEquals("if the player says so", 1, people(c, 1))
+        assertEquals("really one", 1, people(lone(Triple(0, 0, 4000), Triple(0, 5000, 9000)), 0)); assertEquals("a cough is nobody", 1, people(lone(Triple(0, 0, 9000), Triple(1, 10_000, 11_000)), 0))
+    }
+
     @Test fun aCrowdSharesTheRolesThereAre() { val c = castOf(List(8) { Triple(it, it * 3000, it * 3000 + 2500) }); assertEquals(MAX_ROLES, people(c, 0)); assertEquals(8, people(c, 8)) }
 
     @Test fun whatIsSeenDecidesBetweenAlikeVoices() {
