@@ -2,7 +2,7 @@
 
 A dubbing party game for Android. Watch a short film with no sound, give the characters your worst voices, watch it together and vote for the best one. 1 to 8 players, on one phone or on several phones on the same Wi-Fi or hotspot. No internet, no account, no ads.
 
-Players can dub **their own videos** too: pick one, and the phone finds the best scenes, tells the people apart, takes out their voices and makes a film to play, all offline.
+Players can dub **their own videos** too: pick one, and the phone finds the best scenes, tells the people apart by their voices and faces, takes out what they said and makes a film to play, all offline. That takes some minutes, and goes on while the screen is off or another app is open.
 
 After each take a needle shows how well the **timing** sat on the original line, whatever was said and however loud; the best of the round is named beside the votes. How it is measured is in `audio/Timing.kt`, and `./build.sh test TimingTest` prints what made and real speech gets.
 
@@ -37,4 +37,14 @@ On Ubuntu 24.04 with Java 21: `tools/fetch-libs.sh ~/flapjaw-libs`, then `export
 
 **Films acted in 3D** ("Nobody Lives Here", "After You", "The Terror of Fog Lane", "The Last Crispy Piece", "The Penalty", "The Perfect Heist") use the same puppets; how to make one is written at the top of `stage/Director.kt`. `tools/glview/see.sh nobody@3.9,12.6,20-21.5/8` shows moments of one. After changing a film, make the photos that lists and phones without OpenGL ES 3 show: `tools/glview/stills.sh nobody`.
 
-Fonts: Lalezar and Vazirmatn, SIL Open Font License. Voice finding for your own videos runs on the phone with pyannote segmentation 3.0 (MIT) and 3D-Speaker CAM++ (Apache 2.0), converted by `tools/voices-model.py`.
+Fonts: Lalezar and Vazirmatn, SIL Open Font License. Your own videos are worked on by these networks, on the phone only:
+
+| What for | Network | Licence |
+|---|---|---|
+| when anybody speaks | Silero VAD, pyannote segmentation 3.0 | MIT |
+| whose voice it is | 3D-Speaker CAM++; WeSpeaker ResNet152-LM, trained on VoxCeleb | Apache 2.0; CC BY 4.0 |
+| where faces are, and whose | YuNet; dlib's face network | BSD; public domain |
+| whose lips go with the sound | LR-ASD | MIT |
+| taking the voices out | BandIt v2 | Apache 2.0 (its code; its author calls the weights permissively licensed) |
+
+`tools/voices-model.py` and `tools/film-nets.py` make the files in the APK from what their authors published. ONNX Runtime 1.28.0 (MIT) runs all but the two small ones, pyannote and CAM++, which are plain Kotlin. Newer versions of it for Android report their use to Microsoft, so look before going past that one.
