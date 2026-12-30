@@ -44,6 +44,23 @@ jobs:
             build/bazaar/flapjaw.apk
             build/videos/turned.mp4
           retention-days: 3
+  # The same tests the release runs, so that it can't stumble over them
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      FLAPJAW_LIB: /home/runner/flapjaw-libs
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - uses: actions/cache@v4
+        with:
+          path: /home/runner/flapjaw-libs
+          key: libs-${{ hashFiles('tools/fetch-libs.sh', 'tools/pom-*.xml') }}
+          restore-keys: libs-
+      - run: tools/fetch-libs.sh "$FLAPJAW_LIB"
+      - run: tools/check_lang.py && ./build.sh test
   android:
     needs: build
     runs-on: ubuntu-24.04
