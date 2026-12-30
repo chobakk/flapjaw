@@ -205,3 +205,5 @@ APPENDIX: How to apply the Apache License to your work
         WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express
         or implied. See the License for the specific language governing
         permissions and limitations under the License.
+
+Changed for this game: unmix.onnx holds only the part of BandIt v2 (https://github.com/kwatcharasupat/bandit-v2) that finds speech, in another file format and with the weights stored in 16 bit instead of 32.
