@@ -220,7 +220,8 @@ def films(p):
     for name in ('nobody', 'lift'):  # one acted in 3D, one made of paper
         p.press(lambda n: n.desc.startswith(T('scenes.%s.title' % name)), scroll=True, what='the film ' + name); p.see(T('editor.watch')); p.shot('film-' + name)
         p.press(T('editor.watch')); p.see(T('editor.stop'), 40); time.sleep(4); p.shot('film-running-' + name)
-        p.press(T('editor.stop'))
+        hit = p.find(p.nodes(), T('editor.stop'))
+        if hit: p.tap(hit[0].x, hit[0].y)
         p.see(T('editor.watch'), 90); p.back(); p.see(T('own.title'), scroll=True)  # on a slow machine the film may just have ended, and the tap starts it again: then until its end
     p.home()
 
@@ -378,11 +379,11 @@ def record(p, who, tag):
         nodes = p.nodes(); go = [w for w in who if p.find(nodes, T('gate.go', w))]
         if go: p.shot(tag + 'gate') if turn == 0 else None; p.press(T('gate.go', go[0]))
         elif p.find(nodes, T('premiere.go')): return p.say('%d parts recorded' % turn)
-        p.see(T('card.watch'), 20)
+        go = lambda n: n.text in (T('card.record.now'), T('card.record')); p.see(go, 20, 'the role')  # the film is watched only once a round
         if turn == 0: p.shot(tag + 'role')
         if turn == 0 and not tag:
             p.press(T('card.watch')); time.sleep(3); p.loud(True, 'the film before recording'); p.shot('watch'); p.press(T('tape.skip'))
-        else: p.press(T('card.record.now'))
+        else: p.press(go, what='recording')
         time.sleep(1)
         if turn == 0 and p.sh('dumpsys package %s | grep "RECORD_AUDIO: granted=true"' % APP) == '': p.press(T('mic.allow')); p.allow()
         if turn == 0: p.shot(tag + 'count')
