@@ -21,6 +21,8 @@ class HostSession(gear: Gear, private val hub: Hub?, rnd: Random = Random.Defaul
     private inner class Peer(val id: Int) {
         @Volatile var device = ""
         val backlog = AtomicInteger()
+        /** A little more than the phone allows itself: Wi-Fi delivers in lumps. [missed]: throws in a row that were too many. */
+        val arm = Arm(8f); var missed = 0
         val sent = HashSet<Int>()
         val got = HashSet<Int>()
         /** Films it asked for; each is sent once per line. */
@@ -112,6 +114,9 @@ class HostSession(gear: Gear, private val hub: Hub?, rnd: Random = Random.Defaul
         return true
     }
 
+    /** To everyone, also to who threw it: the count is the host's. */
+    override fun pass(t: Toss) { hub?.pass(guests().map { it.id }, write(t).put("roses", tossed.first).put("tomatoes", tossed.second)) }
+
     override fun leave() {
         if (over) return
         hub?.end(JSONObject().put("t", "bye").put("why", "left"))
@@ -124,6 +129,9 @@ class HostSession(gear: Gear, private val hub: Hub?, rnd: Random = Random.Defaul
     override fun onJson(peer: Int, o: JSONObject) {
         val p = peers.getOrPut(peer) { Peer(peer) }
         if (o.getString("t") == "blob") { if (p.device.isNotEmpty()) p.inbox.head(o); return }
+        // Too many throws end here, on their own phone's thread; a phone of ours never sends that many
+        if (o.getString("t") == "toss" && !p.arm.throws()) { if (++p.missed > 500) hub?.drop(peer); return }
+        p.missed = 0
         // Someone who floods the main thread gets thrown out instead.
         if (p.backlog.incrementAndGet() > 300) { hub?.drop(peer); return }
         ui { p.backlog.decrementAndGet(); try { heard(p, o) } catch (_: JSONException) { hub?.drop(peer) } }
@@ -156,6 +164,7 @@ class HostSession(gear: Gear, private val hub: Hub?, rnd: Random = Random.Defaul
             "chat" -> change { chat(dev, o.getInt("id"), o.getString("text")) }
             "mini" -> change { mini(dev, o.getInt("id"), o.getString("move")) }
             "vote" -> change { vote(dev, o.getInt("id"), o.getInt("part")) }
+            "toss" -> read(o).let { if (showing && o.getInt("n") == state.playCount && state.player(it.by)?.device == dev) { count(it); pass(it); onToss?.invoke(it) } }
             "giveUp" -> change { giveUp(dev, o.getInt("part")) }
             "got" -> { o.getInt("part").let { if (state.part(it) != null) p.got += it }; showWhenReady() }
             "clip" -> sendClip(p, o.getString("id"))

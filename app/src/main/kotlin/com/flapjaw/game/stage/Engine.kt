@@ -243,6 +243,9 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
         best?.poke(); return best != null
     }
 
+    /** Something hit the cinema's screen above the cast: one of them gets a fright from a tomato, or jumps for a rose. [x]: where, 0..1 from the left. */
+    fun startle(x: Float, rose: Boolean) { if (now.calm || cast.isEmpty()) return; val a = cast.sortedBy { it.x.x }[(x * cast.size).toInt().coerceIn(0, cast.size - 1)]; if (rose) a.leap(3.2f) else a.poke() }
+
     fun burst(b: Burst) {
         if (now.calm) return
         // Never more than two bright flashes a second: some people can't bear them

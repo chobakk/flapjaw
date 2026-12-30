@@ -26,6 +26,13 @@ interface Session {
     /** votedPart must belong to someone else. */
     fun vote(playerId: Int, votedPart: Int)
 
+    /** Throws something at the film that runs for everyone. False when there is none, or when this phone has just thrown a lot. */
+    fun toss(t: Toss): Boolean
+    /** Roses and tomatoes thrown at the film that was put on last, by everybody. */
+    val tossed: Pair<Int, Int>
+    /** Hears each throw that is counted, those of the other phones above all. */
+    var onToss: ((Toss) -> Unit)?
+
     // Host only; ignored for guests
     fun setRules(rules: Rules)
     /** From LOBBY: casts round 1. From RESULTS: next round or FINAL. From FINAL: back to LOBBY. */

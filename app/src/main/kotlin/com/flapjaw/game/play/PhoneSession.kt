@@ -5,6 +5,7 @@ import android.os.Looper
 import com.flapjaw.game.audio.Codec
 import com.flapjaw.game.audio.msToSamples
 import com.flapjaw.game.model.*
+import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -32,6 +33,12 @@ val Session.address: String get() = (this as? HostSession)?.address.orEmpty()
 internal const val PROTOCOL = 2
 internal const val MAX_VOICE = 6L shl 20
 
+/** How fast one phone may throw: [most] at once, then three a second. Any thread. */
+internal class Arm(private val most: Float) {
+    private var left = most; private var at = System.nanoTime()
+    @Synchronized fun throws(): Boolean { val now = System.nanoTime(); left = minOf(most, left + (now - at) / 1e9f * 3); at = now; if (left < 1) return false; left--; return true }
+}
+
 /** What host and guest have in common: listeners, finished voices, clips and the hop between threads. */
 abstract class PhoneSession(internal val gear: Gear) : Session {
     override val device get() = gear.device
@@ -52,6 +59,21 @@ abstract class PhoneSession(internal val gear: Gear) : Session {
     internal fun ui(f: () -> Unit) { main.post { if (!over) f() } }
     /** Encoding, decoding and files, one after the other, away from the main thread. */
     internal fun work(f: () -> Unit) { if (!over) runCatching { worker.execute(f) } }
+
+    // ---- throwing things at the film ----
+    private val arm = Arm(5f); private var counted = 0 to 0; private var countedAt = 0 to 0
+    override var onToss: ((Toss) -> Unit)? = null
+    /** Counts are of one showing of a film, so the next one starts at nothing. */
+    override val tossed get() = if (countedAt == state.round to state.playCount) counted else 0 to 0
+    internal fun count(c: Pair<Int, Int>) { counted = c; countedAt = state.round to state.playCount }
+    internal fun count(t: Toss) = count(tossed.let { (r, m) -> if (t.rose) r + 1 to m else r to m + 1 })
+    internal val showing get() = state.phase == Phase.PREMIERE && state.playCount > 0
+    override fun toss(t: Toss): Boolean { if (!showing || localPlayers.none { it.id == t.by } || !arm.throws()) return false; count(t); pass(t); return true }
+    /** Sends a throw that was just counted on its way. */
+    internal abstract fun pass(t: Toss)
+    /** The place travels in thousandths, [n] is the showing it was meant for. */
+    internal fun write(t: Toss): JSONObject = JSONObject().put("t", "toss").put("id", t.by).put("rose", t.rose).put("x", (t.x * 1000).toInt()).put("y", (t.y * 1000).toInt()).put("n", state.playCount)
+    internal fun read(o: JSONObject) = Toss(o.getInt("id"), o.getBoolean("rose"), o.getInt("x").coerceIn(0, 1000) / 1000f, o.getInt("y").coerceIn(0, 1000) / 1000f)
 
     override fun performance(partId: Int) = takes[partId]
     override fun clip(id: String): Clip? = clips[id] ?: gear.clip(id)?.also { clips[id] = it }

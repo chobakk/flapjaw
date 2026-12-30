@@ -177,7 +177,7 @@ object Sfx {
     enum class Kind(internal val takes: Int, internal val climbs: Boolean, internal val over: Int, internal val print: (Props, Int) -> ShortArray) {
         TAP(3, false, 0, Props::tap), BACK(1, false, 0, { p, _ -> p.back() }), TOGGLE(1, false, 0, { p, _ -> p.toggle() }), TICK(3, true, 300, Props::tick),
         WHOOSH(1, false, 0, { p, _ -> p.whoosh() }), SQUEAK(4, false, 0, Props::squeak), STAMP(1, false, 300, { p, _ -> p.stamp() }), SCORE(6, true, 0, Props::score),
-        POP(1, false, 300, { p, _ -> p.pop() }), FLASH(1, false, 0, { p, _ -> p.flash() }), CURTAIN(1, false, 1500, { p, _ -> p.curtain() }),
+        POP(1, false, 300, { p, _ -> p.pop() }), FLASH(1, false, 0, { p, _ -> p.flash() }), SPLAT(3, false, 0, Props::splat), PETALS(2, false, 0, Props::petals), CURTAIN(1, false, 1500, { p, _ -> p.curtain() }),
         FANFARE(1, false, 2000, { p, _ -> p.fanfare() }), DRUMROLL(1, false, 2600, { p, _ -> p.drumroll() }), APPLAUSE(1, false, 3500, { p, _ -> p.applause() });
         internal val ids = java.util.concurrent.atomic.AtomicIntegerArray(takes); internal var take = 0; internal var last = -9999L
     }
@@ -210,12 +210,12 @@ object Sfx {
     }.array()
 
     /** Main thread only. Sounds overlap; a long one is not cut off by taps. */
-    fun play(k: Kind) {
+    fun play(k: Kind, volume: Float = 1f) {
         val p = pool; if (!on || mute || away || p == null) return
         val now = SystemClock.uptimeMillis()
         k.take = if (k.climbs) { if (now - k.last < 1200) min(k.take + 1, k.takes - 1) else 0 } else (k.take + 1 + kotlin.random.Random.nextInt(max(1, k.takes - 1))) % k.takes
         k.last = now
-        val s = p.play(k.ids.get(k.take), 1f, 1f, if (k.over > 0) 2 else 1, 0, 1f)
+        val s = p.play(k.ids.get(k.take), volume, volume, if (k.over > 0) 2 else 1, 0, 1f)
         if (s != 0) { live[spin++ % live.size] = s; if (k.over > 0) Music.low(k.over) }
     }
     /** Stops everything at once, and keeps quiet as long as the microphone is open ([mic]). */

@@ -251,6 +251,8 @@ class Balcony(ctx: Context, private val cast: List<Player>, val jaws: FloatArray
     private val u = ctx.dp(1).toFloat(); private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val moves = ctx.moves(); private var cloth: Shader? = null; private var brass: Shader? = null
     private val words = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.bold(ctx); textSize = 14 * resources.displayMetrics.scaledDensity; color = C.INK }
     private val ledge = maxOf(30 * u, words.textSize * 2f); private val spoke = LongArray(cast.size); private val up = FloatArray(cast.size) { 1f }
+    /** Something flew at the screen above, [x] 0..1 from the left: whoever sits there starts up. */
+    fun startle(x: Float) { if (up.isNotEmpty() && moves) (x * up.size).toInt().coerceIn(0, up.size - 1).let { up[if (layoutDirection == LAYOUT_DIRECTION_RTL) up.size - 1 - it else it] = 1.25f } }
     init { contentDescription = cast.joinToString { it.name }; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES }
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         cloth = LinearGradient(0f, h - ledge, 0f, h.toFloat(), C.TOMATO, 0xFF5A0C1C.toInt(), Shader.TileMode.CLAMP); brass = LinearGradient(0f, h - ledge - 2 * u, 0f, h - ledge + 3 * u, BRASS, null, Shader.TileMode.CLAMP)

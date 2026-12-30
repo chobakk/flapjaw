@@ -20,6 +20,9 @@ private const val CHUNK = 32 * 1024
 private const val PING_MS = 3_000L
 /** Nothing heard for this long, not even a ping: the other side is gone. */
 private const val SILENCE_MS = 10_000
+/** How long a [Pipe.pass] may wait, and how many of them. */
+private const val FRESH_NS = 800_000_000L
+private const val PASSING = 16
 private const val JSON: Byte = 1
 private const val BLOB: Byte = 2
 
@@ -40,6 +43,8 @@ class Pipe(private val socket: Socket, private val onJson: (JSONObject) -> Unit,
     /** The last snapshot of the room that was put in [news]. */
     private var snapshot: ByteArray? = null
     private val jobs = ArrayDeque<Job>()
+    private class Passing(val frame: ByteArray, val at: Long)
+    private val passing = ArrayDeque<Passing>()
     private var nextJob = 1
     private var finishing = false
     @Volatile private var closed = false
@@ -58,6 +63,9 @@ class Pipe(private val socket: Socket, private val onJson: (JSONObject) -> Unit,
         news.add(f); lock.notify()
     }
     fun send(b: Blob) = synchronized(lock) { if (!finishing) { jobs.add(Job(nextJob++, b)); lock.notify() } }
+
+    /** Something of the moment: goes after all news, and not at all when the line is behind. */
+    fun pass(o: JSONObject) = synchronized(lock) { if (!finishing && passing.size < PASSING) { passing.add(Passing(encode(o), System.nanoTime())); lock.notify() } }
 
     /** Send the news that is waiting (not the blobs), then close. */
     fun finish() = synchronized(lock) { finishing = true; lock.notify() }
@@ -89,9 +97,10 @@ class Pipe(private val socket: Socket, private val onJson: (JSONObject) -> Unit,
             while (!closed) {
                 var frame: ByteArray? = null; var job: Job? = null; var last = false
                 synchronized(lock) {
-                    if (news.isEmpty() && jobs.isEmpty() && !finishing) lock.wait(PING_MS)
+                    if (news.isEmpty() && passing.isEmpty() && jobs.isEmpty() && !finishing) lock.wait(PING_MS)
                     frame = news.removeFirstOrNull()
                     last = frame == null && finishing
+                    while (frame == null && !last && passing.isNotEmpty()) passing.removeFirst().let { if (System.nanoTime() - it.at < FRESH_NS) frame = it.frame }
                     if (frame == null && !last) job = jobs.removeFirstOrNull()
                 }
                 val f = frame; val j = job

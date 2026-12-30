@@ -73,6 +73,13 @@ internal class Props {
     /** Two clicks of a shutter, the puff of the lamp and the whine of it loading again. */
     fun flash() = Band(1000).apply { knock(out, 0.9f, 0.004f, 3600f); knock(out, 0.7f, 0.006f, 1800f, s(0.07f)); hiss(0.005f, 0.24f, 5200f, 1800f, 0.45f, 0f); sweep(0.14f, 0.75f, 2400f, 6200f, 0.022f, Inst.PURE) }.print(13000f, 0.16f, 0.5f, 12, 7200)
 
+    /** A ripe tomato against a cinema screen: a slap, the wet inside, and drops that follow. */
+    fun splat(take: Int) = Band(620).apply { val d = floatArrayOf(1f, 1.14f, 0.88f)[take]; knock(out, 0.9f, 0.012f, 520f * d, seed = take + 20); pop(0f, 0.35f, 170f * d); hiss(0.004f, 0.17f, 1500f * d, 380f, 0.75f, 0.15f); hiss(0.03f, 0.22f, 700f * d, 260f, 0.4f, 0.35f)
+        for (i in 0..5) { val u = rnd(i + 40 * take + 600); pop(0.1f + 0.05f * i + 0.04f * u, 0.16f - 0.02f * i, (420f + 500 * u) * d) } }.print(9000f, 0.1f, 0.35f, 24)
+
+    /** A rose on the boards: leaves rustle, and a small glint. */
+    fun petals(take: Int) = Band(700).apply { hiss(0f, 0.16f, 2600f, 4300f, 0.4f, 0.2f, true); hiss(0.1f, 0.2f, 3600f, 2200f, 0.25f, 0.2f, true); knock(out, 0.25f, 0.006f, 700f, s(0.03f)); val f = Orchestra.hz(floatArrayOf(88f, 91f)[take]); ping(out, s(0.05f), f, 0.16f, 0.3f); ping(out, s(0.12f), f * 1.4983f, 0.1f, 0.3f) }.print(6500f, 0.14f, 0.5f, 48)
+
     /** A little brass bell for every point; in a row they climb a scale. */
     fun score(take: Int) = Band(700).apply { val f = Orchestra.hz(floatArrayOf(86f, 89f, 91f, 93f, 96f, 98f)[take]); ping(out, 0, f, 0.5f, 0.55f); ping(out, 0, f * 2.76f, 0.2f, 0.22f); ping(out, 0, f * 5.4f, 0.07f, 0.1f); ping(out, s(0.055f), f * 1.4983f, 0.35f, 0.5f); knock(out, 0.12f, 0.002f, 5200f) }.print(5000f, 0.16f, 0.7f, 12, 4800)
 

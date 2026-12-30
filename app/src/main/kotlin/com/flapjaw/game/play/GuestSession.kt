@@ -91,6 +91,7 @@ class GuestSession(gear: Gear, private val patience: Long = 300_000_000_000L, pr
         when (o.getString("t")) {
             "state" -> { val s = RoomJson.read(o.getJSONObject("s")); seen = s; ui { show(s) } }
             "blob" -> inbox.head(o)
+            "toss" -> { val t = read(o); val n = o.getInt("n"); val c = o.getInt("roses") to o.getInt("tomatoes"); ui { if (showing && n == state.playCount) { count(c); onToss?.invoke(t) } } }
             "bye" -> ui { end(when (o.optString("why")) { "left" -> "play.hostLeft"; "full" -> "play.full"; "version" -> "play.version"; else -> "play.noConnection" }) }
         }
     }
@@ -176,6 +177,8 @@ class GuestSession(gear: Gear, private val patience: Long = 300_000_000_000L, pr
             }
         }
     }
+
+    override fun pass(t: Toss) { pipe?.pass(write(t)) }
 
     // The host decides these.
     override fun setRules(rules: Rules) {}

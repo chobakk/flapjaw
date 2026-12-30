@@ -97,6 +97,9 @@ class World(private val act: MainActivity) {
     /** Fires once over the page's show, with its noise; only the noise where nothing may move. */
     fun burst(b: Burst) { Sfx.play(when (b) { Burst.FLASH -> Sfx.Kind.FLASH; Burst.APPLAUSE -> Sfx.Kind.APPLAUSE; else -> Sfx.Kind.POP }); if (moves) gl?.later { burst(b) } }
 
+    /** The cast below the film sees something fly at it, [x] 0..1 from the left of the picture. */
+    fun startle(x: Float, rose: Boolean) { if (now?.calm == false) gl?.later { startle(x, rose) } }
+
     /** The microphone listens: a poked puppet would shake the phone into the recording. */
     private var mic = false
     /** The studio's red lamp. */
