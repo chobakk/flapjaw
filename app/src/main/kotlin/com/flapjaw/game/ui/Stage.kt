@@ -40,7 +40,7 @@ class StageView(ctx: Context) : FrameLayout(ctx) {
         still(0)
     }
     /** Fills all the room there is instead of 4:3, for films that can. */
-    var wide = false; set(on) { field = on && (pic as? StagePicture)?.wide == true; requestLayout() }
+    var wide = false; set(on) { field = on && (clip?.kind == ClipKind.VIDEO || (pic as? StagePicture)?.wide == true); requestLayout() }
     fun still(tMs: Int, focusRole: Int = -1) { clock = null; pic?.show(tMs, false, null, focusRole) }
     /** mouths(role, tMs) gives mouth opening 0..1; leave null to follow the cues. */
     fun run(focusRole: Int = -1, mouths: ((Int, Int) -> Float)? = null, clock: () -> Int) {
