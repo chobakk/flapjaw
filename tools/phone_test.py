@@ -7,7 +7,7 @@ Pictures and the phone's log go to build/phone. Extra options:
     --fresh         wipe the app's data first (this deletes the clips and settings on that phone!)
     --video a.mp4   also make a clip from this video through the phone's file picker
     --bazaar        the APK is the one for the Cafe Bazaar store
-    --only game     run just some parts: home,settings,films,video,room,game,versus,shop
+    --only game     run just some parts: home,sound,settings,video,own,films,room,game,versus,shop
 """
 import argparse, json, os, re, subprocess, sys, time
 import xml.etree.ElementTree as ET
@@ -35,7 +35,7 @@ class Node:
     def __init__(self, e):
         self.text, self.desc, self.kind = e.get('text', ''), e.get('content-desc', ''), e.get('class', '')
         self.pkg, self.on, self.checked = e.get('package', ''), e.get('enabled') == 'true', e.get('checked') == 'true'
-        self.id = e.get('resource-id', '')
+        self.id, self.rolls = e.get('resource-id', ''), e.get('scrollable') == 'true'
         self.l, self.t, self.r, self.b = map(int, re.findall(r'-?\d+', e.get('bounds', '[0,0][0,0]')))
         self.x, self.y = (self.l + self.r) // 2, (self.t + self.b) // 2
 
@@ -43,7 +43,7 @@ class Node:
 class Phone:
     def __init__(self, serial, out):
         self.base = ['adb'] + (['-s', serial] if serial else [])
-        self.out, self.n, self.began = out, 0, time.time()
+        self.out, self.n, self.began, self.list, self.told = out, 0, time.time(), None, set()
         os.makedirs(out, exist_ok=True)
         self.api = int(self.sh('getprop ro.build.version.sdk'))
         self.w, self.h = map(int, re.findall(r'(\d+)x(\d+)', self.sh('wm size'))[-1])
@@ -64,7 +64,9 @@ class Phone:
             last = self.sh('rm -f /data/local/tmp/ui.xml; uiautomator dump /data/local/tmp/ui.xml')
             xml = self.sh('cat /data/local/tmp/ui.xml')
             if xml.startswith('<?xml'):
-                try: return [Node(e) for e in ET.fromstring(xml).iter('node')]
+                try:
+                    all_ = [Node(e) for e in ET.fromstring(xml).iter('node')]
+                    self.list = max((n for n in all_ if n.rolls and n.b > n.t), key=lambda n: n.b - n.t, default=None); return all_
                 except ET.ParseError as e: last = str(e)
             time.sleep(0.5)
         self.health()
@@ -73,6 +75,9 @@ class Phone:
     def health(self):
         log = self.adb('logcat', '-d', '-v', 'time', '-b', 'main,system,crash', check=False, timeout=60).decode('utf-8', 'replace')
         lines = log.splitlines()
+        for l in lines:
+            if ' 3D' in l and 'lapjaw' in l and l not in self.told: self.told.add(l); self.say('phone: ' + l[l.index('/') + 1:])
+            if 'GL error' in l and 'lapjaw' in l: raise Broken(l)
         for i, l in enumerate(lines):
             if ('FATAL EXCEPTION' in l and any(APP in x for x in lines[i:i + 4])) or ('ANR in ' + APP) in l or ('Fatal signal' in l and 'flapjaw' in l) or '>>> ' + APP + ' <<<' in l:
                 raise Broken('the app broke:\n' + '\n'.join(lines[i:i + 45]))
@@ -80,6 +85,9 @@ class Phone:
             if self.pid(): return
             time.sleep(1)
         raise Broken('the app is not running')
+
+    def memory(self):
+        m = self.sh('dumpsys meminfo ' + APP); self.say('memory in KB: ' + ', '.join('%s %s' % x for x in re.findall(r'^ *(Java Heap|Native Heap|Graphics|GL mtrack|TOTAL PSS|TOTAL):? +(\d+)', m, re.M)))
 
     def pid(self): return self.sh('pidof ' + APP)
 
@@ -94,8 +102,9 @@ class Phone:
     def tap(self, x, y): self.sh('input tap %d %d' % (x, y)); time.sleep(0.35)
     def back(self): self.sh('input keyevent 4'); time.sleep(0.5)
     def swipe(self, down=True, inner=False):
-        # Near the edge, where no slider can catch it; some lists start further in
-        a, b, x = self.h * 7 // 10, self.h * 3 // 10, self.w * 7 // 100 if inner else self.w // 30
+        # Near the edge, where no slider can catch it; some lists start further in. On a small phone the list ends above the lower buttons
+        t, b = (self.list.t, self.list.b) if self.list else (0, self.h); edge = (b - t) // 10
+        a = min(self.h * 7 // 10, b - edge); b = max(a - self.h * 4 // 10, t + edge); x = self.w * 7 // 100 if inner else self.w // 30
         self.sh('input swipe %d %d %d %d 400' % (x, a if down else b, x, b if down else a)); time.sleep(0.6)
 
     @staticmethod
@@ -134,7 +143,7 @@ class Phone:
         if self.keyboard(): self.back()
 
     def start(self):
-        self.sh('am start -W -n %s/com.flapjaw.game.MainActivity' % APP); fa = T('home.play', code='fa')
+        took = re.findall(r'TotalTime: (\d+)', self.sh('am start -W -n %s/com.flapjaw.game.MainActivity' % APP)); self.say('first picture after %s ms' % ' '.join(took)); fa = T('home.play', code='fa')
         if self.see(lambda n: n.text in (T('home.play'), fa), 40, 'the first screen').text == fa:
             self.shot('first-open'); self.press(T('home.settings', code='fa')); self.press('فارسی'); self.press('English'); self.see(T('lang.save')); self.home()
 
@@ -167,7 +176,12 @@ class Phone:
 # ---- parts ----
 
 def home(p):
-    p.start(); p.shot('home')
+    p.shot('home')
+    if int(p.sh('getprop ro.opengles.version') or 0) >= 0x30000:
+        end = time.time() + 60
+        while not any('3D on:' in l for l in p.told):
+            if time.time() > end or any('no 3D' in l for l in p.told): raise Broken('the 3D theatre is not on')
+            time.sleep(1); p.health()
     p.press(T('home.how')); p.see(T('how.ok')); p.shot('how-to'); p.press(T('how.ok')); p.see(T('home.play'))
 
 
@@ -247,6 +261,13 @@ def video(p, path):
     p.press(T('rules.change'), scroll=True); p.see(T('own.title'), scroll=True); p.see('Test film', scroll=True); p.shot('rules-with-own-film'); p.press(T('ok')); p.see(T('lobby.start')); p.home()
 
 
+def own(p):
+    """A whole game with the film that the part before made."""
+    who = ['Mira', 'Jonas']
+    p.press(T('home.clips')); p.press(lambda n: n.desc.startswith('Test film') or n.text == 'Test film', scroll=True, what='the own film'); p.press(T('own.play_film'), scroll=True); p.see(T('lobby.who')); names(p, who, False)
+    play(p, who, 'own-', True); p.home()
+
+
 def room(p):
     """Opening a room, and everything in the waiting room that one phone can show."""
     p.press(T('home.join')); p.see(T('join.go')); p.shot('join'); p.home()
@@ -279,8 +300,9 @@ def changes(p):
         p.see(T('lobby.room'), what='the room after ' + name + ' was undone')
 
 
-def names(p, who):
-    p.press(T('home.play')); p.see(T('lobby.who'))
+def names(p, who, go=True):
+    if go: p.press(T('home.play'))
+    p.see(T('lobby.who'))
     there = [w for w in who if p.has(w)]
     for w in who:
         if w in there: continue
@@ -299,7 +321,7 @@ def rules(p, film, versus=False):
     p.press(T('ok')); p.see(T('lobby.start'))
 
 
-def play(p, who, tag=''):
+def play(p, who, tag='', keep=False):
     p.press(T('lobby.start')); p.see(T('cast.go'), 20); p.shot(tag + 'cast'); p.press(T('cast.go'))
     record(p, who, tag)
     p.shot(tag + 'premiere'); first = True
@@ -316,20 +338,20 @@ def play(p, who, tag=''):
         if first and not tag: p.see(lambda n: n.text in (T('premiere.vote'), T('premiere.next')), 60, 'the end of the film')
         else: p.press(T('cinema.skip'))
         p.see(lambda n: n.text in (T('premiere.vote'), T('premiere.next')), 20, 'what comes after the film'); p.shot(tag + 'credits')
-        if first and not tag: save(p)
+        if first and (keep or not tag): save(p, tag)
         first = False
         if not p.has(T('premiere.next')): break
     p.press(T('premiere.vote')); vote(p, who, tag)
     p.see(T('results.final'), 20); time.sleep(4); p.shot(tag + 'results'); p.press(T('results.final')); p.see(T('final.again'), 20); time.sleep(1); p.shot(tag + 'final')
 
 
-def save(p):
+def save(p, tag=''):
     """The finished film goes to the gallery, and can be sent on from there."""
     p.press(T('save.do'), scroll=True)
-    if p.api < 29: p.allow()
-    p.see(T('save.share'), 400, scroll=True); p.shot('saved'); files = p.sh('ls -l /sdcard/Movies/Ververoo/'); p.say('gallery: ' + files)
+    if p.api < 29 and 'WRITE_EXTERNAL_STORAGE: granted=true' not in p.sh('dumpsys package ' + APP): p.allow()
+    p.see(T('save.share'), 400, scroll=True); p.shot(tag + 'saved'); files = p.sh('ls -l /sdcard/Movies/Ververoo/'); p.say('gallery: ' + files)
     if '.mp4' not in files: raise Broken('no video in the gallery')
-    p.press(T('save.share'), scroll=True); p.see(lambda n: APP not in n.pkg and n.text, 30, 'the share sheet'); time.sleep(1); p.shot('save-share'); p.back()
+    p.press(T('save.share'), scroll=True); p.see(lambda n: APP not in n.pkg and n.text, 30, 'the share sheet'); time.sleep(1); p.shot(tag + 'save-share'); p.back()
     if not p.has(T('save.share')): p.back()
 
 
@@ -374,13 +396,13 @@ def vote(p, who, tag):
 
 def game(p):
     who = ['Mira', 'Jonas', 'Tilly']
-    names(p, who); rules(p, T('scenes.lift.title')); play(p, who)
+    names(p, who); rules(p, T('scenes.nobody.title')); play(p, who)  # acted in 3D
     p.press(T('final.watch'), scroll=True); time.sleep(6); p.shot('replay'); p.press(T('cinema.skip'), 30); p.see(T('premiere.again')); p.back(); p.see(T('final.again')); p.home()
 
 
 def versus(p):
     who = ['Mira', 'Jonas', 'Tilly']
-    names(p, who); rules(p, T('scenes.after.title'), True); play(p, who, 'versus-'); p.press(T('final.again')); p.see(T('lobby.start')); p.home()
+    names(p, who); rules(p, T('scenes.lift.title'), True); play(p, who, 'versus-'); p.press(T('final.again')); p.see(T('lobby.start')); p.home()
 
 
 def shop(p):
@@ -399,12 +421,12 @@ def main():
     p.sh('input keyevent 224'); p.sh('wm dismiss-keyguard'); p.adb('logcat', '-c', check=False)
     p.sh('am force-stop ' + APP)
     parts = [('home', home), ('sound', sound), ('settings', settings), ('films', films), ('room', room), ('game', game), ('versus', versus)] + ([('shop', shop)] if BAZAAR else [])
-    if o.video: parts.insert(3, ('video', lambda q: video(q, o.video)))
+    if o.video: parts[3:3] = [('video', lambda q: video(q, o.video)), ('own', own)]
     bad = []
     for name, part in parts:
         if o.only and name not in o.only.split(','): continue
         p.say('== ' + name)
-        try: p.start(); part(p); p.health(); p.say('PASS ' + name)
+        try: p.start(); part(p); p.health(); p.memory(); p.say('PASS ' + name)
         except (Broken, subprocess.TimeoutExpired, IndexError) as e:
             bad.append(name); p.say('FAIL %s: %s' % (name, e))
             try: p.shot('failed-' + name)

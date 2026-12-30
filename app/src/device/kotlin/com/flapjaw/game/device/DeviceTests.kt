@@ -57,6 +57,7 @@ class DeviceTests : Instrumentation() {
         check("own", ::own)
         check("video", ::video); check("movie", ::movie); check("pack", ::pack); check("sessions", ::sessions)
         check("frames.plain") { frames(null) }
+        check("acted", ::acted)
         for (id in SceneBook.scenes.map { it.clip.id }) check("frames.$id") { frames(id) }
         check("importLong", ::importLong); check("memory", ::memory); check("voices", ::voices); check("scout", ::scout)
         say("RESULT passed $passed, failed ${failed.size} $failed")
@@ -182,6 +183,9 @@ class DeviceTests : Instrumentation() {
         val c = SceneBook.scenes[0].clip; val (_, t) = timed { Bed.of(app, c) }; say("  bed from the file cache: $t ms")
     }
 
+    /** Old Android leaves the time in that a video file says to skip, so all its pictures come this much later: for the game, its player and its cutting alike. */
+    private fun lead(name: String): Int { val x = android.media.MediaExtractor(); try { x.setDataSource(asset(name).path); val i = (0 until x.trackCount).first { x.getTrackFormat(it).getString("mime")!!.startsWith("video/") }; x.selectTrack(i); return (x.sampleTime / 1000).toInt() } finally { x.release() } }
+
     private fun asset(name: String): File { val f = File(app.cacheDir, name); if (!f.exists()) context.assets.open(name).use { i -> f.outputStream().use { i.copyTo(it) } }; return f }
 
     /** Start of the first beep at or after [fromMs], in ms. */
@@ -242,7 +246,7 @@ class DeviceTests : Instrumentation() {
             var far = 0f; val (made, u) = timed { peak { OwnVideo.make(act, uri, info, s.fromMs..s.toMs, name) { must(it >= far - 0.01f) { "progress goes back from $far to $it" }; far = it } } }; val c = made.first
             say("  own $name: film '${c.title}' in $u ms, peak heap ${made.second} MB, ${c.roles.map { "${it.name}: ${it.cues.size}" }}")
             must(c.title.isNotEmpty() && c.roles.isNotEmpty() && c.roles.all { it.name.isNotEmpty() && it.cues.isNotEmpty() }) { "$name: can't be played" }; near("$name: length", c.lengthMs, s.toMs - s.fromMs, 0); near("$name: sound", Bed.of(app, c).size, msToSamples(c.lengthMs), 0)
-            if (name == "talk.mp4") { must(s.people > 0 && c.roles.size == s.people) { "$name: ${s.people} people, ${c.roles.size} roles" }; near("$name: start on the cut", s.fromMs, 10_000, 40) }
+            if (name == "talk.mp4") { must(s.people > 0 && c.roles.size == s.people) { "$name: ${s.people} people, ${c.roles.size} roles" }; near("$name: start on the cut", s.fromMs, 10_000 + lead(name), 40) }
             must(ClipStore.unfinished(app).isEmpty()) { "$name: leftovers" }; ClipStore.delete(app, c.id)
         }
         // Stopped halfway, nothing stays behind
@@ -406,6 +410,19 @@ class DeviceTests : Instrumentation() {
     }
 
     // ---- pictures ----
+    /** The films acted in 3D, drawn by the theatre behind the pages: something to see, and it moves. */
+    private fun acted() {
+        must(act.world.view != null) { "no 3D here" }
+        for (s in SceneBook.scenes.filter { it.javaClass.superclass?.simpleName == "Acted" }) { val c = s.clip; onStage(c) { v ->
+            val t0 = SystemClock.elapsedRealtime(); val at = IntArray(2); main { v.run { ((SystemClock.elapsedRealtime() - t0) % c.lengthMs).toInt() } }
+            until("${c.id} in 3D", 60) { must(act.world.films) { "${c.id}: the phone gave up on films in 3D" }; act.world.film?.onFirst == null && act.world.film != null }
+            val ready = SystemClock.elapsedRealtime() - t0
+            fun look(): IntArray { main { v.getLocationOnScreen(at) }; val b = uiAutomation.takeScreenshot(); return IntArray(400) { b.getPixel(at[0] + v.width * (it % 20 * 2 + 1) / 40, at[1] + v.height * (it / 20 * 2 + 1) / 40) and 0xF0F0F0 } }
+            Thread.sleep(500); val a = look(); Thread.sleep(1500); val b = look(); val moved = a.indices.count { a[it] != b[it] }; main { v.halt() }
+            say("  acted ${c.id}: in 3D after $ready ms, ${a.toSet().size} colours, $moved of 400 spots changed in 1.5 s"); must(a.toSet().size > 20 && moved > 20) { "${c.id}: no moving picture" }
+        } }
+    }
+
     /** The film on screen as in the premiere, with mouths moving: what the main thread and the renderer need for a frame. */
     private fun frames(id: String?) {
         val c = SceneBook.scene(id ?: "lift").clip; val issue = ArrayList<Double>(); val h = HandlerThread("metrics").apply { start() }; val draw = ArrayList<Double>(); val total = ArrayList<Double>(); var lost = 0
@@ -439,7 +456,7 @@ class DeviceTests : Instrumentation() {
     /** Cuts and scenes, on every kind of video there is; nobody talks in them. */
     private fun scout() {
         val cuts = Uri.fromFile(asset("cuts.mp4")).let { u -> val i = MediaKit.probe(app, u)!!; val (c, t) = timed { Scout.cuts(app, u, i) {} }; say("  cuts at ${c.toList()} in $t ms"); c }
-        near("cuts", cuts.size, 3, 0); listOf(3000, 5000, 9000).forEachIndexed { i, t -> near("cut $i", cuts[i], t, 40) }
+        near("cuts", cuts.size, 3, 0); listOf(3000, 5000, 9000).forEachIndexed { i, t -> near("cut $i", cuts[i], t + lead("cuts.mp4"), 40) }
         for (n in listOf("cuts.mp4", "turned.mp4", "hevc.mp4", "small.mp4", "long.mp4")) {
             val u = Uri.fromFile(asset(n)); val i = MediaKit.probe(app, u)!!; val begin = LinkedHashMap<Int, Long>(); val t0 = SystemClock.elapsedRealtime()
             val (l, heap) = peak { Scout.scenes(app, u, i) { s, _ -> begin.getOrPut(s) { SystemClock.elapsedRealtime() - t0 } } }

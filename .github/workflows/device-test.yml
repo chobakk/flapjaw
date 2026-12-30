@@ -47,18 +47,21 @@ jobs:
   android:
     needs: build
     runs-on: ubuntu-24.04
-    name: ${{ matrix.part }} ${{ matrix.api }}
+    name: ${{ matrix.part }} ${{ matrix.api }} ${{ matrix.only }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
           - { api: 34, phone: pixel_5, heap: 512, part: inside }
-          - { api: 34, phone: pixel_5, heap: 512, part: screen }
-          - { api: 34, phone: pixel_5, heap: 512, part: bazaar }
+          - { api: 34, phone: pixel_5, heap: 512, part: screen, only: "home,sound,settings,video,own" }
+          - { api: 34, phone: pixel_5, heap: 512, part: screen, only: "films,room,game,versus" }
+          - { api: 34, phone: pixel_5, heap: 512, part: bazaar, only: "home,sound,settings,video,own" }
+          - { api: 34, phone: pixel_5, heap: 512, part: bazaar, only: "films,room,game,versus,shop" }
           # An old, small phone with little memory
           - { api: 26, phone: Nexus 4, heap: 256, part: inside }
-          - { api: 26, phone: Nexus 4, heap: 256, part: screen }
+          - { api: 26, phone: Nexus 4, heap: 256, part: screen, only: "home,sound,settings,video,own" }
+          - { api: 26, phone: Nexus 4, heap: 256, part: screen, only: "films,room,game,versus" }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
@@ -88,19 +91,20 @@ jobs:
         if: matrix.part == 'inside'
         run: |
           adb install -r -g build/flapjaw.apk; adb install -r -g build/devicetest.apk; adb logcat -c || true
-          timeout 2400 adb shell am instrument -w com.flapjaw.game.devicetest/com.flapjaw.game.device.DeviceTests | tee inside.txt || true
+          timeout 3000 adb shell am instrument -w com.flapjaw.game.devicetest/com.flapjaw.game.device.DeviceTests | tee inside.txt || true
           mkdir -p build/phone; adb logcat -d -v time > build/phone/logcat-inside.txt; cp inside.txt build/phone/
+          echo 'What the 3D theatre says'; grep 'lapjaw.*3D\|GL error' build/phone/logcat-inside.txt | cut -c1-260 | tail -40
           echo 'What happened to the page'; adb logcat -b events -d | grep -i 'flapjaw' | grep -v 'fjtest\|binder\|sysui' | cut -c1-260 | tail -40
           grep -i 'relaunch\|config.*chang\|am_kill\|overlay' build/phone/logcat-inside.txt | cut -c1-260 | tail -30
           grep -q 'RESULT passed .* failed 0' inside.txt || { grep -n -A40 'FATAL EXCEPTION\|ANR in\|Fatal signal' build/phone/logcat-inside.txt | head -120; exit 1; }
       - name: Through the screen
         if: matrix.part == 'screen'
         run: |
-          python3 tools/phone_test.py --apk build/flapjaw.apk --fresh --video build/videos/turned.mp4
+          python3 tools/phone_test.py --apk build/flapjaw.apk --fresh --video build/videos/turned.mp4 --only ${{ matrix.only }}
       - name: The store's version, through the screen
         if: matrix.part == 'bazaar'
         run: |
-          python3 tools/phone_test.py --apk build/bazaar/flapjaw.apk --bazaar --fresh --video build/videos/turned.mp4
+          python3 tools/phone_test.py --apk build/bazaar/flapjaw.apk --bazaar --fresh --video build/videos/turned.mp4 --only ${{ matrix.only }}
       - name: Pictures as text, for readers who only get this log
         if: always()
         run: |
@@ -110,4 +114,4 @@ jobs:
           for f in sheet-*.jpg; do mogrify -quality 60 "$f"; echo "BEGIN $f"; base64 -w 4000 "$f"; echo "END $f"; done
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "phone-${{ matrix.api }}-${{ matrix.part }}", path: "build/phone/\nemulator.log" }
+        with: { name: "phone-${{ matrix.api }}-${{ matrix.part }}-${{ strategy.job-index }}", path: "build/phone/\nemulator.log" }
