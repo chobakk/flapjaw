@@ -129,7 +129,7 @@ class LiveFx(private val player: PcmPlayer, make: () -> Loop, private val onStar
                     val piece = l.render(fx, player.ahead, min(PIECE, l.size)); tell { put(piece); main.postDelayed({ if (me == turn) { busy = false; later?.let { want(it, true) } } }, 80) }
                     val all = l.render(fx); made[fx] = all; tell { put(all) }
                 }
-                if (fx.size < 2 && keep > FxRack.all.size) { Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+                if (fx.size < 2 && keep > FxRack.all.size) { Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND - 1) // from 10 on Android gives it next to nothing, and the next wish would wait for that
                     val at = FxRack.all.indexOf(fx.firstOrNull()?.fx)
                     for (k in 1..FxRack.all.size) { val one = listOf(FxSlot(FxRack.all[(at + k) % FxRack.all.size])); if (!made.containsKey(one)) made[one] = l.render(one) } }
             } catch (e: InterruptedException) { // somebody wants something else

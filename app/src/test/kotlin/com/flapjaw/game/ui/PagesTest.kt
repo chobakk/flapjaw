@@ -105,7 +105,7 @@ class PagesTest {
         var n = 0; while (r.step == RecordScreen.Step.COUNT && n++ < 200) settle(45)
         if (r.step == RecordScreen.Step.TAPE) { r.strip.film(Waves.of(act, clip)[mine]); r.strip.mine = ::late; r.follow(at); act.root.run { measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)); layout(0, 0, width, height) }; film(); all().filterIsInstance<Meter>().forEach { it.level = .7f }; snap("20-tape", wait = 0) }
         r.took(ShortArray(msToSamples(recordMs(clip, clip.roles[mine]))) { i -> if (i / 4000 % 3 == 0) 0 else (9000 * Math.sin(i / 20.0)).toInt().toShort() }); settle(300); r.strip.run { film(Waves.of(act, clip)[mine]); this.mine = ::late; show(at) }; snap("21-review"); act.root.post { film() }; step(RecordScreen.Step.BOOTH); val shot = g.takes[r.part!!.id]!!
-        fun booth(name: String, fx: List<String>) { shot.fx = fx.map { FxSlot(it) }; step(RecordScreen.Step.BOOTH); var w = 0; while (all().none { (it as? TextView)?.text?.toString() == T("booth.live") } && w++ < 400) { Thread.sleep(25); settle(45) }; snap(name) }
+        fun booth(name: String, fx: List<String>) { shot.fx = fx.map { FxSlot(it) }; step(RecordScreen.Step.BOOTH); var w = 0; while (Thread.getAllStackTraces().keys.none { it.isAlive && it.name == "player" } && w++ < 400) { Thread.sleep(25); settle(45) }; snap(name) }
         booth("22-booth", listOf("monster")); booth("22-booth-mix", listOf("giant", "echo")); hush.countDown()
         // Everybody but the first
         for (p in s.state.films[0].parts.filter { it.playerId >= 0 && it.playerId != s.state.players[0].id }.drop(1)) s.done(p.id)
