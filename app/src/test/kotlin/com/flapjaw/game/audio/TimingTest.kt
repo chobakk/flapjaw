@@ -72,7 +72,19 @@ class TimingTest {
         val f = placed(people[0]); val good = Timing.of(f, cues, take(f)); assertEquals(6, good.hits.size); assertTrue("${good.late}", abs(good.late) < 40)
         val slow = Timing.of(f, cues, take(later(f, 300))); assertTrue("${slow.late}", slow.late > 160); val quick = Timing.of(f, cues, take(later(f, -300))); assertTrue("${quick.late}", quick.late < -160)
         // Only the last line was missed
-        val two = Timing.of(f, cues, take(FloatArray(n) { if (it < 500) f[it] else 0f })); assertTrue("${two.hits}", two.hits.size == 4 && two.hits.all { it < 9000 }); assertTrue("${two.score}", two.score in 30..75)
+        val two = Timing.of(f, cues, take(FloatArray(n) { if (it < 500) f[it] else 0f })); assertTrue("${two.hits}", two.hits.size == 4 && two.hits.all { it < 9000 }); assertTrue("${two.score}", two.score in 30..75); assertTrue("a line left out is not a late one: ${two.late}", two.late <= 160)
+    }
+
+    /** In a video of one's own a line can have no voice, or crumbs of one: saying it must not cost anything, and leaving it out must not pay. */
+    @Test fun linesWithoutAVoice() {
+        for (gone in spans) for (crumb in listOf(0f, 0.2f)) { val f = placed(people[1]).also { for (i in gone) it[i] = if (i < gone.first + 8) crumb else 0f }; val said = FloatArray(n) { if (it in gone) 0.8f else f[it] }
+            val all = Timing.of(f, cues, take(said)).score; val less = Timing.of(f, cues, take(FloatArray(n) { if (it in gone) 0f else f[it] })).score; assertTrue("$all and $less", all >= 95 && less in 30..85) }
+    }
+
+    @Test fun shortAndLongLines() {
+        fun on(q: Cue, from: Int, to: Int) = Timing.of(null, listOf(q), take(FloatArray(n) { if (it * 20 in from until to) 0.8f else 0f })).score
+        // "No!", a little short of its place, and one note held for 14 seconds
+        assertTrue("${on(Cue(2000, 2500), 2060, 2400)}", on(Cue(2000, 2500), 2060, 2400) >= 85); assertEquals(100, on(Cue(1000, 15_000), 1000, 15_000)); assertEquals(0, on(Cue(2000, 2500), 0, 16_000))
     }
 
     @Test fun oddFilms() {
