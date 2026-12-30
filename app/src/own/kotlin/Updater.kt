@@ -177,6 +177,7 @@ object Updater {
         val rest = c.responseCode == 206; var at = if (rest) have else 0L
         val says = if (rest) c.getHeaderField("Content-Range") == "bytes $have-${r.size - 1}/${r.size}" else (c.getHeaderField("Content-Length") ?: "${r.size}") == "${r.size}"
         if (!says) throw IOException("another file")
+        wait = "" // it has the line again; without this About says "waiting" for the whole rest of the download
         var shown = -1; val b = ByteArray(65536)
         FileOutputStream(part, true).use { out -> c.inputStream.use { s ->
             while (!stir) {
