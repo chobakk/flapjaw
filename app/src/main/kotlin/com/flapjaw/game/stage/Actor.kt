@@ -21,7 +21,9 @@ class Spring(var x: Float, private val w: Float, private val z: Float) {
 class Actor(val color: Int, val kind: Int, private val seed: Int) {
     val bones = Bones(B.ALL + 2); val paints = Puppets.paints(kind, color); private val f = Puppets.FACES[kind]
     private val root = B.ALL; private val neck = B.ALL + 1
-    private companion object { const val CATCH = .55f }
+    companion object { private const val CATCH = .55f
+        /** Opens the prize's mouth; [b] 0 is where it stands. */
+        fun lid(b: Bones, open: Float) { b.copy(0, 1); b.move(1, 0f, 1.12f, -.46f); b.turnX(1, -.16f - .5f * open); b.move(1, 0f, -1.12f, .46f) } }
 
     var mood = Mood.IDLE; var open = -1f
     /** Where it stands: x, height of the ground, z; and how much of it is there, 0 = gone. */
@@ -206,8 +208,8 @@ class Actor(val color: Int, val kind: Int, private val seed: Int) {
     fun carry(b: Bones, k: Float) {
         val up = (1 - held / CATCH).coerceAtLeast(0f); System.arraycopy(bones.m, root * 12, b.m, 0, 12)
         b.move(0, 0f, (if (up > 0) 3.02f else (hand[0][1].x + hand[1][1].x) / 2) * (1 + squash.x) + .10f + 9f * up * (2 - up), (hand[0][2].x + hand[1][2].x) / 2)
-        b.turnY(0, up * 7f + if (held > 8f) 0f else .22f * sin(t * 2.3f)); b.size(0, k); b.copy(0, 1)
-        val gape = if (open >= 0) open else if (up > 0) .9f else .25f + .6f * abs(sin(t * 8.5f)) * ease(-.2f, .4f, sin(t * 1.9f)); b.move(1, 0f, 1.12f, -.46f); b.turnX(1, -.16f - .5f * gape); b.move(1, 0f, -1.12f, .46f)
+        b.turnY(0, up * 7f + if (held > 8f) 0f else .22f * sin(t * 2.3f)); b.size(0, k)
+        val gape = if (open >= 0) open else if (up > 0) .9f else .25f + .6f * abs(sin(t * 8.5f)) * ease(-.2f, .4f, sin(t * 1.9f)); lid(b, gape)
     }
     private fun hinge(b: Int, a: Float) { bones.move(b, 0f, 0f, Puppets.HINGE); bones.turnX(b, a); bones.move(b, 0f, 0f, -Puppets.HINGE) }
 }

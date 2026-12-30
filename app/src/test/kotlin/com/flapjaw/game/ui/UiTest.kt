@@ -92,7 +92,8 @@ class UiTest {
             tapPart(s, pick); if (i == 0) shot("21-vote"); tap("vote.go", s.state.player(pick.playerId)!!.name)
         }
         on<ResultsScreen>(); settle(6000); shot("22-results"); tap("results.final")
-        on<FinalScreen>(); settle(5000); shot("23-final"); tap("final.again"); on<LobbyScreen>()
+        on<FinalScreen>(); settle(1500); val won = T("final.one", s.state.players.maxByOrNull { it.score }!!.name)
+        assertFalse("the name comes late", all().any { it.isShown && (it as? TextView)?.text?.toString() in listOf(won, T("final.again")) }); tap("final.skip"); settle(1000); sees("final.again"); assertNull(find(T("final.skip"))); shot("23-final"); tap("final.again"); on<LobbyScreen>()
         assertTrue(act.top!!.backPressed()); shot("24-leave"); tap("leave.yes")
         assertTrue(s.left); assertEquals(0, s.listeners); on<HomeScreen>()
     }
@@ -164,7 +165,7 @@ class UiTest {
         film(act.top as PremiereScreen) // even though one voice never arrives
         act.top!!.paused(); assertEquals(PremiereScreen.Step.CREDITS, (act.top as PremiereScreen).step); shot("04-credits")
         s.openVoting(); s.poke { it.copy(phase = Phase.RESULTS, tally = emptyMap()) }; on<ResultsScreen>(); settle(5000); shot("05-results")
-        s.poke { it.copy(phase = Phase.FINAL) }; on<FinalScreen>(); settle(5000); shot("06-final")
+        s.poke { it.copy(phase = Phase.FINAL) }; on<FinalScreen>(); settle(7000); shot("06-final")
     }
 
     @Test fun settings() {

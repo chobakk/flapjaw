@@ -91,5 +91,29 @@ internal class Props {
         for (i in 0..5) hit(1f + i / 12f, hands.santur(intArrayOf(77, 81, 84, 89, 84, 89)[i] + 0f), 0.3f)
     }.print(17000f, 0.3f, 1.3f, 24, 14400)
 
-    companion object { private const val RATE = 48000; const val ROLL = 1.7f }
+    /** The one lamp in the dark: it clacks over to the next puppet every half second (Engine.HALT) over a roll that swells and a heart that beats faster; at three seconds everything goes out, and nobody breathes. */
+    fun suspense() = Band(3700).apply {
+        val soft = FloatArray(9600).also { skin(it, 1f, 92f, 0.05f, 0.06f, 1f, 1f, 1.6f, 0.5f, 2.3f, 0.3f) }
+        var t = 0f; var i = 0; while (t < 2.96f) { val u = t / 3; hit(t + rnd(i + 30) * 0.006f, soft, (0.05f + 0.30f * u * u) * (0.8f + 0.4f * rnd(i + 90))); t += 0.052f; i++ }
+        for (k in 0..5) { val at = k * 0.5f; knock(out, 0.8f, 0.005f, 1900f, s(at)); knock(out, 0.5f, 0.012f, 700f, s(at + 0.02f)); hiss(at - 0.12f, 0.22f, 700f, 1900f, 0.25f, 0.4f, true)
+            note(at, 53f + k, 0.42f, 0.07f + 0.012f * k, Inst.REED); note(at, 59f + k, 0.42f, 0.06f + 0.012f * k, Inst.REED); hit(at, hands.tom(), 0.35f + 0.09f * k); hit(at + if (k < 3) 0.2f else 0.16f, hands.tom(), 0.2f + 0.05f * k) }
+        knock(out, 2.4f, 0.012f, 900f, s(3f)); knock(out, 1.3f, 0.004f, 2600f, s(3f)); sweep(3.02f, 0.35f, 700f, 180f, 0.05f)
+    }.print(15000f, 0.25f, 0.9f, 48, 4800)
+
+    /** All lamps at once, something golden falls from the flies and lands in somebody's hands at [CATCH]; then everything that has a bell or a skin. */
+    fun triumph() = Band(4600).apply {
+        fun horns(at: Float, dur: Float, vol: Float, vararg m: Int) { for (x in m) for (d in floatArrayOf(-0.07f, 0f, 0.06f)) note(at + 0.004f * d, x + d, dur, vol / 3, Inst.BRASS) }
+        fun drums(at: Float, v: Float) { hit(at, hands.daf(), 0.55f * v); hit(at, hands.tom(), 0.6f * v) }
+        val b = CATCH; val e = 0.15f
+        drums(0f, 1f); hit(0f, hands.cymbal(), 0.45f); horns(0f, 0.2f, 0.3f, 53, 60, 65, 69); sweep(0.05f, b - 0.07f, 2300f, 620f, 0.13f, Inst.PURE, 0.2f, 14f)
+        ping(out, s(b), 1240f, 0.5f, 0.5f); ping(out, s(b), 1240f * 2.76f, 0.25f, 0.2f); ping(out, s(b), 1240f * 5.4f, 0.1f, 0.08f); drums(b, 0.8f); horns(b, 0.24f, 0.32f, 60, 65, 69, 72)
+        // Six to the bar, as at any good wedding
+        val tune = intArrayOf(0, 0, 72, 72, 74, 76, 77, -1, 72, 77, 79, 81, 82, 81, 79, 81, -1, -1)
+        for ((i, m) in tune.withIndex()) { val at = b + i * e; if (m > 0) { val long = if (tune.getOrNull(i + 1) == -1) 1.8f * e else 0.85f * e; horns(at, long, 0.34f, m, m - 12); note(at, m - 5f, long, 0.07f, Inst.BRASS); hit(at, hands.santur(m + 12f), 0.22f) }
+            when (i % 6) { 0 -> { drums(at, 0.8f); note(at, if (i < 12) 41f else 36f, 0.4f, 0.2f, Inst.TUBA) }; 3 -> hit(at, hands.tom(), 0.4f); else -> hit(at, hands.bak(i % 3), 0.28f) } }
+        val z = b + 18 * e; drums(z, 1.1f); hit(z, hands.cymbal(), 0.55f); horns(z, 1.1f, 0.42f, 53, 60, 65, 69, 72, 77); note(z, 29f, 1.1f, 0.28f, Inst.TUBA)
+        for (i in 0..11) hit(z + i / 14f, hands.santur(65f + intArrayOf(0, 4, 7, 12, 16, 19, 24, 19, 24, 28, 31, 36)[i]), 0.26f)
+    }.print(17000f, 0.28f, 1.3f, 24, 14400)
+
+    companion object { private const val RATE = 48000; const val ROLL = 1.7f; const val CATCH = .55f }
 }

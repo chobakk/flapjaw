@@ -296,9 +296,11 @@ object Rooms {
     /** Eight roses that fly in for the winner, each on its own bone: bloom at the origin, stem along -y. */
     fun roses(): Thing {
         val c = Clay(); for (b in 0 until 8) { val p = b % 2
-            for (k in 0..2) { val r = .20f - k * .055f; val h = .02f + k * .045f; c.set(ry = k * .9f, y = h - .06f); c.sheet(b, p, 18, 5, round = false) { u, v, o -> val a = u * TAU; val w = r * (.25f + .85f * sin(v * 1.5f)) * (1 + .10f * sin(a * (5 - k))); o[0] = w * cos(a); o[1] = v * .22f + .02f * sin(a * (5 - k)); o[2] = w * sin(a) } }
-            c.set(y = .06f); c.ball(b, p, .08f, .10f, .08f, 10, 6); c.set(y = -.05f); c.lathe(b, 2, floatArrayOf(.11f, .03f, .07f, -.03f, 0f, -.06f), nu = 10, soft = 1)
-            c.set().rod(b, 2, .022f, 0f, -.05f, 0f, .03f, -.45f, 0f, 0f, -.85f, .02f, nu = 6, nv = 8); c.set(.11f, -.42f, 0f, rz = -.9f); c.ball(b, 2, .05f, .13f, .015f, 8, 6) }
+            // Petals in rings, each a cup inside the next: the outer ones roll over at the rim, the heart stays shut
+            for (k in 0..3) { val r = .235f - k * .052f; val n = 5 - k / 2; c.set(ry = k * 1.1f, y = -.05f); c.sheet(b, p, 20 - k * 3, 5, round = false) { u, v, o -> val a = u * TAU; val lobe = abs(cos(a * n / 2)).pow(.6f); val w = r * (sin(.25f + v * 1.75f) + (if (k < 2) .30f else -.16f) * v * v * lobe); o[0] = w * cos(a); o[1] = v * (.17f + k * .035f) * (.72f + .28f * lobe) - (if (k == 0) .05f else 0f) * v * v; o[2] = w * sin(a) } }
+            c.dim(b, p) { x, y, z -> .34f + .66f * ease(.0f, .24f, y - .10f + (x * x + z * z) * 3) }
+            c.set(y = .06f); c.ball(b, p, .035f, .07f, .035f, 6, 4); c.set(y = -.05f); c.lathe(b, 2, floatArrayOf(.11f, .03f, .07f, -.03f, 0f, -.06f), nu = 10, soft = 1)
+            c.set().rod(b, 2, .022f, 0f, -.05f, 0f, .03f, -.45f, 0f, 0f, -.85f, .02f, nu = 6, nv = 3); c.set(.11f, -.42f, 0f, rz = -.9f); c.ball(b, 2, .05f, .13f, .015f, 6, 4) }
         return Thing(c.fire(), Bones(8), FloatArray(36).paint(0, 0xFFD01230.toInt(), .5f, felt = .5f).paint(1, 0xFFE8285A.toInt(), .5f, felt = .5f).paint(2, 0xFF2E7A34.toInt(), .5f))
     }
 

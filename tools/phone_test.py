@@ -366,7 +366,7 @@ def play(p, who, tag='', keep=False):
         if not p.has(T('premiere.next')): break
     if p.has(T('premiere.vote')): p.press(T('premiere.vote')); vote(p, who, tag)
     else: p.press(T('premiere.on'))  # two people in one film have nobody to choose between
-    end = lambda n: n.text in (T('results.final'), T('results.end')); p.see(end, 20); time.sleep(4); p.shot(tag + 'results'); p.press(end, what='the end'); p.see(T('final.again'), 20); time.sleep(1); p.shot(tag + 'final')
+    end = lambda n: n.text in (T('results.final'), T('results.end')); p.see(end, 20); time.sleep(4); p.shot(tag + 'results'); p.press(end, what='the end'); p.see(T('final.again'), 40); time.sleep(1); p.shot(tag + 'final')
 
 
 def save(p, tag=''):

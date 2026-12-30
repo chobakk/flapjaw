@@ -42,14 +42,36 @@ class PagesTest {
     private val want = System.getenv("PAGES"); private lateinit var act: MainActivity; private lateinit var rec: Recorder; private lateinit var e: Engine; private lateinit var q: Projector; private lateinit var set: String
 
     private val sara = listOf("سارا", "بهرام", "نیلوفر", "کیان", "مهرناز", "علی"); private val mira = listOf("Mira", "Jonas", "Bartholomew Long", "Ed", "Noor", "Sam", "Pia", "Max")
-    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun faTall() = start("fa-tall") { walk(sara.take(3)) }
-    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun faSmall() = start("fa-small") { walk(sara) }
-    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun enTall() = start("en-tall") { walk(mira) }
-    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun enSmall() = start("en-small") { walk(mira.take(2)) }
-    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun faTallFilms() = start("fa-tall") { films(sara.take(3)) }
-    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun faSmallFilms() = start("fa-small") { films(sara.take(4)) }
-    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun enTallFilms() = start("en-tall") { films(mira.take(4)) }
-    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun enSmallFilms() = start("en-small") { films(mira.take(2)) }
+    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun faTall() = start("fa-tall") { if (want != "award") walk(sara.take(3)) }
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun faSmall() = start("fa-small") { if (want != "award") walk(sara) }
+    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun enTall() = start("en-tall") { if (want != "award") walk(mira) }
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun enSmall() = start("en-small") { if (want != "award") walk(mira.take(2)) }
+    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun faTallFilms() = start("fa-tall") { if (want != "award") films(sara.take(3)) }
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun faSmallFilms() = start("fa-small") { if (want != "award") films(sara.take(4)) }
+    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun enTallFilms() = start("en-tall") { if (want != "award") films(mira.take(4)) }
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun enSmallFilms() = start("en-small") { if (want != "award") films(mira.take(2)) }
+
+    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun awardFaTall() = start("fa-tall") { award(sara.take(3), 1); award(sara.take(2), 2); award(sara + listOf("نگار", "پویا"), 1) }
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun awardFaSmall() = start("fa-small") { award(sara.take(3), 1); award(sara, 4); award(sara.take(3), 1, flat = true); award(sara, 1, flat = true) }
+    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun awardEnTall() = start("en-tall") { award(mira, 8); award(mira.take(1), 1); award(mira.take(2), 2, flat = true); award(mira, 8, flat = true) }
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun awardEnSmall() = start("en-small") { award(mira, 1); award(mira.take(2), 1); award(mira.take(3), 1, still = true); award(mira.take(3), 1, flat = true, still = true) }
+
+    /** The prize giving from the curtain to the end, the first [won] sharing it, page and theatre on one clock: `pages.sh award`. */
+    private fun award(names: List<String>, won: Int, flat: Boolean = false, still: Boolean = false) {
+        val view = act.world.javaClass.getDeclaredField("view").apply { isAccessible = true }; val v = view.get(act.world); if (flat) view.set(act.world, null)
+        android.provider.Settings.Global.putFloat(act.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, if (still) 0f else 1f)
+        val s = FakeSession(act, true, ""); val g = Game(act, s, true); g.open(); names.forEach { s.addPlayer(it) }; settle(90); for (i in 0..300) e.step(.05f, null); s.cast(); val ids = s.state.players.map { it.id }.shuffled(java.util.Random(3)); val part = s.state.films[0].parts.first { it.playerId >= 0 }
+        s.poke { it.copy(phase = Phase.RESULTS, tally = mapOf(part.id to 2)) }; val tag = "award-${names.size}-$won${if (flat) "-flat" else ""}${if (still) "-still" else ""}"
+        val end = FinalScreen.OPEN + FinalScreen.HUNT + FinalScreen.DARK; fun run(name: String, marks: List<Long>, cue: (Long) -> Unit) { var told: Show? = null; var t = 0L; act.root.run { rec.canvas(width, height); e.resize(width, height) }; e.mirror = T.rtl
+            for (m in marks) { while (t < m) { ShadowLooper.idleMainLooper(45, TimeUnit.MILLISECONDS); t += 45; val now = act.top!!.show; if (told == null || told!!.color != now.color || told!!.cast.map { it.mood to it.step } != now.cast.map { it.mood to it.step }) { e.show(Show(now.place, now.color, now.cast, still)); told = now; if (name == "round" && !still && now.cast.any { it.mood == Mood.LIFT }) { e.hunt(0f); e.burst(Burst.CONFETTI); e.burst(Burst.APPLAUSE) } }
+                    boxOf(mark(act.top!!, "spot"), act.root, IntArray(4))?.let { e.aim(it[0], it[1], it[2], it[3]) }; cue(t); for (i in 0..2) e.step(.015f, FloatArray(8) { -1f }) }
+                if (!flat) { e.draw(); rec.snap("$set-$tag-$name$m") }; Shot.save(act.root, if (flat) "../pages/$set-$tag-$name$m" else "../pages/flat/$set-$tag-$name$m", 0) } }
+        fun at(t: Long, m: Long) = t >= m && t < m + 45
+        e.curtain(false, false); run("round", if (still) listOf(1500L) else listOf(2200L, 5500L)) { t -> if (!still) { if (at(t, 1400)) e.hunt(1.55f) } }
+        s.poke { it.copy(phase = Phase.FINAL, players = it.players.map { p -> p.copy(score = maxOf(0, ids.indexOf(p.id).let { i -> if (i < won) 7 else 7 - i })) }) }; ShadowLooper.idleMainLooper(); if (!still) e.curtain(true, false)
+        run("", if (still) listOf(1500L) else listOf(500L, 2500L, end - 100, end + 300, end + 900, end + 2300, end + 5600)) { t -> if (!still) { if (at(t, 900)) { e.curtain(false, true); e.hunt(3f) }; if (at(t, end)) { e.hunt(0f); e.burst(Burst.CONFETTI) }; if (at(t, end + 550)) e.burst(Burst.APPLAUSE); if (at(t, end + 1400)) e.burst(Burst.FIREWORKS) } }
+        act.home(); if (flat) view.set(act.world, v)
+    }
 
     private fun settle(ms: Int = 700) = repeat(ms / 45) { ShadowLooper.idleMainLooper(45, TimeUnit.MILLISECONDS) }
     private fun all(v: View = act.root): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
@@ -130,7 +152,7 @@ class PagesTest {
         (act.top as PremiereScreen).finished(); snap("27-credits"); s.openVoting(); snap("29-vote")
         s.state.players.dropLast(1).forEach { s.votes[it.id] = f.parts[0].id }; s.poke { it.copy(voted = it.players.drop(1).map { p -> p.id }) }
         s.poke { it.copy(phase = Phase.RESULTS, films = it.films.map { q -> q.copy(parts = q.parts.mapIndexed { i, p -> if (p.playerId < 0) p else p.copy(timing = if (i == 1) 87 else 60) }) }, tally = mapOf(f.parts[0].id to 2, (f.parts.getOrNull(1) ?: f.parts[0]).id to 1), players = it.players.mapIndexed { i, p -> p.copy(score = if (i == 0) 2 else if (i == 1) 1 else 0) }) }; snap("31-results", burst = Burst.CONFETTI, wait = 6500)
-        s.poke { it.copy(phase = Phase.FINAL, players = it.players.mapIndexed { i, p -> p.copy(score = maxOf(0, 7 - 2 * i)) }) }; snap("32-final", burst = Burst.FIREWORKS, wait = 5000)
+        s.poke { it.copy(phase = Phase.FINAL, players = it.players.mapIndexed { i, p -> p.copy(score = maxOf(0, 7 - 2 * i)) }) }; snap("32-final", burst = Burst.FIREWORKS, wait = 7000)
     }
 
     private fun tap(key: String, vararg a: Any) = all().first { (it as? TextView)?.text?.toString() == T(key, *a) || it.contentDescription == T(key, *a) }.performClick()
