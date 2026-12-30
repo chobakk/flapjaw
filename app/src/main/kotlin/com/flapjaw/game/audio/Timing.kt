@@ -21,13 +21,16 @@ class Timing(val score: Int, val late: Int, val hits: List<Int>) {
          * [take] is the whole recording, before the microphone's pauses are cut out: a voice that never stops can't be told from a good one after that.
          */
         fun of(film: FloatArray?, cues: List<Cue>, take: ShortArray): Timing {
+            // In a video of one's own some lines can have a voice and others none, or only crumbs of one: there the whole line counts
+            val size = max(film?.size ?: 0, (cues.maxOfOrNull { it.endMs } ?: 0) / 20); val film = film?.copyOf(size) ?: FloatArray(size); val mute = BooleanArray(size)
+            for (q in cues) { val a = q.startMs / 20; val b = q.endMs / 20; if (a < b && (a until b).count { film[it] > TALK } <= (b - a) / 8) { film.fill(1f, a, b); mute.fill(true, a, b) } }
             val lines = ArrayList<IntArray>()
             for (q in cues.sortedBy { it.startMs }) { val a = q.startMs / 20; val b = q.endMs / 20
-                val from = (a until b).firstOrNull { (film?.getOrNull(it) ?: 0f) > TALK } ?: a; val to = (b - 1 downTo a).firstOrNull { (film?.getOrNull(it) ?: 0f) > TALK }?.plus(1) ?: b
+                val from = (a until b).firstOrNull { film[it] > TALK } ?: a; val to = (b - 1 downTo a).firstOrNull { film[it] > TALK }?.plus(1) ?: b
                 val last = lines.lastOrNull(); if (last != null && from - last[1] < 15) last[1] = max(last[1], to) else if (to > from) lines += intArrayOf(from, to) }
             val mine = heard(take, lines); if (lines.isEmpty() || mine.none { it > TALK }) return Timing(0, 0, emptyList())
-            val known = film != null && lines.any { (a, b) -> (a until min(b, film.size)).any { film[it] > TALK } }
-            val on = talk(mine, 15); val fine = talk(mine, 10); val soft = soften(mine); val whole = if (known) talk(film!!, 15) else on; val lead = if (known) talk(film!!, 10) else fine; val tune = if (known) soften(film!!) else soft
+            val known = lines.any { (a, b) -> (a until b).any { !mute[it] && film[it] > TALK } }
+            val on = talk(mine, 15); val fine = talk(mine, 10); val soft = soften(mine); val whole = talk(film, 15); val lead = talk(film, 10); val tune = soften(film)
 
             var top = -1f; var hits = emptyList<Int>(); var late = 0f
             for (lag in intArrayOf(0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6)) {
@@ -35,16 +38,18 @@ class Timing(val score: Int, val late: Int, val hits: List<Int>) {
                 lines.forEachIndexed { k, (a, b) ->
                     // Half of the pause to one's own next line belongs to that one. Where the film pauses right after its first word, the player may, too
                     fun edge(at: Int, step: Int, room: Int): Float { var i = 0; var o = 0; var inside = 0
-                        for (n in 0 until min(REACH, (b - a + 1) / 2)) if (!known || whole.getOrNull(at + step * n) == true) { inside++; if (on.getOrNull(at + lag + step * n) != true) i++ }
+                        for (n in 0 until min(REACH, (b - a + 1) / 2)) if (whole[at + step * n]) { inside++; if (on.getOrNull(at + lag + step * n) != true) i++ }
                         for (n in 1..room) if (on.getOrNull(at + lag - step * n) == true) o++
-                        val miss = i * REACH.toFloat() / max(1, inside); val extra = o * REACH.toFloat() / room; val good = (1 - (miss + extra - 3) / 20).coerceIn(0f, 1f)
-                        if (step > 0) slip += miss - extra; if (good > 0.6f) met += (if (step > 0) at else at + 1) * 20
+                        // 60 ms are forgiven, also in a line of one word, where they weigh more
+                        val share = REACH.toFloat() / max(1, inside); val miss = i * share; val extra = o * REACH.toFloat() / room; val good = if (i == 0 || i < inside) (1 - (miss + extra - 3 * share) / 20).coerceIn(0f, 1f) else 0f
+                        if (step > 0 && i < inside) slip += miss - extra; if (good > 0.6f) met += (if (step > 0) at else at + 1) * 20
                         return good }
                     edges += edge(a, 1, if (k == 0) REACH else min(REACH, (a - lines[k - 1][1]) / 2)) + edge(b - 1, -1, if (k == lines.size - 1) REACH else min(REACH, (lines[k + 1][0] - b) / 2))
-                    if (known) { val his = { i: Int -> tune.getOrElse(i) { 0f } }; val own = { i: Int -> soft.getOrElse(i + lag) { 0f } }
-                        var x = 0f; var y = 0f; for (i in a until b) { x += his(i); y += own(i) }; x /= b - a; y /= b - a
-                        for (i in a until b) { val p = his(i) - x; val q = own(i) - y; xy += p * q; xx += p * p; yy += q * q
-                            val talking = fine.getOrNull(i + lag) == true; if (lead.getOrNull(i) == true) { talks++; if (talking) talked++ } else { hushes++; if (!talking) hushed++ } } }
+                    val heard = (a until b).filter { !mute[it] }
+                    if (heard.isNotEmpty()) { val his = { i: Int -> tune[i] }; val own = { i: Int -> soft.getOrElse(i + lag) { 0f } }
+                        var x = 0f; var y = 0f; for (i in heard) { x += his(i); y += own(i) }; x /= heard.size; y /= heard.size
+                        for (i in heard) { val p = his(i) - x; val q = own(i) - y; xy += p * q; xx += p * p; yy += q * q
+                            val talking = fine.getOrNull(i + lag) == true; if (lead[i]) { talks++; if (talking) talked++ } else { hushes++; if (!talking) hushed++ } } }
                 }
                 edges /= 2 * lines.size
                 // A film that hardly pauses can't ask for it
@@ -65,7 +70,9 @@ class Timing(val score: Int, val late: Int, val hits: List<Int>) {
             val out = FloatArray((take.size + FRAME - 1) / FRAME); val near = out.indices.filter { f -> lines.any { (a, b) -> f in a - REACH - 6 until b + REACH + 6 } }
             val part = ShortArray(near.size * FRAME); near.forEachIndexed { n, f -> take.copyInto(part, n * FRAME, f * FRAME, min(take.size, (f + 1) * FRAME)) }
             val l = Loudness(part); if (l.talk == 0f) return out
-            val floor = max(l.gate, 1.5f * l.rms.sortedArray()[l.rms.size / 10])
+            // The room is what is heard beside the lines: a long line sung without a breath leaves too little silence among the rest
+            val room = near.indices.filter { n -> lines.none { (a, b) -> near[n] in a until b } }.ifEmpty { near.indices.toList() }.map { l.rms[it] }.sorted()
+            val floor = max(l.gate, 1.5f * room[room.size / 10])
             if (floor < l.top) l.rms.forEachIndexed { n, v -> out[near[n]] = ((v - floor) / (l.top - floor)).coerceIn(0f, 1f).pow(0.6f) }
             return out
         }
