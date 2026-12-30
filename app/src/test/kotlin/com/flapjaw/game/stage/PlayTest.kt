@@ -34,6 +34,17 @@ class PlayTest {
         for (t in p.set) { assertTrue("parts", t.bones.n <= BONES); assertTrue("corners", t.mesh.solid.corners.capacity() / 24 < 65536) }
     } }
 
+    /** A shape that points past the lists of bones or paints reads whatever memory comes next, and some graphics drivers crash. */
+    @Test fun shapesPointOnlyAtWhatIsThere() { Shot.app()
+        fun check(what: String, s: Solid, bones: Int, paints: Int) { val n = s.corners.capacity() / 24
+            assertTrue("$what: $bones bones, $paints paints", bones <= BONES && paints <= PAINTS)
+            for (i in 0 until n) { val b = s.corners.get(i * 24 + 20).toInt() and 255; val q = s.corners.get(i * 24 + 21).toInt() and 255; assertTrue("$what: corner $i has bone $b of $bones, paint $q of $paints", b < bones && q < paints) }
+            val f = s.faces.duplicate().order(java.nio.ByteOrder.nativeOrder()).asShortBuffer(); assertTrue(what, s.count + s.few <= f.capacity()); for (i in 0 until s.count + s.few) assertTrue("$what: face corner $i", (f.get(i).toInt() and 65535) < n) }
+        fun check(what: String, t: Thing) = check(what, t.solid, t.bones.n, t.paints.size / 12)
+        for (r in Place.values()) Rooms.build(r).let { m -> check("$r floor", m.floor); m.body.forEachIndexed { i, t -> check("$r $i", t) } }; check("pier", Rooms.pier())
+        for (f in films) { val p = f.play().apply { build() }; for ((i, t) in p.set.withIndex()) check("${f.clip.id} $i", t.mesh.solid, t.bones.n, t.paints.size / 12); for (a in p.cast) check("${f.clip.id} cast", Puppets.build(a.kind)!!, a.bones.n, a.paints.size / 12) }
+    }
+
     @Test fun projectorOnEveryLevelAndAfterLosingTheChip() { Shot.app(); for (s in films) { val p = s.play().apply { build() }; val out = File.createTempFile("calls", ".txt")
         val r = Recorder(out); r.canvas(540, 1170); val e = Projector(r) { Takes.shape(it) }; var house = 0; var first = 0
         val on = Showing(p, p.roles).also { it.onFirst = { first++ } }; intArrayOf(0, 200, 540, 405, 0, 250, 540, 605).copyInto(on.place); e.put(on)
