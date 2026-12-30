@@ -127,6 +127,11 @@ class UpdateTest {
         assertEquals("each time from where it stopped, whatever the ETag", listOf(0, 400_000, 400_000, 1_300_000, 2_000_000), hub.began.toList()); assertEquals("not a byte twice", 3_000_000, hub.sent)
     }
 
+    @Test fun saysItWaitsOnlyWhileItWaits() {
+        hub.cuts += 400_000; hub.silentAt = 1_000_000; open(); until("the cut") { Updater.wait == "about.waits" }
+        hub.reached.await(); until("the second piece") { part > 1_300_000 }; assertEquals("", Updater.wait); hub.go.countDown(); arrived()
+    }
+
     @Test fun keepsWhatItHasWithoutRange() {
         hub.ranges = false; hub.cuts += listOf(2_000_000, 500_000); open(); var most = 0
         until("the file") { val p = part; if (!Updater.ready) { assertTrue("$p after $most", p >= most || Updater.ready); most = p }; Updater.ready }; arrived(); assertEquals(3, hub.began.size)
