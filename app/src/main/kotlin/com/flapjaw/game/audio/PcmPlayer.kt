@@ -98,7 +98,7 @@ class PcmPlayer(private val ctx: Context) {
                 t = AudioTrack.Builder()
                     .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build())
                     .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-                    .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(max(2 * least, RATE / 5 * 2)).build()
+                    .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(max(2 * least, (if (table == null) RATE / 5 else RATE / 8) * 2)).build()
                 if (t.state == AudioTrack.STATE_INITIALIZED) return t
             } catch (e: Exception) { Log.w("flapjaw", "no audio out", e) }
             t?.release()

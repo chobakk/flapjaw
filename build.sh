@@ -36,7 +36,7 @@ test) compile
   run() { java -Xmx1800m -XX:+UseSerialGC -Drobolectric.offline=true -Drobolectric.dependency.dir="$LIB/offline" --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED -cp "$B/test:$CP:$LIB/stubs:$(ls "$LIB"/robo/*.jar | tr '\n' ':')$LIB/aa35.jar" org.junit.runner.JUnitCore "$@"; }
   pids=(); for g in 0 1 2; do set -- $(echo "$T" | awk "NR%3==$g"); [ $# = 0 ] && continue; run "$@" > $B/test-$g.log 2>&1 & pids+=($!); done
   bad=0; for p in "${pids[@]}"; do wait $p || bad=1; done
-  grep -hE '^OK|^Tests run|^[0-9]+\) |^(java|kotlin|org\.junit).*(Error|Exception)|com\.flapjaw.*\.kt:' $B/test-?.log | head -60; exit $bad ;;
+  grep -hE '^OK|^Tests run|^[0-9]+\) |^(java|kotlin|org\.junit).*(Error|Exception)|com\.flapjaw.*\.kt:' $B/test-?.log | awk 'NR <= 60 || /^OK|^Tests run|^[0-9]+\) /'; exit $bad ;;
 apk) compile
   rm -rf $B/deps; mkdir $B/deps; for j in "$LIB/kotlin/kotlin-stdlib-2.1.21.jar" $(ls "$LIB"/app/*.jar 2>/dev/null || true); do unzip -qo "$j" '*.class' -x 'META-INF/*' -d $B/deps; done
   java -cp "$(ls "$LIB"/robo/asm-*.jar | tr '\n' ':')" tools/Unlambda.java $B/main $B/deps

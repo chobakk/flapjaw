@@ -233,7 +233,7 @@ class UiTest {
         r.took(voice(4000)); settle(); tap("review.fx")
         fun threads(left: Int = 0): Int { val end = System.nanoTime() + 10_000_000_000; while (true) { val n = Thread.getAllStackTraces().keys.count { it.isAlive && it.name in listOf("player", "effects") }; if (n <= left || System.nanoTime() > end) return n; Thread.sleep(20) } }
         fun plays() { val end = System.nanoTime() + 60_000_000_000; while (Thread.getAllStackTraces().keys.none { it.isAlive && it.name == "player" } && System.nanoTime() < end) settle(); sees("booth.pause"); assertEquals("one player and one maker", 2, threads(2)) }
-        plays()
+        plays(); val at = IntArray(2); for (k in listOf("fx." + FxRack.all[0], "booth.done")) { val b = find(T(k))!!; b.getLocationInWindow(at); assertTrue("$k at ${at[1]}, ${b.height} high in ${act.root.height}; above it " + generateSequence(b.parent as? View) { it.parent as? View }.joinToString { "${it.javaClass.simpleName} ${it.top}+${it.height}" }, at[1] + b.height <= act.root.height && b.getGlobalVisibleRect(android.graphics.Rect())) }
         g(r).onActivityPaused(act); r.paused(); settle(); assertEquals(RecordScreen.Step.BOOTH, r.step); assertEquals("nothing goes on in the background", 0, threads())
         g(r).onActivityResumed(act); plays()
         val am = shadowOf(act.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager); val ear = am.lastAudioFocusRequest.listener
