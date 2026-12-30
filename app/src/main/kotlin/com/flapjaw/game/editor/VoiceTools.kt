@@ -49,7 +49,7 @@ class VoiceTools(private val s: Layered, private val dir: File, private val edit
             *others.map { (k, r) -> button(r.name, r.color, 19) { closeSheet(); apply(edit.now.mergeRoles(i, k)) } }.toTypedArray(), button(T("app.cancel"), sp = 19) { closeSheet() }, gap = 10))
     }
 
-    private fun <R : Any> listenAgain(work: (Heard) -> R, then: (R) -> Unit) {
+    private fun <R : Any> listenAgain(work: (Talk) -> R, then: (R) -> Unit) {
         stop(); s.task(T("editor.step_who"), { step -> work(Voices.heard(s.act, dir) { step(T("editor.step_who"), it) }) }) { r, _ ->
             if (r != null) then(r) else s.toast(T("editor.find_failed"))
         }

@@ -14,31 +14,33 @@ import kotlin.math.*
 
 /** Suggests the voices of a clip and their lines from its sound. Everything happens on this phone. */
 object Voices {
-    /** What the networks make of the clip's sound: from last time when there is one, else worked out from mix.pcm. Slow then. */
-    fun heard(ctx: Context, dir: File, step: (Float) -> Unit): Heard {
-        val f = File(dir, "voices.bin")
-        if (f.exists()) try { return Heard.read(f) } catch (e: Exception) { Log.w("flapjaw", "voices.bin", e) }
+    /**
+     * What the networks make of the clip: from last time when there is something, else worked out from mix.pcm and video.mp4,
+     * where the clip begins [offsetMs] in. Slow then. A film from an older version gets listened to anew.
+     */
+    fun heard(ctx: Context, dir: File, offsetMs: Int = ClipStore.offsetMs(ctx, dir), step: (Float) -> Unit): Talk {
+        val f = File(dir, "voices.bin"); var old: Talk? = null
+        if (f.exists()) try { Cast.read(f)?.let { return it }; old = Heard.read(f) } catch (e: Exception) { Log.w("flapjaw", "voices.bin", e) }
         step(0f)
-        val x = toNetRate(Pcm.read(File(dir, "mix.pcm"))); val net = VoiceNet(ctx.assets.open("voices/model.bin"))
-        val h = Speakers.listen(net, x, step)
-        val part = File(dir, "voices.part"); h.write(part); if (!part.renameTo(f)) throw IOException("rename")
+        val x = toNetRate(Pcm.read(File(dir, "mix.pcm"))); val small = VoiceNet(ctx.assets.open("voices/model.bin")); val half = File(dir, "ears.bin"); val clip = File(dir, "video.mp4")
+        val h = try { Nets(ctx).use { nets -> Cast.of(small, nets, x, MediaKit.probe(clip)?.let { Frames(clip, it, offsetMs, x.size / (NET_RATE / FPS)) }, half, step) } }
+            catch (e: Cancelled) { throw e } catch (e: Throwable) { Log.w("flapjaw", "the big networks", e); old?.let { return it }; Speakers.listen(small, x, step) }
+        val part = File(dir, "voices.part"); h.write(part); if (!part.renameTo(f)) throw IOException("rename"); half.delete()
         return h
     }
 
     /** One role per person heard, in the order they first speak. Empty when nobody talks. [people] 0 means find out how many; long lines are parted at [cuts]. */
-    fun roles(h: Heard, people: Int, lengthMs: Int, cuts: List<Int> = emptyList()): List<Role> {
-        val (who, n) = Speakers.sort(h, people); return roles(h, who, n, lengthMs, cuts)
-    }
+    fun roles(h: Talk, people: Int, lengthMs: Int, cuts: List<Int> = emptyList()): List<Role> { val (who, n) = h.sort(people); return roles(h, who, n, lengthMs, cuts) }
     /** The same when it is known whose each piece is. */
-    fun roles(h: Heard, who: IntArray, n: Int, lengthMs: Int, cuts: List<Int>): List<Role> {
-        val found = Speakers.turns(h, who, n).mapIndexed { k, t -> Speakers.lines(t, lengthMs, cuts) to pitch(h, who, k) }.filter { it.first.isNotEmpty() }.sortedBy { it.first[0].startMs }
+    fun roles(h: Talk, who: IntArray, n: Int, lengthMs: Int, cuts: List<Int>): List<Role> {
+        val found = h.turns(who, n).mapIndexed { k, t -> Speakers.lines(t, lengthMs, cuts) to pitch(h, who, k) }.filter { it.first.isNotEmpty() }.sortedBy { it.first[0].startMs }
         // High and low only help when there is a difference
         val pitches = found.map { if (it.second == 0f) 0 else if (it.second < 150) -1 else if (it.second > 180) 1 else 0 }
         val names = ArrayList<String>()
         for (p in pitches) names += free(names, if (p == 0 || pitches.all { it == p }) "" else if (p > 0) T("editor.high_voice") else T("editor.low_voice"))
         return found.mapIndexed { i, (cues, _) -> Role(names[i], "", C.PLAYERS[i], cues) }
     }
-    private fun pitch(h: Heard, who: IntArray, k: Int): Float {
+    private fun pitch(h: Talk, who: IntArray, k: Int): Float {
         val p = who.indices.filter { who[it] == k && h.pitch[it] > 0 }.map { h.pitch[it] }.sorted()
         return if (p.size < 2) 0f else p[p.size / 2]
     }

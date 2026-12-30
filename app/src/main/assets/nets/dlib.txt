@@ -1,0 +1,3 @@
+The network who.onnx is "dlib_face_recognition_resnet_model_v1" by Davis King, from https://github.com/davisking/dlib-models, where he writes: "As far as I am concerned, anyone can do whatever they want with these model files as I've released them into the public domain."
+
+Changed for this game: another file format, and the weights are stored in 16 bit instead of 32.

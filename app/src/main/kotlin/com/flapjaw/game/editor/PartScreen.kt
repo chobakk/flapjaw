@@ -1,5 +1,6 @@
 package com.flapjaw.game.editor
 
+import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
 import android.view.Gravity
@@ -10,6 +11,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.TextView
 import com.flapjaw.game.MainActivity
+import com.flapjaw.game.Prefs
 import com.flapjaw.game.T
 import com.flapjaw.game.audio.msToSamples
 import com.flapjaw.game.model.Cue
@@ -124,44 +126,57 @@ class PartScreen(act: MainActivity, private val uri: Uri, private val info: Vide
 
 class NoRoom : IOException()
 
-/** Turns a part of a video into an unfinished clip with suggested lines. */
+/**
+ * Turns a part of a video into an unfinished clip with suggested lines. Every step leaves a file in a folder of its own, so
+ * that it goes on from there when Android ended the game in the middle and it is asked for the same part again.
+ */
 object Importer {
-    fun run(act: MainActivity, uri: Uri, info: VideoInfo, startMs: Int, endMs: Int, step: (String, Float) -> Unit): String {
-        val len = endMs - startMs; val id = newClipId(); val root = ClipStore.root(act)
-        if (root.usableSpace < MAX_VIDEO_BYTES + msToSamples(len) * 4L) throw NoRoom()
-        val tmp = File(root, ".new-$id").apply { mkdirs() }
+    /** Where the steps begin: picture, sound, people, voices. From how long they take for 40 s on a phone. */
+    private val AT = floatArrayOf(0f, 0.08f, 0.1f, 0.32f)
+
+    fun run(ctx: Context, uri: Uri, info: VideoInfo, startMs: Int, endMs: Int, step: (String, Float) -> Unit): String {
+        val len = endMs - startMs; val root = ClipStore.root(ctx); val job = "$uri $startMs $endMs"
+        val tmp = root.listFiles().orEmpty().firstOrNull { f -> f.name.startsWith(".new-") && runCatching { File(f, "job").readText() }.getOrNull() == job } ?: File(root, ".new-${newClipId()}")
+        fun file(name: String) = File(tmp, name)
+        fun say(k: Int): (Float) -> Unit = { step(T(STEPS[k]), AT[k] + it.coerceIn(0f, 1f) * ((AT.getOrNull(k + 1) ?: 1f) - AT[k])) }
         try {
-            val offset = MediaKit.picture(act, uri, info, startMs, endMs, File(tmp, "video.mp4")) { step(T("editor.step_picture"), it * 0.3f) }
-            if (!ClipStore.canShow(File(tmp, "video.mp4"))) throw IOException("unreadable result")
-            val raw = MediaKit.sound(act, uri, startMs, len, { SoundTrack(it, len, true) }) { step(T("editor.step_sound"), 0.3f + it * 0.05f) }
-            val mix = plain(tmp, raw, len)
-            // A scene that Scout found keeps the people it was shown with
-            val known = Scout.known(uri, startMs, endMs); if (known != null) known.heard.write(File(tmp, "voices.bin"))
-            var roles = if (known != null) Voices.roles(known.heard, known.who, known.count, len, known.cuts) else if (info.hasSound) people(act, tmp, len) { step(T("editor.step_who"), 0.35f + it * 0.4f) } else emptyList()
+            if (!file("cut").exists() && root.usableSpace < MAX_VIDEO_BYTES + msToSamples(len) * 4L) throw NoRoom()
+            tmp.mkdirs(); file("job").writeText(job); val id = tmp.name.removePrefix(".new-"); val clip = file("video.mp4")
+            // Ended again and again: probably for want of memory, so do without the biggest network, and in the end without this film
+            val tries = 1 + (runCatching { file("tries").readText().toInt() }.getOrNull() ?: 0); if (tries > 6) throw OutOfMemoryError(); file("tries").writeText("$tries")
+            if (!file("cut").exists()) {
+                val at = MediaKit.picture(ctx, uri, info, startMs, endMs, clip, say(0)); if (!ClipStore.canShow(clip)) throw IOException("unreadable result")
+                file("cut.part").writeText("$at"); file("cut.part").renameTo(file("cut"))
+            }
+            val offset = file("cut").readText().toInt()
+            if (!file("mix.pcm").exists()) {
+                val raw = MediaKit.sound(ctx, uri, startMs, len, { SoundTrack(it, len, true) }, say(1)); raw?.mono() // without sound it is silence
+                Pcm.write(file("mix.part"), if (raw == null) ShortArray(msToSamples(len)) else Pcm.toAppRate(raw.l, raw.rate, msToSamples(len))); file("mix.part").renameTo(file("mix.pcm"))
+            }
+            var roles = if (info.hasSound) people(ctx, tmp, len, offset, step = say(2)) else emptyList()
             // A very long line is parted where the picture changes
-            val long = if (known != null) emptyList() else roles.flatMap { it.cues }.filter { it.endMs - it.startMs > 8000 }.map { it.startMs + offset..it.endMs + offset }
-            val clip = File(tmp, "video.mp4"); val seen = if (long.isEmpty()) null else MediaKit.probe(clip)
-            if (seen != null) Eye(act, Uri.fromFile(clip), seen).cuts(long, 10_000) { step(T("editor.step_who"), 0.75f) }.let { c -> if (c.isNotEmpty()) roles = people(act, tmp, len, c.map { it - offset }) {} }
-            val cues = split(tmp, mix, len, roles.flatMap { it.cues }.map { it.startMs..it.endMs }) { step(T("editor.step_voices"), 0.75f + it * 0.25f) }
+            val long = roles.flatMap { it.cues }.filter { it.endMs - it.startMs > 8000 }.map { it.startMs + offset..it.endMs + offset }
+            val seen = if (long.isEmpty()) null else MediaKit.probe(clip)
+            if (seen != null) Eye(ctx, Uri.fromFile(clip), seen).cuts(long, 10_000) { say(2)(1f) }.let { c -> if (c.isNotEmpty()) roles = people(ctx, tmp, len, offset, c.map { it - offset }) {} }
+            val cues = split(ctx, tmp, len, roles.flatMap { it.cues }.map { it.startMs..it.endMs }, tries < 4, say(3))
             if (roles.isEmpty()) roles = listOf(Role(T("editor.voice_n", 1), "", C.PLAYERS[0], cues))
-            val draft = Draft(roles = roles, lengthMs = len, offsetMs = offset, author = clean(act.prefs.name, NAME_LEN))
-            File(tmp, "draft.json").writeText(ClipJson.write(draft, id))
+            val draft = Draft(roles = roles, lengthMs = len, offsetMs = offset, author = clean(Prefs(ctx).name, NAME_LEN))
+            file("draft.json").writeText(ClipJson.write(draft, id)); for (n in listOf("job", "tries", "cut")) file(n).delete()
             if (!tmp.renameTo(File(root, id))) throw IOException("rename")
             return id
         } finally { tmp.deleteRecursively() }
     }
+    private val STEPS = listOf("editor.step_picture", "editor.step_sound", "editor.step_who", "editor.step_voices")
 
     /** One role per person heard. Empty when that fails, also for lack of memory: the import goes on without. */
-    fun people(act: MainActivity, dir: File, len: Int, cuts: List<Int> = emptyList(), step: (Float) -> Unit): List<Role> =
-        try { Voices.roles(Voices.heard(act, dir, step), 0, len, cuts) } catch (e: Cancelled) { throw e } catch (e: Throwable) { android.util.Log.w("flapjaw", "telling voices apart", e); emptyList() }
+    fun people(ctx: Context, dir: File, len: Int, offsetMs: Int = 0, cuts: List<Int> = emptyList(), step: (Float) -> Unit): List<Role> =
+        try { Voices.roles(Voices.heard(ctx, dir, offsetMs, step), 0, len, cuts) } catch (e: Cancelled) { throw e } catch (e: Throwable) { android.util.Log.w("flapjaw", "telling voices apart", e); emptyList() }
 
-    /** Writes mix.pcm: left and right together at the app's rate. A video without sound gets silence. */
-    private fun plain(dir: File, raw: SoundTrack?, len: Int): ShortArray {
-        raw?.mono(); val x = if (raw == null) ShortArray(msToSamples(len)) else Pcm.toAppRate(raw.l, raw.rate, msToSamples(len)); Pcm.write(File(dir, "mix.pcm"), x); return x
-    }
     /** Writes voice.pcm and returns where somebody seems to talk. [talk] is what is known about that, if anything. */
-    private fun split(dir: File, mix: ShortArray, len: Int, talk: List<IntRange>, step: (Float) -> Unit): List<Cue> {
-        val voice = VoiceSplit.voice(mix, talk.ifEmpty { null }, step); Pcm.write(File(dir, "voice.pcm"), voice)
+    private fun split(ctx: Context, dir: File, len: Int, talk: List<IntRange>, big: Boolean, step: (Float) -> Unit): List<Cue> {
+        val mix = Pcm.read(File(dir, "mix.pcm")); val part = File(dir, "voice.part")
+        val voice = try { if (big) Nets(ctx).use { Unmix.voice(mix, it, part, step) } else null } catch (e: Cancelled) { throw e } catch (e: Throwable) { android.util.Log.w("flapjaw", "taking out the voices", e); null } ?: VoiceSplit.voice(mix, talk.ifEmpty { null }, step)
+        Pcm.write(File(dir, "voice.pcm"), voice); part.delete()
         return if (talk.isNotEmpty()) emptyList() else tidy(SpeechFinder.find(voice, mix).map { Cue(it.first, it.last) }, len)
     }
 }

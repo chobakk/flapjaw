@@ -57,10 +57,11 @@ class RealVideoTest {
         all(T("own.play"))[0].performClick(); until("the lobby") { act.top is LobbyScreen }; assertEquals(listOf(c.id), act.session!!.state.rules.clipIds); act.home(); return true
     }
 
-    /** Forty seconds, eight shots of five; the two people of [VoiceNetTest] talk from 10.7 to 19.6 s and from 25.7 on. Filmed upright. */
+    /** Forty seconds, eight shots of five; two real people (the networks are not taken in by made-up ones) talk from 10.2 to 19.3 s and from 25.2 on. Filmed upright. */
     private fun talkingFilm(): File {
         val pcm = File(dir, "talk.pcm"); val film = File(dir, "Two friends.mp4"); val x = ShortArray(NET_RATE * 40)
-        for (from in listOf(10_200, 25_200)) VoiceNetTest.talk.forEachIndexed { i, v -> x[from * 16 + i] = (v * 30_000).toInt().coerceIn(-32768, 32767).toShort() }
+        val talk = File(dir, "two.pcm").also { FilmLab.run("ffmpeg", "-y", "-v", "error", "-i", "app/src/test/sound/two.ogg", "-ar", "$NET_RATE", "-ac", "1", "-f", "s16le", it.path) }.let { Pcm.read(it) }
+        for (from in listOf(10_200, 25_200)) talk.copyInto(x, from * 16)
         Pcm.write(pcm, x); val shots = listOf("testsrc2", "smptebars", "mandelbrot", "testsrc", "smptehdbars", "yuvtestsrc", "testsrc2", "rgbtestsrc")
         FilmLab.run("ffmpeg", "-y", "-v", "error", *shots.flatMap { listOf("-f", "lavfi", "-t", "5", "-i", "$it=s=320x180:r=25") }.toTypedArray(), "-f", "s16le", "-ar", "$NET_RATE", "-ac", "1", "-i", pcm.path,
             "-filter_complex", shots.indices.joinToString("") { "[$it:v]format=yuv420p,setsar=1[v$it];" } + shots.indices.joinToString("") { "[v$it]" } + "concat=n=${shots.size}[v]", "-map", "[v]", "-map", "${shots.size}:a", "-c:v", "libx264", "-preset", "ultrafast", "-g", "125", "-c:a", "aac", "$film.mp4")

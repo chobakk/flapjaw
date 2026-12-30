@@ -33,7 +33,9 @@ class SettingsScreen(act: MainActivity) : Screen(act) {
 
 class LicenceScreen(act: MainActivity) : Screen(act) {
     override val color = C.SKY
-    override fun content() = page(bar(T("set.fonts")), column(*listOf("Lalezar" to "fonts/Lalezar-OFL.txt", "Vazirmatn" to "fonts/Vazirmatn-OFL.txt", "pyannote segmentation 3.0" to "voices/pyannote-MIT.txt", "3D-Speaker CAM++" to "voices/CAMPlusPlus-Apache.txt", "DeepFilterNet3" to "clean/DeepFilterNet-MIT.txt").map { (n, f) ->
+    override fun content() = page(bar(T("set.fonts")), column(*listOf("Lalezar" to "fonts/Lalezar-OFL.txt", "Vazirmatn" to "fonts/Vazirmatn-OFL.txt", "pyannote segmentation 3.0" to "voices/pyannote-MIT.txt", "3D-Speaker CAM++" to "voices/CAMPlusPlus-Apache.txt", "DeepFilterNet3" to "clean/DeepFilterNet-MIT.txt",
+        "WeSpeaker ResNet152" to "nets/WeSpeaker-CC-BY.txt", "Silero VAD" to "nets/Silero-MIT.txt", "LR-ASD" to "nets/LR-ASD-MIT.txt", "YuNet" to "nets/YuNet-BSD.txt", "dlib" to "nets/dlib.txt", "BandIt v2" to "nets/BandIt-Apache.txt",
+        "ONNX Runtime" to "nets/onnxruntime-MIT.txt" /* what is built into it: nets/onnxruntime-parts.txt, too long for a page */).map { (n, f) ->
         panel(title(n, 30), text(act.assets.open(f).use { it.readBytes().decodeToString() }, 13).apply { textDirection = View.TEXT_DIRECTION_LTR })
     }.toTypedArray(), pad = 0))
 }

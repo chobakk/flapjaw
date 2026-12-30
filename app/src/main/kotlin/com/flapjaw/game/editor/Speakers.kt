@@ -9,8 +9,25 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import kotlin.math.*
 
+/** What is known about a film's voices, before deciding who is who. The people of its pieces are numbered from 0. */
+interface Talk {
+    val size: Int
+    /** In Hz, 0 when unclear. */
+    val pitch: FloatArray
+    /** The person of each piece and how many there are. [people] 0 means find out. */
+    fun sort(people: Int = 0): Pair<IntArray, Int>
+    /** When each of [count] people talks, in ms. Two may talk at once. */
+    fun turns(who: IntArray, count: Int): List<List<IntRange>>
+    /** Where a piece is, in ms. */
+    fun span(i: Int): IntRange
+    /** Shares pieces of one person out over two. Null when there is too little to go by. */
+    fun halves(mine: List<Int>): IntArray?
+    fun write(f: File)
+}
+
 /**
- * What was heard in a film, before deciding who is who, so that can be done again in no time.
+ * What was heard in a film by [VoiceNet] alone: what [Scout] goes by, what is left where the big [Nets] don't run, and what
+ * films made before version 0.3 have; the better way is [Cast].
  * [talk] and [look] go by frames of [VoiceNet.STEP] samples: the people talking as bits 1, 2 and 4, and in which listen
  * that was; the bits mean the same person only within one listen. The rest goes by pieces of one voice alone, in order.
  */
@@ -20,15 +37,18 @@ class Heard(
     /** Pieces with the same number follow each other without a pause. */
     val run: IntArray,
     val print: Array<FloatArray>,
-    /** In Hz, 0 when unclear. */
-    val pitch: FloatArray,
+    override val pitch: FloatArray,
     /** For each piece who it was to every listen that heard it, as listen * 4 + bit number: two bits in one listen are two people. */
     val local: Array<IntArray> = Array(from.size) { IntArray(0) },
-) {
-    val size get() = from.size
+) : Talk {
+    override val size get() = from.size
+    override fun sort(people: Int) = Speakers.sort(this, people)
+    override fun turns(who: IntArray, count: Int) = Speakers.turns(this, who, count)
+    override fun span(i: Int) = Speakers.ms(from[i])..Speakers.ms(to[i])
+    override fun halves(mine: List<Int>) = Speakers.sort(this, 2, mine).let { (who, n) -> if (n < 2) null else who }
     fun seconds(i: Int) = (to[i] - from[i]) * VoiceNet.STEP / NET_RATE.toFloat()
 
-    fun write(f: File) = DataOutputStream(f.outputStream().buffered()).use { o ->
+    override fun write(f: File) = DataOutputStream(f.outputStream().buffered()).use { o ->
         o.writeInt(KIND); o.writeInt(talk.size); o.write(talk); for (v in look) o.writeShort(v.toInt())
         o.writeInt(size); for (i in 0 until size) { o.writeInt(from[i]); o.writeInt(to[i]); o.writeInt(run[i]); o.writeFloat(pitch[i]); for (v in print[i]) o.writeFloat(v); o.writeInt(local[i].size); for (v in local[i]) o.writeInt(v) }
     }
@@ -269,15 +289,15 @@ object Speakers {
     private const val SHORT = 600
 
     /** Shares one person's lines out over two. Null when there is too little to go by. */
-    fun split(h: Heard, cues: List<Cue>, lengthMs: Int): List<List<Cue>>? {
-        fun at(i: Int) = (ms(h.from[i]) + ms(h.to[i])) / 2
-        val mine = h.from.indices.filter { i -> cues.any { at(i) in it.startMs..it.endMs } }
-        val (who, n) = sort(h, 2, mine); if (n < 2 || who.all { it == who[0] }) return null
+    fun split(h: Talk, cues: List<Cue>, lengthMs: Int): List<List<Cue>>? {
+        fun at(i: Int) = h.span(i).let { (it.first + it.last) / 2 }
+        val mine = (0 until h.size).filter { i -> cues.any { at(i) in it.startMs..it.endMs } }
+        val who = h.halves(mine) ?: return null; if (who.all { it == who[0] }) return null
         val out = List(2) { ArrayList<Cue>() }
         for (c in cues) {
             val k = mine.indices.filter { at(mine[it]) in c.startMs..c.endMs }.ifEmpty { listOf(mine.indices.minByOrNull { abs(at(mine[it]) - (c.startMs + c.endMs) / 2) }!!) }
             var from = c.startMs; var now = who[k[0]]
-            for (i in k) if (who[i] != now) { val t = ms(h.from[mine[i]]).coerceIn(from, c.endMs); out[now] += c.copy(startMs = from, endMs = t); from = t; now = who[i] }
+            for (i in k) if (who[i] != now) { val t = h.span(mine[i]).first.coerceIn(from, c.endMs); out[now] += c.copy(startMs = from, endMs = t); from = t; now = who[i] }
             out[now] += c.copy(startMs = from)
         }
         return out.map { tidy(it, lengthMs) }.takeIf { o -> o.all { it.isNotEmpty() } }

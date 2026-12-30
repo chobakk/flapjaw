@@ -1,0 +1,5 @@
+The network voice.onnx is "ResNet152-LM" by the WeSpeaker authors (https://github.com/wenet-e2e/wespeaker), who trained it on VoxCeleb (Nagrani, Chung, Zisserman; https://www.robots.ox.ac.uk/~vgg/data/voxceleb/).
+
+It is under the Creative Commons Attribution 4.0 International licence: https://creativecommons.org/licenses/by/4.0/legalcode
+
+Changed for this game: the weights are stored in 16 bit instead of 32.

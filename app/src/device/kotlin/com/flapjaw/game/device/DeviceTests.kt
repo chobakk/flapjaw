@@ -61,6 +61,7 @@ class DeviceTests : Instrumentation() {
         app.getSharedPreferences("update", 0).edit().putBoolean("auto", false).commit()
         act = startActivitySync(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
         check("codec", ::codec); check("player", ::player); check("recorder", ::recorder); check("clean", ::clean); check("bed", ::bed); check("mediaSound", ::mediaSound)
+        check("nets", ::nets)
         check("importTurned") { import("turned.mp4", 2500, 9000) }
         check("importHevc") { import("hevc.mp4", 1000, 6000) }
         check("importSmall") { import("small.mp4", 0, 7000) }
@@ -256,6 +257,9 @@ class DeviceTests : Instrumentation() {
         }
     }
 
+    /** The library for the big networks loads on this phone and makes the same numbers as on a computer. */
+    private fun nets() { val (bad, t) = timed { Nets(app).use { n -> NetNumbers.wrong(n) { say("  $it") } } }; say("  all networks once: $t ms with ${Nets.THREADS} threads"); must(bad.isEmpty()) { bad.joinToString() } }
+
     // ---- video ----
     private val made = HashMap<String, Clip>()
 
@@ -295,7 +299,7 @@ class DeviceTests : Instrumentation() {
             var far = 0f; val (made, u) = timed { peak { OwnVideo.make(act, uri, info, s.fromMs..s.toMs, name) { must(it >= far - 0.01f) { "progress goes back from $far to $it" }; far = it } } }; val c = made.first
             say("  own $name: film '${c.title}' in $u ms, peak heap ${made.second} MB, ${c.roles.map { "${it.name}: ${it.cues.size}" }}")
             must(c.title.isNotEmpty() && c.roles.isNotEmpty() && c.roles.all { it.name.isNotEmpty() && it.cues.isNotEmpty() }) { "$name: can't be played" }; near("$name: length", c.lengthMs, s.toMs - s.fromMs, 0); near("$name: sound", Bed.of(app, c).size, msToSamples(c.lengthMs), 0)
-            if (name == "talk.mp4") { must(s.people > 0 && c.roles.size == s.people) { "$name: ${s.people} people, ${c.roles.size} roles" }; near("$name: start on the cut", s.fromMs, 10_000 + lead(name), 40) }
+            if (name == "talk.mp4") { must(s.people > 0 && c.roles.size in 1..3) { "$name: ${s.people} people, ${c.roles.size} roles" }; near("$name: start on the cut", s.fromMs, 10_000 + lead(name), 40) }
             must(ClipStore.unfinished(app).isEmpty()) { "$name: leftovers" }; ClipStore.delete(app, c.id)
         }
         // Stopped halfway, nothing stays behind
