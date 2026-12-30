@@ -33,7 +33,7 @@ object FxRack {
     /** The 17 effect ids; names are T("fx.<id>"). */
     val all: List<String> = rack.map { it.id }
 
-    /** Runs a stack in order. Same length out as in. Slow; off the main thread. Unknown ids are skipped; amount 0 changes nothing. */
+    /** Runs a stack in order. Same length out as in. Slow; off the main thread, and interrupting that thread ends it with an InterruptedException. Unknown ids are skipped; amount 0 changes nothing. */
     fun apply(pcm: ShortArray, stack: List<FxSlot>): ShortArray {
         val todo = stack.take(MAX_FX).mapNotNull { s -> rack.firstOrNull { it.id == s.fx && s.amount > 0 }?.let { it to min(1f, s.amount) } }
         val talk = Loudness(pcm).talk
@@ -42,7 +42,7 @@ object FxRack {
         val g = 0.1f / talk
         var x = FloatArray(pcm.size) { pcm[it] / 32768f * g }
         var y = FloatArray(pcm.size)
-        for ((fx, a) in todo) { y.fill(0f); fx.run(x, y, a); match(x, y); val t = x; x = y; y = t }
+        for ((fx, a) in todo) { goOn(); y.fill(0f); fx.run(x, y, a); match(x, y); val t = x; x = y; y = t }
 
         val fade = min(RATE / 200, x.size / 2)
         for (i in 0 until fade) { x[i] *= i.toFloat() / fade; x[x.size - 1 - i] *= i.toFloat() / fade }
@@ -71,7 +71,7 @@ object FxRack {
     /** Prints the voice's changing spectrum onto a flat buzz of [hz], or onto noise when hz is 0. */
     private fun vocoder(x: FloatArray, y: FloatArray, hz: Float) {
         val up = 1 - exp(-1f / (0.002f * RATE)); val down = 1 - exp(-1f / (0.015f * RATE))
-        for (band in 0 until 18) {
+        for (band in 0 until 18) { goOn()
             val f = 130.0 * 1.265.pow(band)
             val buzz = hz > 0 && f < 4500
             val q = Biquad.band(f, 4.3); val b0 = q.b0; val a1 = q.a1; val a2 = q.a2

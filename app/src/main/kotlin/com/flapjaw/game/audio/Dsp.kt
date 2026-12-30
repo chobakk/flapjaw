@@ -40,6 +40,9 @@ internal fun at(x: FloatArray, i: Int, t: Float): Float {
     return b + 0.5f * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)))
 }
 
+/** Long work asks this now and then: whoever waited for it may want something else by now. */
+internal fun goOn() { if (Thread.currentThread().isInterrupted) throw InterruptedException() }
+
 private const val HOP = RATE * 15 / 1000
 private const val REACH = RATE / 120
 private val hann = FloatArray(2 * HOP) { (0.5 - 0.5 * cos(PI * it / HOP)).toFloat() }
@@ -51,7 +54,7 @@ private val hann = FloatArray(2 * HOP) { (0.5 - 0.5 * cos(PI * it / HOP)).toFloa
 internal fun shift(x: FloatArray, y: FloatArray, gain: Float = 1f, delay: Int = 0, ratio: (Int) -> Float) {
     val n = x.size
     var center = 0; var last = 1f
-    for (t in 0..n + HOP step HOP) {
+    for (t in 0..n + HOP step HOP) { goOn()
         val r = ratio(min(t, n - 1))
         val c = if (t == 0) 0 else bestMatch(x, t, (center + HOP * last).roundToInt())
         for (k in max(-HOP, -t - delay) until min(HOP, n - t - delay)) {
@@ -86,6 +89,7 @@ internal fun pitchTrack(x: FloatArray): FloatArray {
     return FloatArray(x.size / 480 + 1) { h ->
         val p = h * 80 - 160
         if (p < 0 || p + 320 + 115 >= d.size) return@FloatArray 0f
+        goOn()
         var top = 0f
         for (lag in 15..115) {
             var ab = 0f; var e = 1e-5f

@@ -393,8 +393,9 @@ def record(p, who, tag):
         p.see(T('review.send'), 90)
         if turn == 0: p.shot(tag + 'review')
         if turn == 1 and not tag:
-            p.press(T('review.fx'), scroll=True); p.see(T('booth.try')); p.press(T('fx.giant'), scroll=True); p.swipe(False); p.press(T('fx.echo'), scroll=True); p.swipe(False); p.shot('booth')
-            p.press(T('booth.try'), scroll=True); time.sleep(3); p.shot('booth-hear'); p.press(T('booth.done')); p.see(T('review.fx.n', 2), scroll=True); p.shot('review-with-effects')
+            p.press(T('review.fx'), scroll=True); p.see(T('booth.live'), 30); p.loud(True, 'the booth, without a press'); p.press(T('fx.robot'), scroll=True); p.press(T('fx.giant'), scroll=True); time.sleep(2); p.loud(True, 'the booth after changing effects'); p.shot('booth')
+            p.press(lambda n: n.text.startswith(T('booth.mix')), what='mix effects', scroll=True); p.swipe(False); p.press(T('fx.echo'), scroll=True); time.sleep(1); p.shot('booth-mix')
+            p.press(T('booth.pause')); p.see(T('booth.off')); p.loud(False, 'the booth switched off'); p.press(T('booth.play')); p.see(T('booth.live'), 30); p.press(T('booth.done')); p.see(T('review.fx.n', 2), scroll=True); p.shot('review-with-effects')
         p.press(T('review.send')); turn += 1; time.sleep(0.5)
 
 

@@ -73,7 +73,9 @@ class UiTest {
             assertEquals(msToSamples(clip.lengthMs), g(r).takes[p.id]!!.pcm.size)
             if (i == 0) {
                 shot("12-review"); tap("review.fx"); shot("13-booth-empty")
-                FxRack.all.take(3).forEach { tap("fx.$it") }; shot("14-booth")
+                FxRack.all.take(2).forEach { tap("fx.$it") }; assertEquals("a tap goes over to that effect", listOf(FxRack.all[1]), g(r).takes[p.id]!!.fx.map { it.fx }); shot("14-booth")
+                assertTrue(find(T("fx." + FxRack.all[1]))!!.isSelected); assertFalse(find(T("booth.own"))!!.isSelected); tap("booth.own"); assertTrue(g(r).takes[p.id]!!.fx.isEmpty())
+                find(T("booth.mix") + "\n" + T("booth.mix.more"))!!.performClick(); FxRack.all.take(3).forEach { tap("fx.$it") }; shot("14-booth-mix")
                 tap("booth.up", T("fx." + FxRack.all[2])); assertEquals(FxRack.all[2], g(r).takes[p.id]!!.fx[1].fx)
                 tap("booth.done"); shot("15-review-fx")
             }
@@ -225,11 +227,21 @@ class UiTest {
         tap("review.send"); assertNull("only the session keeps it", g(r).takes[id])
     }
 
-    /** Going away while a voice is being mixed must not leave the page saying that it plays. */
-    @Test fun boothForgetsAfterAPause() {
+    /** The booth plays by itself, and is silent at once when the game goes to the background, a call comes, the plug is pulled or the page is left. */
+    @Test fun boothPlaysAndFallsSilent() {
         start("w-"); val s = FakeSession(act, true, ""); s.addPlayer("Mira"); Game(act, s, true).open(); s.cast(); s.startRecording(); val r = on<RecordScreen>()
-        r.took(voice(4000)); settle(); tap("review.fx"); find(T("booth.try"))!!.performClick(); r.paused(); settle()
-        assertEquals(RecordScreen.Step.BOOTH, r.step); assertNull(find(T("busy.mix"))); assertNull(find(T("review.playing"))); sees("booth.try.more")
+        r.took(voice(4000)); settle(); tap("review.fx"); fun on(key: String) { val end = System.nanoTime() + 20_000_000_000; while (find(T(key)) == null && System.nanoTime() < end) settle(); sees(key) }
+        fun threads(left: Int = 0): Int { val end = System.nanoTime() + 10_000_000_000; while (true) { val n = Thread.getAllStackTraces().keys.count { it.isAlive && it.name in listOf("player", "effects") }; if (n <= left || System.nanoTime() > end) return n; Thread.sleep(20) } }
+        on("booth.live"); assertEquals("one player and one maker", 2, threads(2))
+        g(r).onActivityPaused(act); r.paused(); settle(); assertEquals(RecordScreen.Step.BOOTH, r.step); assertEquals("nothing goes on in the background", 0, threads())
+        g(r).onActivityResumed(act); on("booth.live")
+        val am = shadowOf(act.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager); val ear = am.lastAudioFocusRequest.listener
+        ear.onAudioFocusChange(android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT); sees("booth.off"); s.poke { it }; settle(); sees("booth.off"); assertEquals(0, threads())
+        ear.onAudioFocusChange(android.media.AudioManager.AUDIOFOCUS_GAIN); on("booth.live")
+        act.sendBroadcast(android.content.Intent(android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY)); settle(); sees("booth.off"); assertEquals(0, threads())
+        tap("booth.play"); on("booth.live"); tap("booth.pause"); sees("booth.off"); tap("fx." + FxRack.all[3]); s.poke { it }; settle(); sees("booth.off"); assertEquals("whoever wants silence keeps it", 0, threads())
+        tap("booth.play"); on("booth.live"); val hush = Shot.hush(); tap("booth.done"); assertEquals("only the review may play now", 0, threads()); hush.countDown()
+        assertEquals(listOf(FxSlot(FxRack.all[3])), g(r).takes[r.part!!.id]!!.fx)
     }
 
     /** A voice that comes in after the film was mixed without it must still be heard. */

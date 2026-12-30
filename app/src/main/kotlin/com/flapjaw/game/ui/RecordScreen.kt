@@ -14,6 +14,7 @@ import android.text.TextPaint
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
+import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import com.flapjaw.game.T
@@ -113,7 +114,7 @@ class RecordScreen(g: Game) : GameScreen(g) {
     private fun headphones() = act.getSystemService(android.media.AudioManager::class.java).getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).any {
         it.type in intArrayOf(android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES, 22, 26) } // USB and low-energy headsets, newer than our android.jar
     /** Headphones pulled out in the middle of a take: the film would go on aloud, into the microphone. */
-    private val pulled = object : android.content.BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { if (step == Step.TAPE) player.stop() } }
+    private val pulled = object : android.content.BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { if (step == Step.TAPE) player.stop() else if (step == Step.BOOTH) unplugged() } }
 
     private fun mine() = st.openParts.mapNotNull { st.part(it) }.filter { p -> !p.done && p.id !in sent && session.localPlayers.any { it.id == p.playerId } }
 
@@ -127,8 +128,8 @@ class RecordScreen(g: Game) : GameScreen(g) {
     }
     private fun landing() = if (g.takes[part!!.id] != null) Step.REVIEW else Step.CARD
 
-    private fun to(s: Step) { quiet(); step = s; refresh(if (s == Step.WATCH || s == Step.COUNT || s == Step.TAPE) 0 else 1) }
-    private fun quiet() { job++; playing = false; loud = 0f; act.world.live(false); recorder.cancel(); player.stop() }
+    private fun to(s: Step) { quiet(); step = s; hush = false; mixing = false; refresh(if (s == Step.WATCH || s == Step.COUNT || s == Step.TAPE) 0 else 1) }
+    private fun quiet() { job++; playing = false; loud = 0f; act.world.live(false); recorder.cancel(); player.stop(); live?.close(); live = null }
 
     override fun changed() {
         val p = part
@@ -136,7 +137,7 @@ class RecordScreen(g: Game) : GameScreen(g) {
         // Skipped by the host, or the part went to someone else while this player was busy
         else if (mine().none { it.id == p.id && it.playerId == p.playerId }) { quiet(); shut(); pick(); refresh(1) }
         else if (clipLess && clip != null) refresh()
-        else super.changed()
+        else { super.changed(); if (step == Step.BOOTH) sound() }
     }
 
     override fun body(): View {
@@ -287,29 +288,67 @@ class RecordScreen(g: Game) : GameScreen(g) {
         if (part?.id == p.id) { pick(); refresh(1) }
     }
 
+    /** What plays in the booth, null while it is silent there. */
+    private var live: LiveFx? = null
+    /** The player switched the booth's sound off. */
+    private var hush = false
+    /** Taps add and remove effects instead of going from one to the next. */
+    private var mixing = false
+    /** Starts the booth's sound, unless it is on or not wanted; and what to do when the headphones come out. */
+    private var sound: () -> Unit = {}; private var unplugged: () -> Unit = {}
+
     private fun booth(): View {
-        val c = clip!!; val t = take!!
+        val c = clip!!; val t = take!!; val focus = part!!.role
         val stage = StageView(act).apply { load(c); still(role.cues.firstOrNull()?.startMs ?: 0); framed() }
-        val status = text(T("booth.try.more"), 14, bold = true)
-        val rack = ArrayList<Slot>()
-        fun set(fx: List<FxSlot>) { quiet(); stage.halt(); t.fx = fx; rack.forEach { it.update() } }
-        // Preview only the first lines: the whole film through six effects would take too long
-        val first = maxOf(0, (role.cues.firstOrNull()?.startMs ?: 0) - 300)
-        rack += slot({ t.fx.map { it.fx } }) {
-            if (t.fx.isEmpty()) panel(text(T("booth.none"), 17), fill = C.VELVET) else column(*t.fx.mapIndexed { i, s ->
+        val status = text("", 14, bold = true); lateinit var onOff: Button
+        fun say(s: String) { val on = live != null; status.text = s; onOff.text = T(if (on) "booth.pause" else "booth.play"); if (!wordy) onOff.sign(if (on) Glyph.PAUSE else Glyph.PLAY) }
+        // Cut off by a call or a pulled plug: news from the other players must not start it again
+        var held = false
+        fun stop(why: String = T("booth.off")) { quiet(); stage.halt(); held = true; say(why) }
+        fun play() {
+            if (live != null || hush || !g.front || !stage.isAttachedToWindow) return
+            quiet(); held = false; var ms = 0; lateinit var l: LiveFx
+            // A video needs a moment to find another place, so it leaves out only the long silences
+            l = LiveFx(player, { Loop(t.pcm, Bed.of(act, c), if (c.kind == ClipKind.VIDEO) 3000 else 1000) }, onStart = {
+                say(T("booth.live")); stage.run(-1, { i, at -> if (i == focus) l.mouth(ms) else mouth(c, i, at) }) { ms = player.positionMs; loud = l.mouth(ms); l.filmMs(ms) }
+            }, onBack = { play() }) { failed -> stop(T(if (failed) "busy.fail" else "booth.off")) }
+            live = l; l.want(t.fx); say(T("busy.mix"))
+        }
+        onOff = button("", C.MUSTARD, 20) { hush = live != null; if (hush) stop() else play() }
+        say(T("busy.mix")); sound = { if (!held) play() }; stage.post { play() }
+        // Silent until they are back in, or until the button is pressed. Headphones without a wire don't tell, see headphones()
+        unplugged = { stop(); val run = job; fun look() { stage.postDelayed({ if (run == job && stage.isAttachedToWindow) if (headphones()) play() else look() }, 700) }; look() }
+
+        if (t.fx.size > 1) mixing = true
+        val slots = ArrayList<Slot>(); val keys = ArrayList<Button>()
+        fun show() { keys.forEachIndexed { i, b -> b.isSelected = if (i == 0) t.fx.isEmpty() else t.fx.any { it.fx == FxRack.all[i - 1] } }; slots.forEach { it.update() } }
+        fun set(fx: List<FxSlot>) { t.fx = fx; live?.want(fx); show() }
+        fun tap(id: String) = when {
+            t.fx.any { it.fx == id } -> set(t.fx.filter { it.fx != id })
+            !mixing -> set(listOf(FxSlot(id)))
+            t.fx.size >= MAX_FX -> toast(T("booth.full", MAX_FX))
+            else -> set(t.fx + FxSlot(id))
+        }
+        fun amount(i: Int) = row(text(T("booth.little"), 14), slider(100, (t.fx[i].amount * 100).toInt(), T("booth.amount", T("fx.${t.fx[i].fx}"))) { v ->
+            t.fx = t.fx.toMutableList().apply { this[i] = this[i].copy(amount = v / 100f) }; live?.want(t.fx, true) }.stretch(), text(T("booth.lots"), 14))
+        // Without the tap's sound: the voice itself answers
+        fun key(label: String, fill: Int, onTap: () -> Unit) { keys += button(label, fill, 18, sound = null, onTap = onTap).apply { minHeight = act.dp(48); minimumHeight = act.dp(48); minWidth = 0; minimumWidth = 0 } }
+        key(T("booth.own"), C.WHITE) { set(emptyList()) }
+        FxRack.all.forEachIndexed { i, id -> key(T("fx.$id"), C.PLAYERS[i % 8]) { tap(id) } }
+        val mix = toggle(T("booth.mix"), T("booth.mix.more"), mixing) { mixing = it; if (!it && t.fx.size > 1) set(t.fx.takeLast(1)) else show() }
+        slots += slot({ mixing to t.fx.map { it.fx } }) {
+            if (!mixing || t.fx.isEmpty()) null else column(if (t.fx.size > 1) text(T("booth.order"), 15) else null, *t.fx.mapIndexed { i, s ->
                 panel(row(title("${i + 1}. " + T("fx.${s.fx}"), 23).stretch(),
                     square(Glyph.UP, T("booth.up", T("fx.${s.fx}")), enabled = i > 0) { set(t.fx.toMutableList().apply { add(i - 1, removeAt(i)) }) },
                     square(Glyph.DOWN, T("booth.down", T("fx.${s.fx}")), enabled = i < t.fx.size - 1) { set(t.fx.toMutableList().apply { add(i + 1, removeAt(i)) }) },
-                    square(Glyph.CLOSE, T("booth.remove", T("fx.${s.fx}")), C.PINK) { set(t.fx.toMutableList().apply { removeAt(i) }) }, gap = 4),
-                    row(text(T("booth.little"), 14), slider(100, (s.amount * 100).toInt(), T("booth.amount", T("fx.${s.fx}"))) { v -> t.fx = t.fx.toMutableList().apply { this[i] = this[i].copy(amount = v / 100f) } }.stretch(), text(T("booth.lots"), 14)), gap = 0)
+                    square(Glyph.CLOSE, T("booth.remove", T("fx.${s.fx}")), C.PINK) { set(t.fx.toMutableList().apply { removeAt(i) }) }, gap = 4), amount(i), gap = 0)
             }.toTypedArray(), pad = 0, gap = 8)
         }
-        rack += slot({ t.fx.size >= MAX_FX }) {
-            if (t.fx.size >= MAX_FX) text(T("booth.full", MAX_FX), bold = true)
-            else column(title(T("booth.add"), 25), Flow(act, act.dp(6)).set(FxRack.all.mapIndexed { i, id -> button(T("fx.$id"), C.PLAYERS[i % 8], 18) { set(t.fx + FxSlot(id)) }.apply { minHeight = act.dp(48); minimumHeight = act.dp(48); minWidth = 0; minimumWidth = 0 } }), pad = 0, gap = 6)
-        }
-        return page(row(FrameLayout(act).apply { addView(stage) }.size(168), column(button(T("booth.try"), C.MUSTARD, 22, icon = Glyph.PLAY) { hear(stage, first, 9000) { status.text = it.ifEmpty { T("booth.try.more") } } }, status, pad = 0, gap = 4).stretch()),
-            column(*rack.toTypedArray(), pad = 0, gap = 14), button(T("booth.done"), C.INK, 26) { to(Step.REVIEW) })
+        // The one effect's amount stays in reach, and its room is kept when there is none
+        slots += slot({ mixing to t.fx.map { it.fx } }) { if (mixing) null else if (t.fx.isEmpty()) View(act).apply { minimumHeight = act.dp(48) } else amount(0) }
+        show()
+        return page(row(FrameLayout(act).apply { addView(stage) }.size(168), column(onOff, status, pad = 0, gap = 4).stretch()),
+            column(Flow(act, act.dp(6)).set(keys), mix, slots[0], pad = 0, gap = 14), column(slots[1], button(T("booth.done"), C.INK, 26) { to(Step.REVIEW) }, pad = 0, gap = 6))
     }
 
     private fun waiting(): View {

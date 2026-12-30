@@ -13,7 +13,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.*
 
-/** Plays one finished buffer; other apps' music pauses meanwhile. Position is what is audible now, so the picture stays in sync. */
+/** Plays one finished buffer, or a loop that can change; other apps' music pauses meanwhile. Position is what is audible now, so the picture stays in sync. */
 class PcmPlayer(private val ctx: Context) {
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var run: Run? = null
@@ -22,10 +22,17 @@ class PcmPlayer(private val ctx: Context) {
     val positionMs: Int get() = run?.position() ?: 0
 
     /** Starts from the top, also when already playing. onEnd comes once on the main thread, never after stop(); early when a call takes over. */
-    fun play(pcm: ShortArray, onEnd: () -> Unit) { stop(); val r = Run(pcm, onEnd); run = r; Focus.take(ctx, this, false) { r.cut() }; r.start() }
+    fun play(pcm: ShortArray, onEnd: () -> Unit) = go(Run(pcm, null, onEnd), null)
+    /** Plays [r] round and round until stop(); positionMs is the place in it. A call that takes over ends it with onCut, and once the call is over onBack may start it again. */
+    fun loop(r: Round, onBack: () -> Unit, onCut: () -> Unit) = go(Run(ShortArray(0), Turntable(r), onCut), onBack)
+    /** Another sound at the same place, without a gap. */
+    fun swap(r: Round) { run?.table?.put(r) }
+    /** The sample of the loop that goes out next. */
+    val ahead: Int get() = run?.table?.at ?: 0
+    private fun go(r: Run, onBack: (() -> Unit)?) { stop(); run = r; Focus.take(ctx, this, false, onBack) { r.cut() }; r.start() }
     fun stop() { run?.halt(); Focus.drop(this) }
 
-    private inner class Run(val pcm: ShortArray, val onEnd: () -> Unit) : Thread("player") {
+    private inner class Run(val pcm: ShortArray, val table: Turntable?, val onEnd: () -> Unit) : Thread("player") {
         @Volatile private var live = true
         private val totalMs = samplesToMs(pcm.size)
         // Guarded by lock, which is never held during a blocking write
@@ -39,7 +46,7 @@ class PcmPlayer(private val ctx: Context) {
         private var stoppedMs = -1
 
         fun position(): Int = synchronized(lock) {
-            if (stoppedMs >= 0) stoppedMs else { val now = System.nanoTime(); min(totalMs, clock.read(now, heardMs(now)).toInt()) }
+            if (stoppedMs >= 0) stoppedMs else { val now = System.nanoTime(); val ms = clock.read(now, heardMs(now)); if (table != null) samplesToMs(table.where((ms * RATE / 1000).toLong())) else min(totalMs, ms.toInt()) }
         }
 
         fun halt() { synchronized(lock) {
@@ -53,16 +60,22 @@ class PcmPlayer(private val ctx: Context) {
 
         override fun run() {
             Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
-            val t = if (pcm.isEmpty()) null else open()
+            val t = if (pcm.isEmpty() && table == null) null else open()
             synchronized(lock) { track = t; if (t == null) mute() }
             try {
                 t?.play()
-                val piece = ByteBuffer.allocateDirect(2 * FRAME).order(ByteOrder.nativeOrder()); var at = 0; var movedNs = System.nanoTime()
+                val piece = ByteBuffer.allocateDirect(2 * FRAME).order(ByteOrder.nativeOrder()); var at = 0; var movedNs = System.nanoTime(); val began = movedNs; val block = ShortArray(FRAME); var took = true
                 while (live && !over()) {
                     if (synchronized(lock) { track } == null) { sleep(10); continue }
                     // Silence after the end pushes the last samples out and keeps the position moving
-                    piece.clear(); for (i in 0 until FRAME) piece.putShort(i * 2, if (at + i < pcm.size) pcm[at + i] else 0)
-                    val n = t!!.write(piece, 2 * FRAME, AudioTrack.WRITE_BLOCKING); val now = System.nanoTime()
+                    if (table == null) for (i in 0 until FRAME) block[i] = if (at + i < pcm.size) pcm[at + i] else 0
+                    else {
+                        // An output that swallows everything at once would keep an endless sound busy for nothing
+                        if (at * 1e9 / RATE - (System.nanoTime() - began) > 1e9) { sleep(5); continue }
+                        if (took) table.read(block)
+                    }
+                    piece.clear(); piece.asShortBuffer().put(block)
+                    val n = t!!.write(piece, 2 * FRAME, AudioTrack.WRITE_BLOCKING); val now = System.nanoTime(); took = n > 0
                     if (n > 0) { at += n / 2; movedNs = now }
                     else if (n < 0 || now - movedNs > 2_000_000_000) { Log.w("flapjaw", "audio out error $n"); synchronized(lock) { mute() } }
                     else sleep(5)
@@ -92,7 +105,7 @@ class PcmPlayer(private val ctx: Context) {
             return null
         }
 
-        private fun over() = synchronized(lock) {
+        private fun over() = table == null && synchronized(lock) {
             // Without a timestamp the position is ahead of the speaker, so leave the last word time to come out
             heardMs(System.nanoTime()) >= pcm.size * 1000.0 / RATE + if (track != null && stamp == null) 150 else 0
         }
