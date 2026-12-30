@@ -57,11 +57,11 @@ class BigTextTest {
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.RECORD_AUDIO); ClipStore.canShow = { true }
         act = Shot.app(); stock(); look("home")
         for ((n, s) in listOf("how" to HowToScreen(act), "open" to OpenRoomScreen(act), "join" to JoinRoomScreen(act), "settings" to SettingsScreen(act), "mic" to MicScreen(act), "language" to LanguageScreen(act), "about" to AboutScreen(act), "films" to ClipsScreen(act))) { act.go(s); look(n); act.back() }
-        for (kind in listOf(GameMode.PARTY, GameMode.VERSUS)) {
+        for (n in 1..2) {
             val s = FakeSession(act, true, ""); listOf("Bartholomew Long", "Wolfeschlegelste", "Tilly", "Ed").forEach { s.addPlayer(it) }
-            val n = kind.name.lowercase(); s.setRules(Rules(mode = kind, casting = Casting.HOST)); Game(act, s, true).open(); look("$n-lobby")
+            s.setRules(Rules(casting = Casting.HOST)); Game(act, s, true).open(); look("$n-lobby")
             act.go(RulesScreen((act.top as GameScreen).g)); look("rules"); act.back()
-            s.cast(kind == GameMode.VERSUS); look("$n-cast"); s.startRecording(); settle()
+            s.cast(films = n); look("$n-cast"); s.startRecording(); settle()
             while (s.state.phase == Phase.RECORDING) {
                 val r = act.top as RecordScreen; val p = r.part!!; val role = s.clip(s.state.films[p.film].clipId)!!.roles[p.role]
                 val hush = Shot.hush()

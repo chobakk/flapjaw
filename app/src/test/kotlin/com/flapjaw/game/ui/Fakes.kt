@@ -71,10 +71,10 @@ class FakeSession(act: MainActivity, override val isHost: Boolean, code: String,
     private fun count() { val t = votes.values.groupingBy { it }.eachCount(); votes.clear()
         poke { s -> s.copy(phase = Phase.RESULTS, tally = t, players = s.players.map { p -> p.copy(score = p.score + s.films.flatMap { it.parts }.filter { it.playerId == p.id }.sumOf { t[it.id] ?: 0 }) }) } }
     override fun setRules(rules: Rules) { if (isHost) poke { it.copy(rules = rules) } }
-    fun cast(duel: Boolean = false) = play(SceneBook.scenes[state.round % SceneBook.scenes.size].clip, duel)
-    fun play(clip: Clip, duel: Boolean = false) = poke { s -> var id = s.round * 100; var next = 0; val n = s.players.size
-        fun film(i: Int) = Film(i, clip.id, clip.roles.indices.map { r -> Part(id++, i, r, if (next < n) s.players[next++].id else -1, if (r == 0 && s.rules.secretNotes) "note.0" else "") }, if (duel) 0 else -1)
-        s.copy(phase = Phase.CASTING, round = s.round + 1, films = if (duel) listOf(film(0), film(1)) else listOf(film(0)), voted = emptyList(), tally = emptyMap())
+    fun cast(films: Int = 1) = play(SceneBook.scenes[state.round % SceneBook.scenes.size].clip, films)
+    fun play(clip: Clip, films: Int = 1) = poke { s -> var id = s.round * 100; var next = 0; val n = s.players.size
+        fun film(i: Int) = Film(i, clip.id, clip.roles.indices.map { r -> Part(id++, i, r, if (next < n) s.players[next++].id else -1) })
+        s.copy(phase = Phase.CASTING, round = s.round + 1, films = List(films) { film(it) }, voted = emptyList(), tally = emptyMap())
     }
     override fun advance() { calls += "advance"; when (state.phase) { Phase.LOBBY -> cast(); Phase.RESULTS -> if (state.round >= state.rules.rounds) poke { it.copy(phase = Phase.FINAL) } else cast(); else -> poke { it.copy(phase = Phase.LOBBY, round = 0, films = emptyList()) } } }
     override fun assign(partId: Int, playerId: Int) { calls += "assign $partId $playerId" }

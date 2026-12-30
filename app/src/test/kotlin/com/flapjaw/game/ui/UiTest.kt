@@ -66,7 +66,7 @@ class UiTest {
         val clip = SceneBookClip(s)
         s.state.films.flatMap { it.parts }.filter { it.playerId >= 0 }.forEachIndexed { i, p ->
             val r = on<RecordScreen>(); val n = s.state.player(p.playerId)!!.name
-            assertEquals(p.id, r.part!!.id); assertNull("the note must stay hidden", if (p.note.isEmpty()) null else find(p.note))
+            assertEquals(p.id, r.part!!.id)
             val hush = Shot.hush(); if (i == 0) shot("07-gate"); tap("gate.go", n)
             if (i == 0) { shot("08-role"); tap("card.watch"); r.follow(clip.roles[p.role].cues[0].startMs + 700); shot("09-watch"); tap("tape.skip"); shot("10-count"); val t0 = android.os.SystemClock.uptimeMillis(); while (r.step == RecordScreen.Step.COUNT) { ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS); if (android.os.SystemClock.uptimeMillis() - t0 > 9000) break }; assertEquals(RecordScreen.Step.TAPE, r.step); settle(); r.follow(clip.roles[p.role].cues[0].startMs + 700); act.root.run { measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)); layout(0, 0, width, height) }; shot("11-record", still = true) }
             hush.countDown(); r.took(voice(recordMs(clip, clip.roles[p.role]))); settle(); assertEquals(RecordScreen.Step.REVIEW, r.step)
@@ -142,14 +142,14 @@ class UiTest {
         shot("03-lobby")
         tap("lobby.chat"); s.poke { it.copy(chat = listOf(ChatLine(1, "Jonas", "Is the soup film in it?"))) }
         all().filterIsInstance<EditText>().first().setText("It is. Bring napkins."); tap("chat.send"); assertEquals(2, s.state.chat.size); shot("04-chat"); act.back()
-        s.setRules(s.state.rules.copy(casting = Casting.HOST, mode = GameMode.VERSUS)); s.cast(duel = true); on<CastScreen>(); shot("05-cast-duel")
+        s.setRules(s.state.rules.copy(casting = Casting.HOST)); s.cast(films = 2); on<CastScreen>(); shot("05-cast-two")
         tapSwap(s); shot("06-swap"); tap("app.cancel")
         // The recording starts while a sheet is open and this phone's part is third
         s.startRecording(); val r = on<RecordScreen>(); assertEquals(RecordScreen.Step.CARD, r.step); shot("07-role")
         r.took(voice(24000)); settle(); tap("review.send"); assertEquals(RecordScreen.Step.WAIT, r.step); s.done(s.state.films[0].parts[0].id); shot("08-waiting")
         tap("wait.skip"); shot("09-skip"); tap("wait.skip.yes"); assertTrue("skip" in s.calls)
         on<PremiereScreen>(); tap("premiere.go"); settle(3500); film(act.top as PremiereScreen); (act.top as PremiereScreen).finished(); sees("save.do"); shot("10-credits-two"); tap("premiere.next"); settle(3500)
-        (act.top as PremiereScreen).finished(); tap("premiere.on"); on<VoteScreen>(); shot("11-vote-duel")
+        (act.top as PremiereScreen).finished(); tap("premiere.vote"); on<VoteScreen>(); shot("11-vote-two")
         s.problem = "app.cancel"; s.poke { it.copy(voted = listOf(3)) }; shot("12-vote-wait")
     }
     private fun tapSwap(s: FakeSession) { val p = s.state.films[0].parts[0]; tap("cast.swap.one", s.clip(s.state.films[0].clipId)!!.roles[p.role].name, s.state.player(p.playerId)!!.name) }
@@ -245,7 +245,7 @@ class UiTest {
 
     /** The next film gets mixed while the credits run; "again" at that moment must not play its sound over this film. */
     @Test fun againWhileTheNextFilmIsMixed() {
-        start("w-"); val s = FakeSession(act, true, "", listOf("Jonas")); s.addPlayer("Mira"); Game(act, s, true).open(); s.setRules(s.state.rules.copy(mode = GameMode.VERSUS)); s.cast(duel = true); s.startRecording(); s.skipWaiting()
+        start("w-"); val s = FakeSession(act, true, "", listOf("Jonas")); s.addPlayer("Mira"); Game(act, s, true).open(); s.cast(films = 2); s.startRecording(); s.skipWaiting()
         val p = on<PremiereScreen>(); tap("premiere.go"); settle(3500); film(p); if (p.step == PremiereScreen.Step.FILM) p.finished()
         val loaded = PremiereScreen::class.java.getDeclaredField("loaded").apply { isAccessible = true }
         fun first() = (loaded.get(p) as Triple<*, *, *>?)?.first

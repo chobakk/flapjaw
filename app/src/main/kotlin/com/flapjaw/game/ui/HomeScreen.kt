@@ -68,7 +68,7 @@ class HowToScreen(act: MainActivity) : Screen(act) {
                 addView(Poster(act, T.count(i), 38, C.WHITE), FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START))
             }, column(title(T("how.$i"), 27), text(T("how.$i.more"), 16), pad = 0, gap = 2).stretch(), gap = 12)).apply { setPadding(act.dp(10), act.dp(8), act.dp(14), act.dp(12)) }
         }
-        return page(bar(T("home.how")), column(*steps.toTypedArray(), text(T("how.tip"), 16, bold = true), pad = 0, gap = 12),
+        return page(bar(T("home.how")), column(*steps.toTypedArray(), text(T("how.again"), 16, bold = true), pad = 0, gap = 12),
             button(T("how.ok"), C.INK, 28) { act.back() })
     }
 }

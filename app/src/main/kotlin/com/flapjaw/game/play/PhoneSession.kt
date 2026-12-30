@@ -28,7 +28,8 @@ val Session.loading: Boolean get() = (this as? PhoneSession)?.loading ?: false
 /** What people type on their phones to get in without a code ("192.168.1.5"). Can change while the room is open; listeners hear about it. Empty for guests, shared-phone rooms and without Wi-Fi. */
 val Session.address: String get() = (this as? HostSession)?.address.orEmpty()
 
-internal const val PROTOCOL = 1
+/** Phones play together only when this is the same on both. 1: up to version 0.2.2. */
+internal const val PROTOCOL = 2
 internal const val MAX_VOICE = 6L shl 20
 
 /** What host and guest have in common: listeners, finished voices, clips and the hop between threads. */

@@ -16,7 +16,6 @@ internal fun clip(id: String, roles: Int, lengthMs: Int = 1_000, kind: ClipKind 
 @RunWith(RobolectricTestRunner::class)
 class EngineTest {
     private val book = listOf(clip("a2", 2), clip("b2", 2), clip("c3", 3), clip("d3", 3), clip("e4", 4), clip("f4", 4))
-    private val modes = GameMode.values().flatMap { m -> RecordMode.values().map { m to it } }
 
     private fun room(n: Int, rules: Rules = Rules(), clips: List<Clip> = book, seed: Int = 1) = Engine("host", "ABCD", { clips }, Random(seed), { s, id, m, _, _ -> if (m == "bad") error("bad") else "$s$id$m;" }).also { e ->
         // two people on the host's phone, then one phone each
@@ -27,7 +26,7 @@ class EngineTest {
     private fun Engine.submitAll() { var guard = 0; while (state.phase == Phase.RECORDING) { val p = state.part(state.openParts[0])!!; assertTrue(submit(state.player(p.playerId)!!.device, p.id)); assertTrue(guard++ < 20) } }
     private fun Engine.voteAll() { for (p in state.players) state.votesFor(p.id).firstOrNull()?.let { vote(p.device, p.id, it) } }
 
-    @Test fun everyoneGetsOnePartInParty() {
+    @Test fun everyoneGetsOnePart() {
         for (n in 1..8) for (seed in 0..30) {
             val e = room(n, Rules(rounds = 5), seed = seed)
             repeat(5) {
@@ -36,7 +35,6 @@ class EngineTest {
                 assertEquals((1..n).toList(), e.parts().map { it.playerId }.filter { it > 0 }.sorted())
                 assertEquals("only one person alone needs a mumbled role", if (n == 1) 1 else 0, e.parts().count { it.playerId < 0 })
                 assertEquals("no film twice in a round", e.state.films.size, e.state.films.map { it.clipId }.distinct().size)
-                assertTrue(e.parts().all { (it.playerId > 0) == it.note.startsWith("note.") })
                 e.startRecording(); e.submitAll(); e.showFilm(0); e.openVoting()
                 assertEquals("two people have nobody else to vote for", if (n < 3) Phase.RESULTS else Phase.VOTING, e.state.phase)
                 e.voteAll(); assertEquals(Phase.RESULTS, e.state.phase)
@@ -49,19 +47,19 @@ class EngineTest {
         }
     }
 
-    /** Two people start a VERSUS game, which nobody can judge; someone who walks in later can. */
-    @Test fun lateGuestCanVoteInADuel() {
-        val e = room(2, Rules(mode = GameMode.VERSUS)); e.advance(); e.startRecording(); e.submitAll()
+    /** Two people can only vote for each other; someone who walks in later has a choice. */
+    @Test fun lateGuestCanVote() {
+        val e = room(2); e.advance(); e.startRecording(); e.submitAll()
         val late = e.add("p9", "Late"); e.openVoting(); assertEquals(Phase.VOTING, e.state.phase)
         assertEquals(e.state.votesFor(late), e.state.ballot().map { it.id })
     }
 
     @Test fun theFirstFilmIsActed() {
         val clips = book + listOf(clip("star3", 3), clip("star4", 4))
-        for (mode in GameMode.values()) for (n in 1..8) for (seed in 0..20) {
-            val e = Engine("host", "", { clips }, Random(seed), star = { it.id.startsWith("star") }); repeat(n) { e.add("host", "P$it") }; e.setRules(Rules(mode = mode)); e.advance()
-            assertTrue("$mode $n", e.state.films.any { it.clipId.startsWith("star") })
-            assertEquals((1..n).toList().size.takeIf { mode == GameMode.PARTY } ?: e.parts().count { it.playerId > 0 }, e.parts().count { it.playerId > 0 })
+        for (n in 1..8) for (seed in 0..20) {
+            val e = Engine("host", "", { clips }, Random(seed), star = { it.id.startsWith("star") }); repeat(n) { e.add("host", "P$it") }; e.advance()
+            assertTrue("$n", e.state.films.any { it.clipId.startsWith("star") })
+            assertEquals(n, e.parts().count { it.playerId > 0 })
         }
     }
 
@@ -87,34 +85,6 @@ class EngineTest {
         val many = room(7, Rules(clipIds = listOf("c3"))); many.advance()
         assertEquals(3, many.state.films.size); assertEquals(2, many.parts().count { it.playerId < 0 })
         assertTrue(many.state.films.all { f -> f.parts.any { it.playerId > 0 } })
-    }
-
-    @Test fun duelsRotateAndShareTheHelpers() {
-        for (n in 2..8) for (seed in 0..20) {
-            val rounds = 6
-            val e = room(n, Rules(rounds = rounds, mode = GameMode.VERSUS), seed = seed); val fought = HashMap<Int, Int>()
-            repeat(rounds) {
-                e.advance()
-                val (a, b) = e.state.films
-                assertEquals(a.clipId, b.clipId); assertEquals(a.duelRole, b.duelRole)
-                val rivals = listOf(a, b).map { it.parts[it.duelRole].playerId }
-                assertEquals(2, rivals.distinct().size); rivals.forEach { fought[it] = (fought[it] ?: 0) + 1 }
-                val help = a.parts.filter { it.role != a.duelRole }
-                assertEquals(help.map { it.playerId to it.note }, b.parts.filter { it.role != b.duelRole }.map { it.playerId to it.note })
-                val helpers = help.map { it.playerId }.filter { it > 0 }
-                assertEquals(helpers.distinct(), helpers); assertTrue(helpers.none { it in rivals })
-                assertEquals(minOf(n - 2, a.parts.size - 1), helpers.size)
-                e.startRecording()
-                assertEquals(2 + helpers.size, e.state.openParts.size)
-                e.submitAll()
-                assertTrue(e.parts().all { it.done == it.playerId > 0 })
-                e.openVoting()
-                for (p in e.state.players) assertEquals(n > 2 && p.id in rivals, e.state.votesFor(p.id).isEmpty())
-                e.voteAll(); assertEquals(Phase.RESULTS, e.state.phase)
-                assertEquals(n - 2, e.state.tally.values.sum())
-            }
-            assertTrue("$n $fought", fought.values.max() - (1..n).minOf { fought[it] ?: 0 } <= 1)
-        }
     }
 
     @Test fun oneOpenPartAtATimeInTurns() {
@@ -166,25 +136,13 @@ class EngineTest {
         e.mini("host", 1, "ok"); e.mini("host", 1, "bad"); e.mini("host", 1, "x".repeat(5000)); assertEquals("1ok;", e.state.mini)
     }
 
-    @Test fun notesDoNotRepeatUntilUsedUp() {
-        val e = room(8, Rules(rounds = 5)); val seen = ArrayList<String>()
-        repeat(5) { e.advance(); seen += e.parts().map { it.note }; e.startRecording(); e.submitAll(); e.openVoting(); e.voteAll() }
-        assertEquals(40, seen.size); assertEquals(40, seen.distinct().size)
-        val off = room(4, Rules(secretNotes = false)); off.advance(); assertTrue(off.parts().all { it.note == "" })
-    }
-
     @Test fun hostSwapsRoles() {
-        val e = room(4, Rules(casting = Casting.HOST, mode = GameMode.VERSUS, clipIds = listOf("f4"))); e.advance()
-        val f = e.state.films; val a = f[0].parts[f[0].duelRole]
-        val help = f[0].parts.first { it.role != a.role && it.playerId > 0 }
-        val empty = f[0].parts.first { it.playerId < 0 }
-        e.assign(a.id, help.playerId)
-        assertEquals(help.playerId, e.state.part(a.id)!!.playerId)
-        assertEquals("the helper is swapped in both films", listOf(a.playerId, a.playerId), e.state.twins(help.id).map { it.playerId })
-        e.assign(empty.id, a.playerId)
-        assertEquals(listOf(a.playerId, a.playerId), e.state.twins(empty.id).map { it.playerId }); assertTrue(e.state.part(empty.id)!!.note != "")
-        assertEquals(listOf(-1, -1), e.state.twins(help.id).map { it.playerId }); assertEquals("", e.state.part(help.id)!!.note)
-        val s = e.state; e.assign(a.id, 99); e.assign(999, 1); assertSame(s, e.state)
+        val e = room(3, Rules(casting = Casting.HOST, clipIds = listOf("f4"))); e.advance()
+        val (a, b) = e.parts().filter { it.playerId > 0 }; val empty = e.parts().single { it.playerId < 0 }
+        fun who(p: Part) = e.state.part(p.id)!!.playerId
+        e.assign(a.id, b.playerId); assertEquals("they swap", listOf(b.playerId, a.playerId, -1), listOf(a, b, empty).map(::who))
+        e.assign(empty.id, a.playerId); assertEquals("the old role is free", listOf(b.playerId, -1, a.playerId), listOf(a, b, empty).map(::who))
+        val s = e.state; e.assign(a.id, b.playerId); e.assign(a.id, 99); e.assign(999, 1); assertSame(s, e.state)
         val random = room(4); random.advance(); val r = random.state; random.assign(random.parts()[0].id, random.parts()[1].playerId); assertSame(r, random.state)
     }
 
@@ -200,12 +158,12 @@ class EngineTest {
 
     /** Random phones drop, come back and leave at random moments; pressing on always reaches the end. */
     @Test fun neverGetsStuck() {
-        for ((mode, record) in modes) for (n in 1..8) for (seed in 0 until 60) {
+        for (record in RecordMode.values()) for (n in 1..8) for (seed in 0 until 60) {
             val rnd = Random(seed * 100 + n)
-            val e = room(n, Rules(rounds = 3, mode = mode, recordMode = record, casting = if (seed % 2 == 0) Casting.HOST else Casting.RANDOM), if (seed % 3 == 0) book + clip("v1", 1) + clip("v5", 5) else book, seed)
+            val e = room(n, Rules(rounds = 3, recordMode = record, casting = if (seed % 2 == 0) Casting.HOST else Casting.RANDOM), if (seed % 3 == 0) book + clip("v1", 1) + clip("v5", 5) else book, seed)
             var steps = 0
             while (e.state.phase != Phase.FINAL) {
-                assertTrue("$mode $record $n $seed stuck in ${e.state}", steps++ < 400)
+                assertTrue("$record $n $seed stuck in ${e.state}", steps++ < 400)
                 val phones = e.state.players.map { it.device }.filter { it != "host" && it.isNotEmpty() }.distinct()
                 if (phones.isNotEmpty()) when (rnd.nextInt(12)) {
                     0, 1 -> e.phoneConnected(phones.random(rnd), false)

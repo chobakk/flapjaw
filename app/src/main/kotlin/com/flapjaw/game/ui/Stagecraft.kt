@@ -6,7 +6,6 @@ import android.os.SystemClock
 import android.view.View
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.OvershootInterpolator
-import android.widget.FrameLayout
 import android.widget.LinearLayout
 import com.flapjaw.game.T
 import com.flapjaw.game.audio.Sfx
@@ -130,18 +129,6 @@ fun <V : View> V.framed(color: Int = 0): V = apply { foreground = object : Drawn
         p.color = if (color == 0) C.WHITE else color; p.shader = if (color == 0) brass else null; p.strokeWidth = (if (color == 0) 5 else 6) * u; c.drawRect(0f, 0f, w, h, p)
     }
 } }
-
-/** Two sides of one card. It lies face down, then turns over by itself. */
-class Flip(ctx: Context, back: View, front: View, turned: Boolean, onTurn: () -> Unit) : FrameLayout(ctx) {
-    init {
-        clipChildren = false; addView(front, LayoutParams(-1, -2))
-        if (!turned && ctx.moves()) {
-            addView(back, LayoutParams(-1, -1)); front.visibility = INVISIBLE; cameraDistance = 9000 * resources.displayMetrics.density
-            postDelayed({ animate().rotationY(90f).setStartDelay(0).setDuration(170).setInterpolator(AccelerateInterpolator()).withEndAction {
-                removeView(back); front.visibility = VISIBLE; rotationY = -90f; onTurn(); animate().rotationY(0f).setDuration(320).setInterpolator(OvershootInterpolator(1.8f)) } }, 750)
-        }
-    }
-}
 
 /** The leader of an old film around the number that counts down. */
 class Leader(ctx: Context) : View(ctx) {

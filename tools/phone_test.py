@@ -8,7 +8,7 @@ Pictures and the phone's log go to build/phone. Extra options:
     --video a.mp4   also make a clip from this video through the phone's file picker
     --persian       play in Persian, as the app comes, instead of English
     --bazaar        the APK is the one for the Cafe Bazaar store
-    --only game     run just some parts: home,sound,settings,video,own,films,room,game,versus,shop
+    --only game     run just some parts: home,sound,settings,video,own,films,room,game,shop
 """
 import argparse, json, os, re, subprocess, sys, time
 import xml.etree.ElementTree as ET
@@ -324,13 +324,12 @@ def names(p, who, go=True):
     p.shot('names'); p.hide_keyboard(); [p.see(w) for w in who]
 
 
-def rules(p, film, versus=False):
+def rules(p, film):
     p.press(T('rules.change'), scroll=True); p.see(T('rules.title')); p.shot('rules')
     for _ in range(8):
         n = p.see(T('rules.fewer'))
         if not n.on: break
         p.tap(n.x, n.y)
-    p.press(T('rules.versus' if versus else 'rules.party'))
     p.press(film, scroll=True); p.shot('rules-films')
     p.press(T('ok')); p.see(T('lobby.start'))
 
@@ -416,13 +415,10 @@ def game(p):
     p.press(T('final.watch'), scroll=True); time.sleep(6); p.shot('replay'); p.press(T('cinema.skip'), 30); p.see(T('premiere.again')); p.back(); p.see(T('final.again')); p.home()
 
 
-def versus(p):
-    who = ['Mira', 'Jonas', 'Tilly']
-    names(p, who); rules(p, T('scenes.lift.title'), True); play(p, who, 'versus-'); p.press(T('final.again')); p.see(T('lobby.start')); p.home()
-
-
 def shop(p):
-    """The store version, once the free rounds of the two games before are used up. An emulator has no Bazaar to pay with."""
+    """The store version, once the two free rounds are used up: one in the game before, one here. An emulator has no Bazaar to pay with."""
+    who = ['Mira', 'Jonas', 'Tilly']
+    names(p, who); rules(p, T('scenes.lift.title')); play(p, who, 'second-'); p.press(T('final.again')); p.see(T('lobby.start')); p.home()
     p.press(T('home.play')); p.press(T('lobby.start')); p.see(T('shop.over')); p.shot('shop')
     p.press(T('shop.restore'), scroll=True); p.see(T('shop.noBazaar'), 40, scroll=True); p.shot('shop-no-bazaar'); p.home()
 
@@ -436,7 +432,7 @@ def main():
     if o.fresh: p.sh('pm clear ' + APP)
     p.sh('input keyevent 224'); p.sh('wm dismiss-keyguard'); p.adb('logcat', '-c', check=False)
     p.sh('am force-stop ' + APP)
-    parts = [('home', home), ('sound', sound), ('settings', settings), ('films', films), ('room', room), ('game', game), ('versus', versus)] + ([('shop', shop)] if BAZAAR else [])
+    parts = [('home', home), ('sound', sound), ('settings', settings), ('films', films), ('room', room), ('game', game)] + ([('shop', shop)] if BAZAAR else [])
     if o.video: parts[3:3] = [('video', lambda q: video(q, o.video)), ('own', own)]
     bad = []
     for name, part in parts:

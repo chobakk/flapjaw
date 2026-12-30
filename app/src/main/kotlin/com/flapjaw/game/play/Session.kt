@@ -23,7 +23,7 @@ interface Session {
     /** Play a waiting-room move. See mini/. */
     fun mini(playerId: Int, move: String)
     fun submit(partId: Int, performance: Performance)
-    /** votedPart must belong to someone else. In VERSUS it is a part in the duel role. */
+    /** votedPart must belong to someone else. */
     fun vote(playerId: Int, votedPart: Int)
 
     // Host only; ignored for guests

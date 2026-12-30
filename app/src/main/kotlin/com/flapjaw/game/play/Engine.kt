@@ -6,28 +6,14 @@ import com.flapjaw.game.scenes.SceneBook
 import com.flapjaw.game.ui.C
 import kotlin.random.Random
 
-const val NOTE_COUNT = 40
 const val MAX_NAME = 16
 const val MAX_CHAT = 200
 private const val CHAT_KEPT = 50
 private const val MAX_MOVE = 4_000
 private const val MAX_MINI = 60_000
 
-/** The part and, for a supporting role in VERSUS, the same role in the rival film: one recording serves both. */
-fun RoomState.twins(partId: Int): List<Part> {
-    val film = films.firstOrNull { f -> f.parts.any { it.id == partId } } ?: return emptyList()
-    val part = film.parts.first { it.id == partId }
-    return if (film.duelRole < 0 || part.role == film.duelRole) listOf(part) else films.flatMap { it.parts }.filter { it.role == part.role }
-}
-
-/** Part ids this player may vote for; empty when they sit this vote out. */
-fun RoomState.votesFor(playerId: Int): List<Int> {
-    val duel = films.any { it.duelRole >= 0 }
-    val stars = films.flatMap { f -> f.parts.filter { it.done && (!duel || it.role == f.duelRole) } }
-    fun plays(id: Int) = stars.any { it.playerId == id }
-    if (duel && plays(playerId) && players.any { (it.connected || it.id in voted) && !plays(it.id) }) return emptyList()
-    return stars.filter { it.playerId != playerId }.map { it.id }
-}
+/** Part ids this player may vote for. */
+fun RoomState.votesFor(playerId: Int): List<Int> = films.flatMap { it.parts }.filter { it.done && it.playerId != playerId }.map { it.id }
 
 /** Whether somebody has a choice to make; when two people dubbed one film each could only vote for the other. */
 fun RoomState.contest() = players.any { votesFor(it.id).size > 1 }
@@ -50,11 +36,7 @@ class Engine(
     private var nextPlayer = 1
     private var nextPart = 1
     private val used = HashMap<String, Int>()
-    private val duels = HashMap<Int, Int>()
-    private val met = HashMap<Set<Int>, Int>()
-    private val helped = HashMap<Int, Int>()
     private val votes = LinkedHashMap<Int, Int>()
-    private val notes = ArrayList<Int>()
     private var firstCue = emptyMap<Int, Int>()
 
     private fun own(by: String, id: Int) = state.player(id)?.takeIf { it.device == by }
@@ -119,7 +101,7 @@ class Engine(
     fun advance() {
         val s = state
         when (s.phase) {
-            Phase.LOBBY -> { duels.clear(); met.clear(); helped.clear(); cast(1, s.players.map { it.copy(score = 0) }) }
+            Phase.LOBBY -> cast(1, s.players.map { it.copy(score = 0) })
             Phase.RESULTS -> if (s.round < s.rules.rounds) cast(s.round + 1, s.players) else state = s.copy(phase = Phase.FINAL)
             Phase.FINAL -> state = s.copy(phase = Phase.LOBBY, round = 0, films = emptyList(), voted = emptyList(), tally = emptyMap(),
                 players = s.players.filter { it.device.isNotEmpty() }.map { it.copy(score = 0) })
@@ -134,7 +116,7 @@ class Engine(
         val byId = all.associateBy { it.id }
         val pool = state.rules.clipIds.mapNotNull { byId[it] }.ifEmpty { all }
         if (ids.isEmpty() || pool.isEmpty()) return
-        val films = if (state.rules.mode == GameMode.VERSUS && ids.size > 1) versus(ids, pool) else party(ids, pool)
+        val films = deal(ids, pool)
         films.map { it.clipId }.distinct().forEach { used[it] = (used[it] ?: 0) + 1 }
         firstCue = films.flatMap { f -> f.parts.map { p -> p.id to (byId.getValue(f.clipId).roles[p.role].cues.minOfOrNull { it.startMs } ?: Int.MAX_VALUE) } }.toMap()
         votes.clear()
@@ -142,9 +124,7 @@ class Engine(
             filmOnScreen = 0, playCount = 0, voted = emptyList(), tally = emptyMap())
     }
 
-    private fun part(film: Int, role: Int, player: Int, note: String = if (player >= 0) note() else "") = Part(nextPart++, film, role, player, note)
-
-    private fun party(ids: List<Int>, pool: List<Clip>): List<Film> {
+    private fun deal(ids: List<Int>, pool: List<Clip>): List<Film> {
         val chosen = split(ids.size, pool)
         val voiced = chosen.map { it.roles.indices.toMutableSet() }
         repeat(chosen.sumOf { it.roles.size } - ids.size) {
@@ -155,7 +135,7 @@ class Engine(
         // An acted film's puppets have the colours of the players' puppets: whoever is on the screen should speak for himself
         val same = chosen.map { c -> if (star(c)) c.roles.map { r -> left.firstOrNull { state.player(it)?.color == r.color } } else emptyList() }
             .mapIndexed { i, l -> l.mapIndexed { r, p -> p?.takeIf { r in voiced[i] && left.remove(it) } } }
-        return chosen.mapIndexed { i, c -> Film(i, c.id, c.roles.indices.map { r -> part(i, r, same[i].getOrNull(r) ?: if (r in voiced[i]) left.removeAt(0) else -1) }) }
+        return chosen.mapIndexed { i, c -> Film(i, c.id, c.roles.indices.map { r -> Part(nextPart++, i, r, same[i].getOrNull(r) ?: if (r in voiced[i]) left.removeAt(0) else -1) }) }
     }
 
     /**
@@ -185,45 +165,15 @@ class Engine(
     /** How many more times this clip was shown than the freshest one; capped so costs can't overflow. */
     private fun seen(c: Clip, pool: List<Clip>) = ((used[c.id] ?: 0) - pool.minOf { used[it.id] ?: 0 }).coerceAtMost(9)
 
-    private fun versus(ids: List<Int>, pool: List<Clip>): List<Film> {
-        val mixed = ids.shuffled(rnd)
-        val pair = mixed.flatMapIndexed { i, a -> mixed.drop(i + 1).map { listOf(a, it) } }
-            .minByOrNull { (a, b) -> ((duels[a] ?: 0) + (duels[b] ?: 0)) * 100 + (met[setOf(a, b)] ?: 0) }!!
-        pair.forEach { duels[it] = (duels[it] ?: 0) + 1 }
-        met[pair.toSet()] = (met[pair.toSet()] ?: 0) + 1
-
-        val picked = state.rules.clipIds.isNotEmpty(); val debut = debut(pool)
-        val clip = (if (picked) pool else pool.shuffled(rnd)).minByOrNull { seen(it, pool) * 100 + (if (picked) 0 else kotlin.math.abs(it.roles.size + 1 - ids.size)) + if (debut && !star(it)) 50 else 0 }!!
-        val byTalk = clip.roles.indices.sortedByDescending { talk(clip.roles[it]) }
-        val duelRole = byTalk.filter { talk(clip.roles[it]) * 2 >= talk(clip.roles[byTalk[0]]) }.random(rnd)
-        val helpers = (mixed - pair.toSet()).sortedBy { helped[it] ?: 0 }.take(clip.roles.size - 1).shuffled(rnd)
-        helpers.forEach { helped[it] = (helped[it] ?: 0) + 1 }
-        val support = (byTalk - duelRole).zip(helpers).toMap()
-        val say = clip.roles.indices.map { if (it == duelRole || it in support) note() else "" }
-        return pair.mapIndexed { f, rival -> Film(f, clip.id, clip.roles.indices.map { r -> part(f, r, if (r == duelRole) rival else support[r] ?: -1, say[r]) }, duelRole) }
-    }
-
     private fun talk(r: Role) = r.cues.sumOf { it.endMs - it.startMs }
-
-    private fun note(): String {
-        if (!state.rules.secretNotes) return ""
-        if (notes.isEmpty()) notes += (0 until NOTE_COUNT).shuffled(rnd)
-        return "note.${notes.removeAt(notes.size - 1)}"
-    }
 
     fun assign(partId: Int, playerId: Int) {
         val s = state
         if (s.phase != Phase.CASTING || s.rules.casting != Casting.HOST || s.player(playerId)?.device.isNullOrEmpty()) return
-        val to = s.twins(partId).ifEmpty { return }
-        val from = s.films.flatMap { it.parts }.firstOrNull { it.playerId == playerId }?.let { s.twins(it.id) }.orEmpty()
-        val out = to[0].playerId
-        if (out == playerId) return
-        val note = to[0].note.ifEmpty { from.firstOrNull()?.note ?: note() }
-        edit { p -> when {
-            to.any { it.id == p.id } -> p.copy(playerId = playerId, note = note)
-            from.any { it.id == p.id } -> p.copy(playerId = out, note = if (out < 0) "" else p.note)
-            else -> p
-        } }
+        val to = s.part(partId) ?: return
+        if (to.playerId == playerId) return
+        val from = s.films.flatMap { it.parts }.firstOrNull { it.playerId == playerId }
+        edit { p -> when (p.id) { to.id -> p.copy(playerId = playerId); from?.id -> p.copy(playerId = to.playerId); else -> p } }
     }
 
     fun startRecording() { if (state.phase == Phase.CASTING) { state = state.copy(phase = Phase.RECORDING); settle() } }
@@ -232,8 +182,7 @@ class Engine(
     fun submit(by: String, partId: Int): Boolean {
         val p = state.part(partId) ?: return false
         if (state.phase != Phase.RECORDING || p.done || own(by, p.playerId) == null) return false
-        val ids = state.twins(partId).map { it.id }
-        edit { if (it.id in ids) it.copy(done = true) else it }
+        edit { if (it.id == partId) it.copy(done = true) else it }
         settle()
         return true
     }
@@ -280,13 +229,10 @@ class Engine(
 
     private fun edit(f: (Part) -> Part) { state = state.copy(films = state.films.map { it.copy(parts = it.parts.map(f)) }) }
 
-    private fun mumble(partIds: List<Int>) {
-        val ids = partIds.flatMap { state.twins(it) }.map { it.id }.toSet()
-        if (ids.isNotEmpty()) edit { if (it.id in ids) it.copy(playerId = -1, note = "") else it }
-    }
+    private fun mumble(partIds: List<Int>) { if (partIds.isNotEmpty()) edit { if (it.id in partIds) it.copy(playerId = -1) else it } }
 
-    /** Parts still to record, one entry per recording, in the order they are spoken. */
-    private fun waiting() = state.films.flatMap { it.parts }.filter { it.playerId >= 0 && !it.done && state.twins(it.id)[0].id == it.id }
+    /** Parts still to record, in the order they are spoken. */
+    private fun waiting() = state.films.flatMap { it.parts }.filter { it.playerId >= 0 && !it.done }
         .sortedWith(compareBy({ it.film }, { firstCue[it.id] }))
 
     /** Moves on by itself once nothing is left to wait for. */

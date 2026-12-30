@@ -62,8 +62,6 @@ class RecordScreen(g: Game) : GameScreen(g) {
     private var late = false
     private var seen = false
     private var note = ""
-    /** The secret note has been turned over. */
-    private var turned = false
     private val recorder = Recorder(act); private val player = PcmPlayer(act)
     private var job = 0
     /** Last person who held the phone; the next one gets the hand-over page. */
@@ -119,7 +117,7 @@ class RecordScreen(g: Game) : GameScreen(g) {
 
     private fun pick() {
         part = mine().let { all -> all.firstOrNull { it.playerId == holder } ?: all.firstOrNull() }
-        note = ""; turned = false
+        note = ""
         val p = part; waves = emptyList()
         if (p != null) film = st.films.first { p in it.parts }
         seen = p != null && g.shared && film.clipId in g.watched
@@ -149,12 +147,10 @@ class RecordScreen(g: Game) : GameScreen(g) {
 
     private fun gate(): View {
         val p = me ?: return page(head(""), busy(""))
-        // One phone for everybody: how far the round is, and who has to look away
+        // One phone for everybody: how far the round is
         val all = st.films.flatMap { it.parts }.filter { q -> session.localPlayers.any { it.id == q.playerId } }.groupBy { it.playerId }
-        val plain = part?.note.isNullOrEmpty()
         return page(head(if (g.shared && all.size > 1) T("gate.n", 1 + all.count { (id, l) -> id != p.id && l.all { it.done || it.id in sent } }, all.size) else ""),
-            column(Poster(act, T("gate.title", p.name), 64, C.WHITE, 3, true), onStage { face(p, chatter = true) }.apply { minimumHeight = act.dp(120) }.fill(),
-                if (plain) null else text(T("gate.more", p.name), 18, bold = true).centered(), pad = 0), button(T("gate.go", p.name), C.INK, 28) { holder = p.id; to(landing()) })
+            column(Poster(act, T("gate.title", p.name), 64, C.WHITE, 3, true), onStage { face(p, chatter = true) }.apply { minimumHeight = act.dp(120) }.fill(), pad = 0), button(T("gate.go", p.name), C.INK, 28) { holder = p.id; to(landing()) })
     }
 
     private fun card(): View {
@@ -163,8 +159,6 @@ class RecordScreen(g: Game) : GameScreen(g) {
         val still = still(c, r.cues.firstOrNull()?.let { (it.startMs + it.endMs) / 2 } ?: 0, p.role); val beside = !tall && !wordy
         return page(head(T("card.you", me?.name ?: "")), column(*(if (beside) arrayOf<View>(row(FrameLayout(act).apply { addView(still, FrameLayout.LayoutParams(-1, -2)) }.size(148), column(Poster(act, r.name, 40, C.WHITE, 2), text(r.blurb, 16, bold = true), pad = 0, gap = 4).stretch(), gap = 12))
                 else arrayOf(FrameLayout(act).apply { addView(still, FrameLayout.LayoutParams(-1, act.dp(if (tall) 220 else 130), Gravity.CENTER)) }, Poster(act, r.name, 48, C.WHITE, 2))),
-            *(if (p.note.isEmpty()) emptyArray() else arrayOf<View>(Flip(act, panel(title(T("card.note"), 26).centered(), fill = C.TOMATO).apply { setGravity(Gravity.CENTER); background = Ticket(C.TOMATO, act.dp(1).toFloat(), 5f, 12f, true, act.moves()) },
-                panel(title(T("card.note"), 22), text(T(p.note), 20, bold = true), text(T("card.note.more"), 14), gap = 4), turned) { turned = true }.apply { rotation = -1.2f })),
             panel(if (beside) null else text(r.blurb, 19, bold = true), text(c.premise, 16), if (ears) null else text(T("card.ears"), 14), fill = C.VELVET),
              *(if (note.isEmpty()) emptyArray() else arrayOf<View>(tag(note))), pad = 0, gap = 10),
             column(button(T(if (seen) "card.record" else "card.watch"), C.INK, 28, icon = if (seen) Glyph.MIC else Glyph.PLAY) { if (seen) roll() else to(Step.WATCH) },
