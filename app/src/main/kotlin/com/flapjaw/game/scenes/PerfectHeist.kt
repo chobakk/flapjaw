@@ -4,7 +4,7 @@ import com.flapjaw.game.stage.Heist
 import com.flapjaw.game.ui.C
 
 /** Four burglars, one treasure, and nobody who can be quiet. The acting is in stage/Heist.kt; here is how it sounds: on tiptoe, over a clock that never stops, until everything falls over that can. */
-internal object PerfectHeist : Acted("heist", Heist.LENGTH, ::Heist, Heist.CUES, Part("boss", C.LILAC, 1), Part("nerd", C.TEAL, 5), Part("strong", C.PINK, 7), Part("hungry", C.MUSTARD, 2), score = {
+internal object PerfectHeist : Acted("heist", Heist.LENGTH, ::Heist, Heist.CUES, Part("boss", C.LILAC, 1), Part("nerd", C.TEAL, 5), Part("strong", C.PINK, 7), Part("hungry", C.MUSTARD, 2), poster = 2_600, score = {
     // The museum clock: the only one who keeps his nerve
     var s = .1f; var k = 0; while (s < 32.2f) { block(s, if (k % 2 == 0) 79f else 74f, .10f); s += .5f; k++ }
     fun tummy(at: Float, v: Float) { sweep(at, .28f, 62f, 96f, v, Inst.REED, 2.2f, 15f); sweep(at + .22f, .26f, 104f, 48f, v, Inst.REED, 2.6f, 19f); for (i in 0..3) pop(at + .06f + i * .09f, .2f * v, 130f + 40 * i) }

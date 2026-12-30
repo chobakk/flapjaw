@@ -4,7 +4,7 @@ import com.flapjaw.game.stage.Penalty
 import com.flapjaw.game.ui.C
 
 /** The last minute of the final, for four. The acting is in stage/Penalty.kt; here is how it sounds: a stadium that hums, claps and holds its breath, and one anthem that everybody bends his own way. */
-internal object ThePenalty : Acted("penalty", Penalty.LENGTH, ::Penalty, Penalty.CUES, Part("striker", C.TOMATO, 7), Part("keeper", C.SKY, 2), Part("referee", C.LILAC, 5), Part("ball", C.WHITE, 0), score = {
+internal object ThePenalty : Acted("penalty", Penalty.LENGTH, ::Penalty, Penalty.CUES, Part("striker", C.TOMATO, 7), Part("keeper", C.SKY, 2), Part("referee", C.LILAC, 5), Part("ball", C.WHITE, 0), poster = 34_950, score = {
     /** Thousands of throats, loudest in the middle. */
     fun roar(at: Float, dur: Float, v: Float) { hiss(at, dur, 620f, 760f, v, .12f, true); hiss(at, dur, 1250f, 1050f, v * .45f, 0f, true) }
     fun clap(at: Float, v: Float) { hiss(at, .09f, 1700f, 1100f, v, .1f); hiss(at + .012f, .07f, 2300f, 1500f, v * .6f, 0f) }

@@ -18,6 +18,7 @@ import com.flapjaw.game.model.*
 import com.flapjaw.game.play.Session
 import com.flapjaw.game.play.address
 import com.flapjaw.game.play.localPlayers
+import com.flapjaw.game.scenes.SceneBook
 import com.flapjaw.game.stage.*
 
 /** Before the game: names on a shared phone, or the waiting room of several. */
@@ -159,7 +160,7 @@ class RulesScreen(private val g: Game) : Screen(g.act) {
     private fun film(c: Clip): View {
         val on = c.id in rules.clipIds
         // A film from a video would need a decoder each to be drawn, so it shows a photo
-        val picture: View = if (c.kind == ClipKind.DRAWN) still(c, c.lengthMs / 3) else poster(act, c)
+        val picture: View = if (c.kind == ClipKind.DRAWN) still(c, SceneBook.poster(c)) else poster(act, c)
         return panel(FrameLayout(act).apply { addView(picture, FrameLayout.LayoutParams(-1, act.dp(96), Gravity.CENTER)) }, text(c.title, 16, bold = true).apply { setLines(2); ellipsize = android.text.TextUtils.TruncateAt.END }, text(T("rules.films.roles", c.roles.size, clockText(c.lengthMs)), 14),
             fill = if (on) C.MUSTARD else C.WHITE, gap = 3).apply {
             setPadding(act.dp(10), act.dp(10), act.dp(13), act.dp(12)); layoutParams = ViewGroup.LayoutParams(act.dp(154), -2); isSelected = on; isFocusable = true

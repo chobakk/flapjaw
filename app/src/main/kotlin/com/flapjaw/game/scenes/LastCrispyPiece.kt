@@ -4,7 +4,7 @@ import com.flapjaw.game.stage.Tahdig
 import com.flapjaw.game.ui.C
 
 /** One piece of crispy rice and four people who swear they are full. The acting is in stage/Tahdig.kt; here is how it sounds: a family dinner in six-eight, a duel, a spy film and an opera, all over the same few notes. */
-internal object LastCrispyPiece : Acted("tahdig", Tahdig.LENGTH, ::Tahdig, Tahdig.CUES, Part("grandma", C.PINK, 5), Part("dad", C.PLAYERS[0], 7), Part("teen", C.LIME, 0), Part("kid", C.TOMATO, 2), score = {
+internal object LastCrispyPiece : Acted("tahdig", Tahdig.LENGTH, ::Tahdig, Tahdig.CUES, Part("grandma", C.PINK, 5), Part("dad", C.PLAYERS[0], 7), Part("teen", C.LIME, 0), Part("kid", C.TOMATO, 2), poster = 28_700, score = {
     val step = .15f
     // Six to a bar on a goblet drum: dum . tek dum tek tek
     fun drum(at: Float, bars: Int, v: Float) { for (k in 0 until bars) { val s = at + k * 6 * step; kick(s, .55f * v); block(s + 2 * step, 79f, .16f * v); kick(s + 3 * step, .34f * v); block(s + 4 * step, 82f, .20f * v); block(s + 5 * step, 79f, .13f * v); hat(s + 3 * step, .05f * v) } }
