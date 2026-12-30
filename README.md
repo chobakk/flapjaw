@@ -6,13 +6,13 @@ Players can dub **their own videos** too: pick one, and the phone finds the best
 
 Every finished film, with everyone's voices in it, can be **saved to the gallery** as a video and sent on from there.
 
-**Install:** download the newest `.apk` from [Releases](../../releases/latest) and open it on a phone with Android 8.0 or newer. After that the game updates itself from **Settings > About**.
+**Install:** download the newest `.apk` from [Releases](../../releases/latest) and open it on a phone with Android 8.0 or newer. After that the game fetches new versions from GitHub by itself: it asks each time it is opened, the download goes on after every cut, also with the game closed, and one tap on the first page installs it. **Settings > About** has the switch.
 
 ## Publish an update
 
 1. Open **Actions > Release Ververoo > Run workflow**.
 2. Type a version higher than the last one (for example `0.2.0`) and what's new.
-3. Press **Run workflow**. It tests, builds, signs and publishes. Players see the update in the app.
+3. Press **Run workflow**. It tests, builds, signs and publishes. Players' phones fetch it the next time they open the app.
 
 It needs two repository secrets: `SIGNING_KEY` (the `.jks` file as base64) and `SIGNING_PASSWORD`. Keep the key safe: phones refuse updates signed with any other key.
 

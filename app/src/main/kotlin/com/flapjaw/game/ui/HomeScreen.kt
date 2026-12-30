@@ -11,15 +11,12 @@ import com.flapjaw.game.editor.ClipsScreen
 import com.flapjaw.game.editor.ownVideo
 import com.flapjaw.game.play.Sessions
 import com.flapjaw.game.stage.*
-import com.flapjaw.game.update.AboutScreen
-import com.flapjaw.game.update.Updater
+import com.flapjaw.game.update.updateNotice
 
 class HomeScreen(act: MainActivity) : Screen(act) {
     override val color = C.MUSTARD
 
     override val show get() = Show(Place.FOYER, color, listOf(Doll(C.TOMATO, 1, Mood.WAVE)))
-
-    override fun onShow() = Updater.checkDaily(act) { refresh() }
 
     override fun content(): View {
         val sign = LinearLayout(act).apply {
@@ -33,10 +30,9 @@ class HomeScreen(act: MainActivity) : Screen(act) {
             button(T("home.settings"), C.VELVET, 18) { act.go(SettingsScreen(act)) }, gap = 8, even = true)
         // Longer languages wrap inside a ticket; keep the three the same height
         for ((i, k) in listOf(Glyph.REEL, Glyph.QUESTION, Glyph.GEAR).withIndex()) (small.getChildAt(i) as android.widget.Button).apply { sign(k, if (tall) 26 else 22, above = true); setPadding(act.dp(6), act.dp(6), act.dp(6), act.dp(10)); layoutParams.height = LinearLayout.LayoutParams.MATCH_PARENT }
-        val news = Updater.found?.let { button(T("about.newVersion", it.version), C.PINK, 20) { act.go(AboutScreen(act)) } }
         // Only moves when large text needs more than the screen
         return scroll(column(
-            sign, *listOfNotNull(news).toTypedArray(),
+            sign, updateNotice(this),
             FrameLayout(act).apply {
                 clipChildren = false; minimumHeight = act.dp(110)
                 addView(onStage { PuppetView(act, C.TOMATO, 1, chatter = true, spot = false).apply { setOnClickListener { Sfx.play(Sfx.Kind.SQUEAK); buzz() }; springy() } }, FrameLayout.LayoutParams(-1, -1))

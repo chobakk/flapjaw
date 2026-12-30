@@ -39,7 +39,7 @@ class VoiceToolsTest {
     private fun names() = now().roles.map { it.name }
     private fun check(where: String) = views().filter { it.isShown && it.width > 0 }.forEach { v ->
         if (v is TextView && v.layout != null && v !is android.widget.EditText) { val need = v.layout.height + v.compoundPaddingTop + v.compoundPaddingBottom; assertTrue("$where: '${v.text}' $need > ${v.height}", need <= v.height + 2) }
-        if (v is android.widget.Button && v.layout != null) assertTrue("$where: '${v.text}' breaks inside a word", (1 until v.layout.lineCount).all { v.text[v.layout.getLineStart(it) - 1] == ' ' })
+        if (v is android.widget.Button && v.layout != null) assertTrue("$where: '${v.text}' breaks inside a word", (1 until v.layout.lineCount).all { v.text[v.layout.getLineStart(it) - 1] in " \n" })
         if (v.isClickable && v.hasOnClickListeners()) assertTrue("$where: '${v.contentDescription ?: (v as? TextView)?.text}' ${v.width}x${v.height}", v.height >= 96 && v.width >= 96)
     }
 
