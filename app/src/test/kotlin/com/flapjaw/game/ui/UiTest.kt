@@ -225,6 +225,30 @@ class UiTest {
         tap("review.send"); assertNull("only the session keeps it", g(r).takes[id])
     }
 
+    /** A take that follows the line gets a number and a remark, a better one says by how much, and the best of the round is named beside the votes. */
+    @Test fun timingIsAGame() {
+        start("w-"); val s = FakeSession(act, true, ""); s.addPlayer("Mira"); s.addPlayer("Jonas"); Game(act, s, true).open(); s.cast(); s.startRecording(); val r = on<RecordScreen>(); tap("gate.go", "Mira"); val clip = SceneBookClip(s); val id = r.part!!.id
+        fun say(late: Int) { val role = clip.roles[r.part!!.role]; r.took(Mumble.voice(role.copy(cues = role.cues.map { it.copy(startMs = it.startMs + late, endMs = it.endMs + late) }), clip.lengthMs, 9)); settle(1200) }
+        fun got() = g(r).takes[id]!!.timing!!
+        fun dial() = all().firstOrNull { it.isShown && it.contentDescription == T("timing.is", T.count(got().score)) }
+        settle(2500); say(400); val first = got(); assertTrue("${first.score}", first.score in 5..60); assertTrue(first.late > 160); assertNotNull(dial()); sees("timing.late"); shot("08-review-late")
+        say(0); val second = got(); assertTrue("${second.score}", second.score > 80); assertNotNull(dial()); sees("timing.beat", T.count(second.score - first.score)); assertNull(find(T("review.title"))); shot("08-review-beat")
+        r.took(ShortArray(msToSamples(6000))); settle(); assertNull("silence gets a hint, not a number", g(r).takes[id]!!.timing); sees("review.title"); say(0)
+        tap("review.send"); assertEquals(second.score, s.state.part(id)!!.timing); tap("gate.go", "Jonas"); say2(r, clip); tap("review.send")
+        s.openVoting(); assertNull("nothing about it before the vote", all().firstOrNull { (it as? TextView)?.text?.contains(T.count(second.score)) == true })
+        s.poke { it.copy(phase = Phase.RESULTS, tally = emptyMap()) }; on<ResultsScreen>(); settle(5000); sees("results.timing", T.count(second.score)); shot("08-results-timing")
+        // Switched off: the page as it was
+        act.home(); val o = FakeSession(act, true, ""); o.addPlayer("Mira"); o.setRules(Rules(timing = false)); Game(act, o, true).open(); o.cast(); o.startRecording(); val q = on<RecordScreen>(); q.took(voice(4000)); settle(); sees("review.title"); assertNull(g(q).takes[q.part!!.id]!!.timing)
+    }
+    private fun say2(r: RecordScreen, clip: Clip) { r.took(voice(clip.lengthMs)); settle() }
+
+    @Test fun bestTimingNeedsSomebodyToBeat() {
+        fun room(vararg t: Int, duel: Int = -1) = RoomState(films = listOf(Film(0, "x", t.mapIndexed { i, v -> Part(i, 0, i, i, done = true, timing = v) }, duel)))
+        assertEquals(listOf(1), room(40, 90, 70).onTime().map { it.id }); assertEquals(listOf(0, 2), room(90, 40, 90).onTime().map { it.id }); assertEquals("a hum was measured, too", listOf(0), room(90, 0).onTime().map { it.id })
+        assertEquals("alone, or measured by one phone only", emptyList<Part>(), room(90).onTime() + room(90, -1).onTime() + room(-1, -1).onTime() + room(0, 0).onTime())
+        assertEquals("in a duel only the two count", emptyList<Part>(), room(50, 90, duel = 0).onTime())
+    }
+
     /** Going away while a voice is being mixed must not leave the page saying that it plays. */
     @Test fun boothForgetsAfterAPause() {
         start("w-"); val s = FakeSession(act, true, ""); s.addPlayer("Mira"); Game(act, s, true).open(); s.cast(); s.startRecording(); val r = on<RecordScreen>()

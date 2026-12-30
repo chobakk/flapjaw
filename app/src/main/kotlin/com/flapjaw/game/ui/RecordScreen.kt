@@ -235,12 +235,15 @@ class RecordScreen(g: Game) : GameScreen(g) {
 
     fun took(pcm: ShortArray) {
         val n = msToSamples(clip!!.lengthMs); val full = if (pcm.size == n) pcm else pcm.copyOf(n)
+        val sat = if (st.rules.timing) Timing.of(waves.getOrNull(part!!.role), role.cues, full) else null // needs what is cut out next
         val quiet = Loudness(full).talk == 0f; keepOnly(full, clip!!.micOpen(part!!.role)) // whatever was said in between is gone here
         note = if (quiet) T("review.quiet") else if (Loudness(full).talk == 0f) T("review.missed") else ""
-        g.takes[part!!.id] = Take(full, take?.fx.orEmpty())
+        g.takes[part!!.id] = Take(full, take?.fx.orEmpty(), sat.takeIf { note.isEmpty() }, take?.let { maxOf(it.before, it.timing?.score ?: -1) } ?: -1); landed = false
         to(Step.REVIEW)
     }
 
+    /** The needle has shown this take's timing already. */
+    private var landed = false
     /** The player's puppet beside a finished take, where the 3D one has no place. */
     private var face: PuppetView? = null
     /** Plays the take over the film from [from] ms for at most [len] ms. status gets a line to show, or "" when done. */
@@ -265,12 +268,12 @@ class RecordScreen(g: Game) : GameScreen(g) {
         val c = clip!!
         val stage = StageView(act).apply { load(c); framed() }
         val status = text("", 17, bold = true).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
-        strip = CueStrip(act, c, part!!.role, true).apply { film(waves.getOrNull(part!!.role)) }; if (waves.isEmpty()) waves(c)
+        strip = CueStrip(act, c, part!!.role, true).apply { film(waves.getOrNull(part!!.role)); hits = take!!.timing?.hits.orEmpty() }; if (waves.isEmpty()) waves(c)
         val play = { hear(stage, 0, recordMs(c, role), strip) { status.text = it } }
         val run = job
         stage.post { if (run == job && step == Step.REVIEW && g.front && stage.isAttachedToWindow) play() }
         val doll = if (!tall) emptyArray() else if (c.kind == ClipKind.DRAWN && act.world.view != null) crowd(170) else arrayOf<View>(PuppetView(act, me?.color ?: C.MUSTARD, me?.kind ?: 0, spot = true).also { face = it }.size(130, 130).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER })
-        return page(null, column(stage, strip.apply { layoutParams = LinearLayout.LayoutParams(-1, act.dp(if (tall) 84 else 62)) }, Poster(act, T("review.title"), 46, C.WHITE, 2, true), status.centered(),
+        return page(null, column(stage, strip.apply { layoutParams = LinearLayout.LayoutParams(-1, act.dp(if (tall) 84 else 62)) }, *(take!!.timing?.let { arrayOf(verdict(it, take!!.before, status, !landed) { landed = true }) } ?: arrayOf<View>(Poster(act, T("review.title"), 46, C.WHITE, 2, true), status.centered())),
             *(if (note.isEmpty()) emptyArray() else arrayOf<View>(tag(note))),
             row(button(T("review.play"), sp = 20, icon = Glyph.PLAY) { play() }, button(T("review.redo"), sp = 20, icon = Glyph.REDO) { roll() }, gap = 8, even = true).sameHeight(),
             *(if (st.rules.effects) arrayOf(button(if (take!!.fx.isEmpty()) T("review.fx") else T("review.fx.n", take!!.fx.size), C.LIME, icon = Glyph.SPARK) { to(Step.BOOTH) }) else emptyArray()), *doll, pad = 0, gap = 10),
@@ -281,7 +284,7 @@ class RecordScreen(g: Game) : GameScreen(g) {
         val p = part!!; val t = take!!
         quiet(); sent += p.id; late = false
         act.root.postDelayed({ late = true; if (visible) changed() }, 8000)
-        session.submit(p.id, Performance(t.pcm, t.fx))
+        session.submit(p.id, Performance(t.pcm, t.fx, t.timing?.score ?: -1))
         g.takes -= p.id // the session keeps it, and in less memory
         // The session usually moved us on already; if it is still travelling, move on by ourselves
         if (part?.id == p.id) { pick(); refresh(1) }
@@ -356,12 +359,15 @@ class CueStrip(ctx: Context, private val clip: Clip, private val role: Int, priv
     private val foot = (if (slim) 11 else 34) * u; private val perMs = u * 0.085f; private var t = 0
     private var cloth: Shader? = null; private var waiting: Shader? = null; private var live: Shader? = null
     private var spoken: Shader? = null; private var hints = emptyList<String>()
+    private val star = Glyph.star(0f, 0f, 7 * u)
     init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
     fun show(ms: Int) { t = ms; invalidate() }
     private var film: FloatArray? = null
     fun film(wave: FloatArray?) { film = wave; invalidate() }
     /** The player's voice at a time in ms, 0..1; asked for what has been, never for what comes. */
     var mine: ((Int) -> Float)? = null
+    /** Beginnings and ends of lines, in ms, that the player met: a star lights up there. */
+    var hits: List<Int> = emptyList()
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         val clamp = Shader.TileMode.CLAMP
@@ -398,6 +404,7 @@ class CueStrip(ctx: Context, private val clip: Clip, private val role: Int, priv
             film?.let { f -> bars(c, maxOf(q.startMs, t - back), minOf(q.endMs, t + ahead), ::x, mid, half, 3 * u, C.NIGHT.alpha(if (over) 0.55f else 0.5f)) { f.at(it) } }
         }
         mine?.let { m -> bars(c, maxOf(0, t - back), t, ::x, mid, half, 1.6f * u, C.PAPER, m) }
+        for (ms in hits) { val q = x(ms); if (ms > t || q < -20 * u || q > w + 20 * u) continue; Soft.spot(c, q, top, 16 * u, C.MUSTARD); c.save(); c.translate(q, top); p.color = C.NIGHT; c.scale(1.35f, 1.35f); c.drawPath(star, p); c.scale(0.74f, 0.74f); p.color = 0xFFFFE27A.toInt(); c.drawPath(star, p); c.restore() }
         // Words only on what is still to come: a line that is on stands in large letters below
         if (!slim) for (i in cues.indices) { val q = cues[i]; val from = x(q.startMs); if (q.startMs <= t || from < 0 || from > w) continue
             words.textAlign = if (rtl) Paint.Align.RIGHT else Paint.Align.LEFT; c.drawText(hints[i], if (rtl) from - 9 * u else from + 9 * u, top + 19 * u, words)

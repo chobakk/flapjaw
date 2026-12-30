@@ -86,7 +86,7 @@ class LobbyScreen(g: Game) : GameScreen(g) {
         val facts = listOfNotNull(T("rules.rounds.n", r.rounds), T(if (r.mode == GameMode.PARTY) "rules.party" else "rules.versus"),
             if (g.shared) null else T(if (r.recordMode == RecordMode.TOGETHER) "rules.together" else "rules.turns"),
             T(if (r.casting == Casting.RANDOM) "rules.random" else "rules.host"),
-            if (r.secretNotes) T("rules.notes") else null, if (r.effects) T("rules.effects") else null,
+            if (r.secretNotes) T("rules.notes") else null, if (r.effects) T("rules.effects") else null, if (r.timing) T("rules.timing") else null,
             if (r.clipIds.isEmpty()) T("rules.films.all") else T("rules.films.n", r.clipIds.size))
         val top = title(T("rules.title"), 25)
         return panel(if (session.isHost) row(top.stretch(), tag(T("rules.change"), C.MUSTARD)) else top,
@@ -159,7 +159,8 @@ class RulesScreen(private val g: Game) : Screen(g.act) {
             pick("rules.casting", { rules.casting }, listOf("rules.random" to Rules(), "rules.host" to Rules(casting = Casting.HOST))) { rules.casting.ordinal },
             films)
         val ticks = listOf(toggle(T("rules.notes"), T("rules.notes.more"), rules.secretNotes) { set(rules.copy(secretNotes = it)) },
-            toggle(T("rules.effects"), T("rules.effects.more"), rules.effects) { set(rules.copy(effects = it)) })
+            toggle(T("rules.effects"), T("rules.effects.more"), rules.effects) { set(rules.copy(effects = it)) },
+            toggle(T("rules.timing"), T("rules.timing.more"), rules.timing) { set(rules.copy(timing = it)) })
         return page(bar(T("rules.title")), column(*(slots.dropLast(1) + ticks + films).toTypedArray(), pad = 0, gap = 14), button(T("ok"), C.INK, 26) { act.back() })
     }
 

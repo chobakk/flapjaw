@@ -17,6 +17,9 @@ import com.flapjaw.game.stage.*
 /** Parts that can get votes this round. */
 fun RoomState.ballot(): List<Part> = films.flatMap { f -> f.parts.filter { it.playerId >= 0 && (f.duelRole < 0 || it.role == f.duelRole) } }
 
+/** Whose voice sat best on the lines this round; nobody when there was no one to compare with. */
+fun RoomState.onTime(): List<Part> = ballot().filter { it.timing >= 0 }.let { l -> if (l.size < 2) emptyList() else l.filter { p -> p.timing > 0 && l.none { it.timing > p.timing } } }
+
 /** Just the spoken stretches of a take, one after the other. */
 fun spoken(pcm: ShortArray, cues: List<Cue>): ShortArray {
     var end = 0; var out = ShortArray(0)
@@ -164,7 +167,7 @@ class ResultsScreen(g: Game) : GameScreen(g) {
         val role = session.clip(f.clipId)?.roles?.getOrNull(p.role)?.name ?: ""
         val votes = if (!counted) null else Rosettes(act, n, if (best) 34 else 26, stamps).apply { contentDescription = T("results.votes", n) }.size(-2)
         return panel(row(who?.let { (if (wordy) 44 else if (best) 104 else 60).let { s -> face(it, chatter = best, spot = best).size(s, s) } }, column(
-            if (best) text(T("results.best"), 15, bold = true) else null, title(who?.name ?: T("nobody"), if (best) 36 else 24), text(T("vote.as", role), 15), pad = 0, gap = 0).stretch(), votes, gap = 8),
+            if (best) text(T("results.best"), 15, bold = true) else null, title(who?.name ?: T("nobody"), if (best) 36 else 24), text(T("vote.as", role), 15), if (p in st.onTime()) medal(p.timing) else null, pad = 0, gap = 0).stretch(), votes, gap = 8),
             if (p.note.isEmpty()) null else text(T("results.note", T(p.note)), 15, bold = true), gap = 6).apply {
             if (best) { background = Ticket(C.MUSTARD, act.dp(1).toFloat(), 5f, 12f, true, act.moves()); setPadding(act.dp(18), act.dp(16), act.dp(18), act.dp(22)) }
         }

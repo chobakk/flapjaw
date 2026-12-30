@@ -9,12 +9,13 @@ import com.flapjaw.game.MainActivity
 import com.flapjaw.game.Shop
 import com.flapjaw.game.T
 import com.flapjaw.game.audio.FxSlot
+import com.flapjaw.game.audio.Timing
 import com.flapjaw.game.model.*
 import com.flapjaw.game.play.Session
 import java.io.File
 
-/** A recording kept on this phone until the game has it. */
-class Take(val pcm: ShortArray, var fx: List<FxSlot> = emptyList())
+/** A recording kept on this phone until the game has it. [before]: the best timing of the takes before it, or -1. */
+class Take(val pcm: ShortArray, var fx: List<FxSlot> = emptyList(), val timing: Timing? = null, val before: Int = -1)
 
 /** A finished film kept for watching again: sound as a small AAC file, plus the mouths. */
 class Reel(val key: String, val film: Film, val clip: Clip, val cast: Map<Int, Player>, val mouths: List<FloatArray>, val file: File) {
