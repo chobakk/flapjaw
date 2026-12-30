@@ -39,6 +39,10 @@ internal open class Acted(private val id: String, private val lengthMs: Int, val
         synchronized(p) { val w = 27f * s; path.reset(); path.moveTo(x, h); path.lineTo(x - w, h - 34f * s); path.lineTo(x - w * .42f, h - 34f * s); path.lineTo(x - w * .42f, h - 64f * s); path.lineTo(x + w * .42f, h - 64f * s); path.lineTo(x + w * .42f, h - 34f * s); path.lineTo(x + w, h - 34f * s); path.close()
             p.style = Paint.Style.STROKE; p.strokeWidth = 11f; p.color = C.INK; c.drawPath(path, p); p.strokeWidth = 5f; p.color = C.WHITE; c.drawPath(path, p); p.style = Paint.Style.FILL; p.color = parts[role].color; c.drawPath(path, p) } }
 
+    fun nearest(tMs: Int) = Stills.reel(id)?.near(tMs) ?: -1
+    /** Photo [i], if it is open already. */
+    fun photo(c: Canvas, i: Int) { if (Stills.has(id, i)) Stills.photo(id, i)?.let { b -> synchronized(p) { to.set(0f, 0f, 800f, 600f); c.drawBitmap(b, null, to, p) } } else c.drawColor(NIGHT) }
+
     /** Only the photo nearest to [tMs], on 800 x 600; false where there is none. */
     fun photo(c: Canvas, tMs: Int, focus: Int): Boolean { val r = Stills.reel(id) ?: return false; val i = r.near(tMs); val b = Stills.photo(id, i) ?: return false; synchronized(p) { to.set(0f, 0f, 800f, 600f); c.drawBitmap(b, null, to, p) }
         if (focus in parts.indices) { val m = r.marks[i]; if (!m[focus * 2].isNaN()) arrow(c, focus, m[focus * 2] * 800, m[focus * 2 + 1] * 600, tMs) }; return true }
@@ -61,11 +65,13 @@ internal open class Acted(private val id: String, private val lengthMs: Int, val
 object Stills {
     class Reel(val at: IntArray, val marks: Array<FloatArray>) { fun near(t: Int): Int { var n = 0; for (i in at.indices) if (abs(at[i] - t) < abs(at[n] - t)) n = i; return n } }
     private var assets: AssetManager? = null; private val reels = HashMap<String, Reel?>()
-    private val kept = object : LinkedHashMap<String, Bitmap>(8, .75f, true) { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Bitmap>) = size > 5 }
+    private val kept = object : LinkedHashMap<String, Bitmap>(8, .75f, true) { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Bitmap>) = size > 8 }
     fun load(c: Context) { assets = c.applicationContext.assets }
     @Synchronized fun reel(id: String): Reel? { val a = assets ?: return null
         return reels.getOrPut(id) { try { val l = a.open("films/$id/marks.txt").bufferedReader().use { it.readLines() }.filter { it.isNotBlank() }.map { it.split(' ') }
             Reel(IntArray(l.size) { l[it][0].toInt() }, Array(l.size) { i -> FloatArray(l[i].size - 1) { l[i][it + 1].toFloatOrNull()?.div(1000) ?: Float.NaN } }) } catch (e: java.io.IOException) { null } } }
-    @Synchronized fun photo(id: String, i: Int): Bitmap? { val a = assets ?: return null; val k = "$id/$i"
-        return kept[k] ?: try { a.open("films/$k.webp").use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inScaled = false; inPreferredConfig = Bitmap.Config.RGB_565 }) }?.also { kept[k] = it } } catch (e: java.io.IOException) { null } }
+    fun has(id: String, i: Int) = synchronized(kept) { "$id/$i" in kept }
+    fun photo(id: String, i: Int): Bitmap? { val a = assets ?: return null; val k = "$id/$i"
+        synchronized(kept) { kept[k] }?.let { return it }
+        return try { a.open("films/$k.webp").use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inScaled = false; inPreferredConfig = Bitmap.Config.RGB_565 }) }?.also { synchronized(kept) { kept[k] = it } } } catch (e: java.io.IOException) { null } }
 }

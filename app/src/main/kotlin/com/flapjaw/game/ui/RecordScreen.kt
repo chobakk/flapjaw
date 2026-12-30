@@ -97,9 +97,11 @@ class RecordScreen(g: Game) : GameScreen(g) {
         Work.run({ val bed = Bed.of(act, c); Mixer.mix(bed.size, c.roles.asSequence().mapIndexedNotNull { i, r -> if (i == without) null else Mumble.voice(r, c.lengthMs, i + 1) }) { bed } }, { part === own && guide?.key != key }) { pcm ->
             if (pcm != null) guide = Guide(key, pcm); then(guide?.takeIf { it.key == key }?.pcm) }
     }
-    /** With the film in their ears only, the microphone doesn't hear it. */
+    /** With the film in their ears only, the microphone doesn't hear it. Bluetooth says the same of headphones and of a loudspeaker, so it doesn't count. */
     private fun headphones() = act.getSystemService(android.media.AudioManager::class.java).getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).any {
-        it.type in intArrayOf(android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES, android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, 22) } // 22: USB headset, newer than our android.jar
+        it.type in intArrayOf(android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES, 22, 26) } // USB and low-energy headsets, newer than our android.jar
+    /** Headphones pulled out in the middle of a take: the film would go on aloud, into the microphone. */
+    private val pulled = object : android.content.BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { if (step == Step.TAPE) player.stop() } }
 
     private fun mine() = st.openParts.mapNotNull { st.part(it) }.filter { p -> !p.done && p.id !in sent && session.localPlayers.any { it.id == p.playerId } }
 
@@ -305,7 +307,8 @@ class RecordScreen(g: Game) : GameScreen(g) {
     override fun paused() {
         when (step) { Step.WATCH -> to(Step.CARD); Step.COUNT, Step.TAPE -> { note = T("rec.left"); to(landing()) }; else -> { quiet(); if (step == Step.REVIEW || step == Step.BOOTH) refresh() } }
     }
-    override fun onHide() = quiet()
+    override fun onShow() { act.registerReceiver(pulled, android.content.IntentFilter(android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY)) }
+    override fun onHide() { quiet(); act.unregisterReceiver(pulled) }
     override fun backPressed(): Boolean {
         if (shut()) return true
         when (step) { Step.WATCH, Step.COUNT, Step.TAPE -> to(landing()); Step.BOOTH -> to(Step.REVIEW); else -> leave() }

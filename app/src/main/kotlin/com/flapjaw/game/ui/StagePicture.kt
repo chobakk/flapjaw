@@ -11,6 +11,7 @@ import com.flapjaw.game.MainActivity
 import com.flapjaw.game.model.Clip
 import com.flapjaw.game.scenes.Acted
 import com.flapjaw.game.scenes.SceneBook
+import com.flapjaw.game.scenes.Stills
 import com.flapjaw.game.stage.Play
 import com.flapjaw.game.stage.Showing
 import java.lang.ref.SoftReference
@@ -30,10 +31,15 @@ internal class StagePicture(ctx: Context, private val clip: Clip, private val fi
             val s = on
             if (live && s != null) { if (focus >= 0) { val x = s.marks[focus * 2]; val y = s.marks[focus * 2 + 1]; if (!x.isNaN()) { val k = height / 600f; c.save(); c.scale(k, k); film.arrow(c, focus, x * width / k, y * 600, t); c.restore() } }; return }
             c.save(); val k = minOf(width / 800f, height / 600f); c.translate((width - 800 * k) / 2, (height - 600 * k) / 2); c.scale(k, k); c.clipRect(0f, 0f, 800f, 600f)
+            // Opening a photo takes longer than a frame lasts, so the page shows the last one until it is there
+            val n = film.nearest(t); if (n >= 0 && c.isHardwareAccelerated && !Stills.has(clip.id, n)) { fetch(n); val old = shot; if (old >= 0) film.photo(c, old) else c.drawColor(C.NIGHT); c.restore(); return }
+            shot = n
             if (running && !world.films || !film.photo(c, t, focus)) film.draw(c, t, mouths ?: FloatArray(clip.roles.size) { cueMouth(clip.roles[it], t) }, focus)
             c.restore()
         }
     }
+    private var shot = -1; private var coming = -1
+    private fun fetch(n: Int) { if (coming == n) return; coming = n; READER.execute { try { Stills.photo(clip.id, n) } catch (e: OutOfMemoryError) { Log.w("Flapjaw", "photo", e) }; view.post { if (Stills.has(clip.id, n)) coming = -1; view.invalidate() } } }
     override fun show(tMs: Int, running: Boolean, mouths: FloatArray?, focusRole: Int) {
         t = tMs; this.mouths = mouths; focus = focusRole; if (!running || !world.films) end(); this.running = running
         if (running && world.films) {
@@ -53,6 +59,7 @@ internal class StagePicture(ctx: Context, private val clip: Clip, private val fi
     override fun release() = end()
 
     companion object {
+        private val READER = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "photos").apply { isDaemon = true } }
         /** The last film's set and cast. Building one takes a second or two on a phone, so pages ask ahead with [warm]. Main thread only. */
         private var kept: Pair<String, SoftReference<Play>>? = null; private var making = ""
         fun warm(act: MainActivity, c: Clip) { val f = SceneBook.scenes.firstOrNull { it.clip.id == c.id } as? Acted ?: return; if (act.world.films) { act.world.warm(); reel(act, f, c.id) } }

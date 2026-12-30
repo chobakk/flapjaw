@@ -100,19 +100,21 @@ class Poster(ctx: Context, s: String, private val sp: Int, private val fill: Int
  */
 object Puppet {
     private const val HEAD = 384; private const val EYE_X = 108; private const val EYE_Y = 122; private const val EYE_W = 212; private const val EYE_H = 150 // as in tools/glview/pack.js
-    private val sheets = arrayOfNulls<Bitmap>(9); private val tried = BooleanArray(9); private var assets: android.content.res.AssetManager? = null; private var shrink = 1
+    private class Sheet { @Volatile var pic: Bitmap? = null; @Volatile var tried = false }
+    private val sheets = Array(9) { Sheet() }; private var assets: android.content.res.AssetManager? = null; private var shrink = 1
     private val photo = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG); private val from = Rect(); private val to = RectF()
 
     /** Before the first page: opens the pictures in the background, the mascot first. */
     fun load(c: Context) {
-        assets = c.applicationContext.assets; shrink = if (c.getSystemService(android.app.ActivityManager::class.java).isLowRamDevice) 2 else 1
+        assets = c.applicationContext.assets; shrink = if (c.getSystemService(android.app.ActivityManager::class.java).run { isLowRamDevice || memoryClass < 256 }) 2 else 1
         Thread({ for (i in 8 downTo 0) sheet(i) }, "faces").apply { isDaemon = true }.start()
     }
-    @Synchronized private fun sheet(i: Int): Bitmap? {
-        val a = assets
-        if (!tried[i] && a != null) { tried[i] = true
-            sheets[i] = try { a.open("puppets/$i.webp").use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = shrink; inScaled = false }) }?.apply { setHasMipMap(true) } } catch (e: java.io.IOException) { null } }
-        return sheets[i]
+    /** Whoever needs a picture waits for that one only. */
+    private fun sheet(i: Int): Bitmap? {
+        val a = assets; val s = sheets[i]
+        if (!s.tried && a != null) synchronized(s) { if (s.tried) return s.pic
+            s.pic = try { a.open("puppets/$i.webp").use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = shrink; inScaled = false }) }?.apply { setHasMipMap(true) } } catch (e: java.io.IOException) { null }; s.tried = true }
+        return s.pic
     }
     private fun Canvas.cut(b: Bitmap, x: Int, y: Int, w: Int, h: Int, l: Float, t: Float, k: Float) { val s = b.width / (3f * HEAD)
         from.set((x * s).toInt(), (y * s).toInt(), ((x + w) * s).toInt(), ((y + h) * s).toInt()); to.set(l, t, l + w * k, t + h * k); drawBitmap(b, from, to, photo) }

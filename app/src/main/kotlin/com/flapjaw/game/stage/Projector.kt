@@ -39,7 +39,7 @@ class Frame {
     var focus = 10f; var blur = 0f
     // ---- light, air and sky
     val lamps = Lamps(); val lit = FloatArray(16); internal var texel = .02f
-    val air = FloatArray(32); val sky = FloatArray(28); val puffs = Puffs(); val balls = FloatArray(BALLS * 4); private var nb = 0
+    private val m1 = FloatArray(16); private val m2 = FloatArray(16); val air = FloatArray(32); val sky = FloatArray(28); val puffs = Puffs(); val balls = FloatArray(BALLS * 4); private var nb = 0
     // ---- the last pass: 1 = black, 1 = white, a jolt outwards from the middle, shade at the edges, exposure, colours 1 = as they are
     var fade = 0f; var flash = 0f; var blast = 0f; var edge = 1f; var exposure = 1f; var vivid = 1.1f; var glow = .06f; val grade = floatArrayOf(1f, 1f, 1f)
     /** From here on for the projector: the camera's own axes. */
@@ -53,7 +53,7 @@ class Frame {
     fun key(x: Float, y: Float, z: Float, tx: Float, ty: Float, tz: Float, reach: Float, color: Int, k: Float, cone: Float = 3f) {
         val dx = tx - x; val dy = ty - y; val dz = tz - z; val l = sqrt(dx * dx + dy * dy + dz * dz); val e = lamps
         e.put(1, x, y, z, 1f); e.tint(2, color, k, cos((reach / l * cone * .7f).coerceAtMost(1.4f))); e.aim(3, dx, dy, dz, cos((reach / l * cone).coerceAtMost(1.5f)))
-        Mat.camera(lit, x, y, z, tx, ty, tz, reach / l, 1f, maxOf(.1f, l - reach * 3f), l + reach * 3f); texel = reach * 2 / 1024f
+        Mat.camera(lit, x, y, z, tx, ty, tz, reach / l, 1f, maxOf(.1f, l - reach * 3f), l + reach * 3f, a = m1, b = m2); texel = reach * 2 / 1024f
     }
     /** Light along the edges, from the left (4) or right (6) behind; [wide] small = far around the shape. */
     fun rim(i: Int, x: Float, y: Float, z: Float, color: Int, k: Float, wide: Float = 2f) { lamps.aim(i, x, y, z, wide); lamps.tint(i + 1, color, k) }
@@ -88,7 +88,7 @@ class Showing(val play: Play, val roles: Int) {
     @Volatile var ms = 0
     val jaws = FloatArray(8)
     /** The empty view in pixels of the window: left, top, width, height, and the part of it that isn't scrolled away. */
-    val place = IntArray(8)
+    @Volatile var place = IntArray(8)
     /** Where each role's head is: x, y in shares of the picture, y down; NaN = out of sight. */
     val marks = FloatArray(16) { Float.NaN }
     /** Runs once on the GL thread, after the first picture. */
@@ -103,16 +103,19 @@ class Projector(private val gl: Gl, private val shape: (Int) -> Solid?) {
     @Volatile var showing: Showing? = null; private set
     private val frame = Frame()
     private class Prog(val id: Int, val at: IntArray)
-    private var ready = false; private lateinit var solid: Prog; private lateinit var shade: Prog; private lateinit var sky: Prog; private lateinit var puff: Prog; private lateinit var down: Prog; private lateinit var up: Prog
+    private lateinit var solid: Prog; private lateinit var shade: Prog; private lateinit var sky: Prog; private lateinit var puff: Prog; private lateinit var down: Prog; private lateinit var up: Prog
     private lateinit var half: Prog; private lateinit var bokeh: Prog; private lateinit var last: Prog; private lateinit var back: Prog
     private var empty = 0; private var noise = 0; private val see = FloatArray(16); private val u = FloatArray(16); private val some = FloatArray(BATCH * 12)
     private val meshes = arrayOfNulls<Mesh>(8); private val sent = ArrayList<Mesh>()
 
     /** Everything on the chip is gone. */
-    fun lost() { ready = false; for (m in sent) m.array = 0; sent.clear(); big = null; dark = null; glow = null; rise = null; soft = null; hazy = null; house = 0; size = 0 }
+    fun lost() { made = 0; for (m in sent) m.array = 0; sent.clear(); big = null; dark = null; glow = null; rise = null; soft = null; hazy = null; house = 0; size = 0 }
 
-    /** Compiles the shaders ahead of the first film. */
-    fun warm() { if (!ready) start() }
+    private var made = 0; private var wanted = false
+    /** A film is coming: its shaders are made ahead, see [warm]. */
+    fun want() { wanted = true }
+    /** Makes the next one of the shaders, like Engine.warm. False once all are there, or while no film is wanted. */
+    fun warm(): Boolean { if (!wanted && showing == null) return false; return more() }
     /** Another film, or none: lets go of what the last one had on the chip. */
     fun put(s: Showing?) {
         for (m in sent) { gl.deleteVertexArray(m.array); gl.deleteBuffer(m.buffers[0]); gl.deleteBuffer(m.buffers[1]); m.array = 0 }; sent.clear()
@@ -125,17 +128,28 @@ class Projector(private val gl: Gl, private val shape: (Int) -> Solid?) {
         gl.linkProgram(p); gl.programOk(p)?.let { error(it) }
         return Prog(p, IntArray(names.size) { gl.getUniformLocation(p, names[it]) })
     }
-    private fun start() {
-        ready = true; val full = Shaders.FULL_V
-        solid = prog(Shaders.SOLID_V, Lens.film, "uSee", "uBone", "uBend", "uPaint", "uL", "uLit", "uNoise", "uShade", "uAir", "uBalls"); shade = prog(Shaders.SHADE_V, Shaders.SHADE_F, "uSee", "uBone", "uBend")
-        sky = prog(full, Lens.SKY, "uSky", "uRay", "uNoise"); puff = prog(Lens.PUFF_V, Lens.PUFF_F, "uSee", "uP", "uAxis", "uNoise", "uSun")
-        down = prog(full, Shaders.DOWN_F, "uPic", "uPx"); up = prog(full, Shaders.UP_F, "uPic", "uFine", "uPx")
-        half = prog(full, Lens.HALF, "uPic", "uDeep", "uPx", "uLens"); bokeh = prog(full, Lens.BOKEH, "uPic", "uPx"); last = prog(full, Lens.LAST, "uPic", "uGlow", "uSoft", "uDeep", "uNoise", "uPx", "uTint", "uLens", "uGrade", "uJolt")
-        back = prog(full, Lens.HOUSE, "uPic", "uGlow", "uBox", "uTint")
+    private fun more(): Boolean { val full = Shaders.FULL_V
+        when (made) {
+            0 -> solid = prog(Shaders.SOLID_V, Lens.film, "uSee", "uBone", "uBend", "uPaint", "uL", "uLit", "uNoise", "uShade", "uAir", "uBalls")
+            1 -> shade = prog(Shaders.SHADE_V, Shaders.SHADE_F, "uSee", "uBone", "uBend")
+            2 -> sky = prog(full, Lens.SKY, "uSky", "uRay", "uNoise")
+            3 -> puff = prog(Lens.PUFF_V, Lens.PUFF_F, "uSee", "uP", "uAxis", "uNoise", "uSun")
+            4 -> down = prog(full, Shaders.DOWN_F, "uPic", "uPx")
+            5 -> up = prog(full, Shaders.UP_F, "uPic", "uFine", "uPx")
+            6 -> half = prog(full, Lens.HALF, "uPic", "uDeep", "uPx", "uLens")
+            7 -> bokeh = prog(full, Lens.BOKEH, "uPic", "uPx")
+            8 -> last = prog(full, Lens.LAST, "uPic", "uGlow", "uSoft", "uDeep", "uNoise", "uPx", "uTint", "uLens", "uGrade", "uJolt")
+            9 -> { back = prog(full, Lens.HOUSE, "uPic", "uGlow", "uBox", "uTint"); rest() }
+            else -> return false
+        }
+        made++; return true
+    }
+    private fun rest() {
         empty = gl.genVertexArray(); noise = gl.genTexture(); gl.bindTexture(G.GL_TEXTURE_2D, noise); val n = 128
         gl.texStorage2D(G.GL_TEXTURE_2D, 8, G.GL_RGBA8, n, n); gl.texSubImage2D(G.GL_TEXTURE_2D, n, n, G.GL_RGBA, G.GL_UNSIGNED_BYTE, Lens.grain); gl.generateMipmap(G.GL_TEXTURE_2D); param(G.GL_LINEAR_MIPMAP_LINEAR, G.GL_LINEAR, G.GL_REPEAT)
         format = if (gl.getString(G.GL_EXTENSIONS).orEmpty().let { "EXT_color_buffer_float" in it || "EXT_color_buffer_half_float" in it }) G.GL_RGBA16F else G.GL_RGB10_A2
     }
+    private fun start() { while (more()); }
     private fun param(min: Int, mag: Int, wrap: Int) { val t = G.GL_TEXTURE_2D; gl.texParameteri(t, G.GL_TEXTURE_MIN_FILTER, min); gl.texParameteri(t, G.GL_TEXTURE_MAG_FILTER, mag); gl.texParameteri(t, G.GL_TEXTURE_WRAP_S, wrap); gl.texParameteri(t, G.GL_TEXTURE_WRAP_T, wrap) }
 
     // ---- pictures to draw into ----
@@ -174,8 +188,8 @@ class Projector(private val gl: Gl, private val shape: (Int) -> Solid?) {
 
     /** One picture on a screen of [w] x [h]. [theatre] draws what is behind the page; every other time if it is [alive], else only when it changed. */
     fun show(w: Int, h: Int, level: Int, alive: Boolean, dt: Float, theatre: () -> Unit) {
-        val s = showing ?: return; if (!ready) start()
-        val x = s.place[0]; val y = h - s.place[1] - s.place[3]; val pw = s.place[2]; val ph = s.place[3]
+        val s = showing ?: return; start(); val q = s.place // it may be another one in the next moment
+        val x = q[0]; val y = h - q[1] - q[3]; val pw = q[2]; val ph = q[3]
         val full = pw >= w - 2 && ph >= h - 2; beat++; dim = minOf(1f, dim + dt * 1.6f); if (house == 0) dim = 0f
         if (!full && (stale || house == 0 || alive && beat and 1 == 0)) { stale = false; theatre(); keep(w, h) }
         if (pw < 8 || ph < 8) { gl.bindFramebuffer(G.GL_FRAMEBUFFER, 0); return }
@@ -183,11 +197,11 @@ class Projector(private val gl: Gl, private val shape: (Int) -> Solid?) {
         gl.bindFramebuffer(G.GL_FRAMEBUFFER, 0); gl.viewport(0, 0, w, h)
         if (full) { gl.clearColor(0f, 0f, 0f, 1f); gl.clear(G.GL_COLOR_BUFFER_BIT) } else { gl.useProgram(back.id); texture(back, 0, 0, house); texture(back, 1, 1, (rise?.get(2) ?: big!!).color)
             four(back, 2, x / w.toFloat(), y / h.toFloat(), pw / w.toFloat(), ph / h.toFloat()); four(back, 3, mix(1f, .6f, dim), if (rise != null) .55f * dim else 0f, w / h.toFloat(), 0f); cover() }
-        gl.viewport(x, y, pw, ph); gl.enable(G.GL_SCISSOR_TEST); gl.scissor(s.place[4], h - s.place[7], maxOf(0, s.place[6] - s.place[4]), maxOf(0, s.place[7] - s.place[5])); develop(); gl.disable(G.GL_SCISSOR_TEST); gl.bindVertexArray(0)
+        gl.viewport(x, y, pw, ph); gl.enable(G.GL_SCISSOR_TEST); gl.scissor(q[4], h - q[7], maxOf(0, q[6] - q[4]), maxOf(0, q[7] - q[5])); develop(); gl.disable(G.GL_SCISSOR_TEST); gl.bindVertexArray(0)
         s.onFirst?.let { s.onFirst = null; it() }
     }
     /** A still of its own, [w] x [h]. For pictures made on a computer. */
-    fun still(p: Play, t: Float, jaws: FloatArray, w: Int, h: Int, marks: FloatArray? = null) { if (!ready) start(); draw(p, t, jaws, w, h, 0); if (marks != null) p.mark(marks, p.roles, see); gl.bindFramebuffer(G.GL_FRAMEBUFFER, 0); gl.viewport(0, 0, w, h); develop() }
+    fun still(p: Play, t: Float, jaws: FloatArray, w: Int, h: Int, marks: FloatArray? = null) { start(); draw(p, t, jaws, w, h, 0); if (marks != null) p.mark(marks, p.roles, see); gl.bindFramebuffer(G.GL_FRAMEBUFFER, 0); gl.viewport(0, 0, w, h); develop() }
 
     // ---- drawing ----
     private fun upload(m: Mesh) {

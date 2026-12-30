@@ -33,7 +33,7 @@ class MusicTest {
         ReflectionHelpers.setField(Music, "made", false); for (d in ReflectionHelpers.getField<List<Any>>(Music, "discs")) { ReflectionHelpers.setField(d, "bars", 0); ReflectionHelpers.setField(d, "at", 0) }
         // A recording whose looper went away with its test never lets go
         ReflectionHelpers.setField(Focus, "leaving", false); ReflectionHelpers.getField<MutableMap<*, *>>(Focus, "holders").clear()
-        ReflectionHelpers.setField(Sfx, "pool", null); Sfx.Kind.APPLAUSE.ids.set(0, 0); Sfx.Kind.TICK.last = -9999
+        ReflectionHelpers.setField(Sfx, "pool", null); Sfx.Kind.APPLAUSE.ids.set(0, 0); Sfx.Kind.TICK.last = -9999; Sfx.away = false
     }
 
     @Test fun oneTuneTakesOverFromAnotherOnTheBeat() {
@@ -69,5 +69,6 @@ class MusicTest {
         Sfx.hush(true); Sfx.play(Sfx.Kind.TICK); assertEquals(listOf(1, 1, 2), played())
         Sfx.hush(); Sfx.play(Sfx.Kind.TICK); assertEquals("still recording", listOf(1, 1, 2), played())
         Sfx.hush(false); Sfx.play(Sfx.Kind.TICK); assertEquals(listOf(1, 1, 3), played())
+        Sfx.away = true; Sfx.play(Sfx.Kind.TICK); assertEquals("in the background", listOf(1, 1, 3), played()); Sfx.away = false
     }
 }

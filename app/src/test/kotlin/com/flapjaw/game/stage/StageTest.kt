@@ -89,6 +89,8 @@ class StageTest {
         val p = Pace(1 / 60f); val seen = ArrayList<Int>()
         fun run(s: Int, dt: (Int) -> Float) { for (i in 0 until s * 60) if (p.frame(dt(p.level))) seen.add(p.level) }
         run(40) { if (it < 3) .030f else .0167f }; assertEquals(listOf(2, 3), seen)
+        // Much later once more, and after that only after twice the time
+        run(80) { if (it < 3) .030f else .0167f }; assertEquals(listOf(2, 3, 2, 3), seen); run(150) { if (it < 3) .030f else .0167f }; assertEquals(4, seen.size)
         val q = Pace(1 / 60f); for (i in 0 until 3600) q.frame(.0167f); assertEquals(0, q.level)
         val z = Pace(1 / 60f); for (i in 0 until 3600) z.frame(.09f); assertEquals(Engine.LEVELS.size - 1, z.level); assertFalse(z.tired)
         // Five pictures in a row that take ages: straight to the last level, and if that doesn't help, no more movement. A single one is only a page loading

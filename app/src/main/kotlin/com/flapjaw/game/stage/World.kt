@@ -58,27 +58,37 @@ class World(private val act: MainActivity) {
     /** Lies under the pages. null where the phone can't draw it: pages then use their flat pictures. */
     var view: View? = null; private set
     private val gl get() = view as? Stage // a test may lay something else there
-    private val prefs = act.getSharedPreferences("stage", 0); private val lively = act.moves()
+    private val prefs = act.getSharedPreferences("stage", 0); private val lively get() = act.moves()
     /** Even the last level was too much here: from now on the theatre stands still and cuts instead of travelling, see Pace.tired. */
     private var tired = false
     private val moves: Boolean get() = lively && !tired
     @Volatile private var now: Show? = null; private var at: View? = null; private var pane: View? = null; private val place = IntArray(2); private val seen = IntArray(4); private val shown = IntArray(4)
     /** Written by the main thread every frame, read by the GL thread. */
     private val jaws = FloatArray(8) { -1f }
+    /** Starts of the game that ended before the 3D was out, not counting this one. Leaving is no failure, so this start counts only while the game is in front. */
+    private var before = 0; @Volatile private var proven = false
+    private fun tries(n: Int) = prefs.edit().putInt("tries", n)
 
     init {
         // A phone whose driver took the whole game down twice before the first pictures were out stays with the flat pages, until the next update of the game
         val made = act.packageManager.getPackageInfo(act.packageName, 0).lastUpdateTime
         val tries = if (prefs.getLong("made", 0) == made) prefs.getInt("tries", 0) else 0
         if (act.getSystemService(ActivityManager::class.java).deviceConfigurationInfo.reqGlEsVersion >= 0x30000 && tries < 2) {
-            prefs.edit().putInt("tries", tries + 1).putLong("made", made).commit(); view = Stage(act)
+            before = tries; prefs.edit().putLong("made", made).apply(); view = Stage(act)
             act.window.setBackgroundDrawable(ColorDrawable(0xFF16060C.toInt()))
         }
     }
 
+    /** What the page asked for, and whether the theatre stands still because nobody has touched the phone for a minute: it would only get warm. */
+    private var asked: Show? = null; private var asleep = false
+    private val doze = Runnable { val s = asked; if (s != null && !s.calm && s.cast.none { it.jaw != null }) { asleep = true; put(s, at, pane) } }
+    /** Somebody is there. */
+    fun touch() { if (gl == null) return; act.root.removeCallbacks(doze); act.root.postDelayed(doze, 60_000); if (asleep) { asleep = false; asked?.let { put(it, at, pane) } } }
+
     /** Animates towards [s]. [at] marks where on the page the cast belongs; null = anywhere behind the page. The cinema hangs its screen around [film]. */
-    fun show(s: Show, at: View? = null, film: View? = null) {
-        val v = gl ?: return; val still = Show(s.place, s.color, s.cast, s.calm || !moves)
+    fun show(s: Show, at: View? = null, film: View? = null) { asked = s; asleep = false; put(s, at, film); touch() }
+    private fun put(s: Show, at: View?, film: View?) {
+        val v = gl ?: return; val still = Show(s.place, s.color, s.cast, s.calm || asleep || !moves)
         now = still; this.at = at; pane = film; seen.fill(-1); shown.fill(-1); jaws.fill(-1f)
         // The view is empty, so a finger on it means the puppet behind it. Scrolling still works: the touch isn't kept
         at?.setOnTouchListener { p, e -> if (e.action == MotionEvent.ACTION_DOWN) { p.getLocationInWindow(place); poke(place[0] + e.x, place[1] + e.y) }; false }
@@ -87,8 +97,10 @@ class World(private val act: MainActivity) {
     /** Fires once over the page's show, with its noise; only the noise where nothing may move. */
     fun burst(b: Burst) { Sfx.play(when (b) { Burst.FLASH -> Sfx.Kind.FLASH; Burst.APPLAUSE -> Sfx.Kind.APPLAUSE; else -> Sfx.Kind.POP }); if (moves) gl?.later { burst(b) } }
 
+    /** The microphone listens: a poked puppet would shake the phone into the recording. */
+    private var mic = false
     /** The studio's red lamp. */
-    fun live(on: Boolean) { gl?.later { live(on) } }
+    fun live(on: Boolean) { mic = on; gl?.later { live(on) } }
 
     private var shut = false; private var pulls = 0; private var rang = -9999L
     /** Draws the curtain over the 3D picture or opens it. */
@@ -107,22 +119,22 @@ class World(private val act: MainActivity) {
     /** Whether films can be acted in 3D here; otherwise pages show their photos. */
     val films get() = filming && view != null
     /** Gets the shaders for films ready, which takes a moment. */
-    fun warm() { gl?.reel { warm() } }
+    fun warm() { gl?.reel { want() } }
     fun film(s: Showing) { film = s; gl?.reel { put(s) } }
     fun end(s: Showing) { if (film === s) { film = null; gl?.reel { put(null) } } }
     /** Draws the film's next picture where [v] is. */
-    fun roll(s: Showing, v: View) { val g = gl ?: return; if (film !== s || g.width == 0) return; layOut(v, g, g.wide, g.high, s.place); g.requestRender() }
+    fun roll(s: Showing, v: View) { val g = gl ?: return; if (film !== s || g.width == 0 || v.width == 0) return; s.place = IntArray(8).also { layOut(v, g, g.wide, g.high, it) }; g.requestRender() }
     /** A film this phone can't draw: photos from now on, but the theatre stays. */
     private fun noFilms(why: Throwable) { Log.w("Flapjaw", "no 3D films on this phone", why); Handler(Looper.getMainLooper()).post { filming = false; film = null } }
 
     /** How many films are being saved. That takes the graphics chip's time, so slow pictures say nothing about this phone meanwhile. */
     @Volatile var saving = 0
-    fun resume() { gl?.onResume(); talk(true) }
-    fun pause() { gl?.onPause(); talk(false) }
+    fun resume() { val v = gl ?: return; if (!proven) tries(before + 1).commit(); v.retime(); v.onResume(); talk(true); touch() }
+    fun pause() { val v = gl ?: return; if (!proven) tries(before).apply(); act.root.removeCallbacks(doze); v.onPause(); talk(false) }
     private fun talk(on: Boolean) { lips.off(); if (on && gl != null && now?.run { !calm && cast.any { it.jaw != null } } == true) lips.on() }
 
     /** Makes the puppet at this spot of the window jump and squeak. */
-    fun poke(x: Float, y: Float) { val v = gl ?: return; if (now?.calm != false || v.width == 0) return
+    fun poke(x: Float, y: Float) { val v = gl ?: return; if (now?.calm != false || mic || v.width == 0) return
         v.getLocationInWindow(place); val px = (x - place[0]) / v.width * 2 - 1; val py = 1 - (y - place[1]) / v.height * 2; v.later { if (poke(px, py)) v.post { Sfx.play(Sfx.Kind.SQUEAK); v.buzz() } } }
 
     /** Follows [at] and [pane] when the page scrolls or gets its size. */
@@ -136,7 +148,7 @@ class World(private val act: MainActivity) {
 
     /** The phone can't after all: flat pages from now on. */
     private fun fail(why: Throwable) { Log.w("Flapjaw", "no 3D on this phone", why)
-        Handler(Looper.getMainLooper()).post { val v = view ?: return@post; view = null; lips.off(); prefs.edit().putInt("tries", 2).apply(); (v.parent as? android.view.ViewGroup)?.removeView(v); if (!act.isDestroyed) act.top?.refresh() } }
+        Handler(Looper.getMainLooper()).post { val v = view ?: return@post; view = null; lips.off(); act.root.removeCallbacks(doze); tries(if (why is OutOfMemoryError) before else 2).apply(); (v.parent as? android.view.ViewGroup)?.removeView(v); if (!act.isDestroyed) act.top?.run { paused(); refresh() } } } // paused: a take or a film must not start anew behind the player's back
 
     private inner class Stage(ctx: Context) : GLSurfaceView(ctx), GLSurfaceView.Renderer, ViewTreeObserver.OnPreDrawListener {
         // Shapes take a moment to model; a puppet comes on as soon as its own is ready
@@ -145,10 +157,13 @@ class World(private val act: MainActivity) {
         private val projector = Projector(PhoneGl()) { ready[it] }
         /** The size of what is drawn, which may be less than the view's. */
         @Volatile var wide = 0; @Volatile var high = 0
-        private val hz = act.windowManager.defaultDisplay.refreshRate.coerceIn(30f, 240f)
+        @Volatile private var hz = 60f
         /** 60 pictures a second are plenty: fast screens get every second or third of theirs. */
-        private val beat = maxOf(1, (hz / 55).toInt()) / hz
-        private val pace = Pace(beat); private var last = 0L; private var frames = 0; private var lit = 0; @Volatile private var dead = false
+        @Volatile private var beat = 1 / 60f
+        /** Battery savers slow the screen down, so it's asked again each time the game comes to the front. */
+        fun retime() { hz = act.windowManager.defaultDisplay.refreshRate.coerceIn(30f, 240f); beat = maxOf(1, (hz / 55).toInt()) / hz }
+        // What counts is 60 a second, however fast the screen could be
+        private val pace = Pace(1 / 60f); private var last = 0L; private var frames = 0; private var lit = 0; @Volatile private var dead = false
 
         init {
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -177,8 +192,14 @@ class World(private val act: MainActivity) {
         }
         /** On the GL thread, and then draws at least once. A change of page may cost a few slow frames; those don't count. */
         fun later(job: Engine.() -> Unit) { queueEvent { if (!dead) { engine.job(); pace.rest(); projector.stale = true } }; requestRender() }
-        /** The same for the projector. */
-        fun reel(job: Projector.() -> Unit) { queueEvent { if (!dead) try { projector.job(); pace.rest() } catch (e: Throwable) { noFilms(e) } }; requestRender() }
+        private val reels = ArrayList<Projector.() -> Unit>()
+        /** The same for the projector, but only while a picture is drawn: in the background queued events run without the graphics chip. */
+        fun reel(job: Projector.() -> Unit) { synchronized(reels) { reels.add(job) }; requestRender() }
+        private fun reels() { val todo = synchronized(reels) { ArrayList(reels).also { reels.clear() } }; if (todo.isEmpty()) return; pace.rest()
+            for (job in todo) try { projector.job() } catch (e: Throwable) { noFilms(e) } }
+        /** A keyboard only covers the theatre: a new size would mean new pictures to draw into, just when somebody wants to type. */
+        private var high0 = 0 to 0
+        override fun onMeasure(w: Int, h: Int) { val a = MeasureSpec.getSize(w); val b = MeasureSpec.getSize(h); if (high0.first != a || high0.second < b) high0 = a to b; setMeasuredDimension(a, high0.second) }
 
         override fun onAttachedToWindow() { super.onAttachedToWindow(); viewTreeObserver.addOnPreDrawListener(this) }
         override fun onDetachedFromWindow() { viewTreeObserver.removeOnPreDrawListener(this); super.onDetachedFromWindow() }
@@ -192,11 +213,13 @@ class World(private val act: MainActivity) {
         private inline fun safe(job: () -> Unit) { if (!dead) try { job() } catch (e: Throwable) { dead = true; fail(e) } }
         override fun onSurfaceCreated(g: GL10?, c: EGLConfig?) = safe { frames = 0; engine.begin(); projector.lost() }
         override fun onSurfaceChanged(g: GL10?, w: Int, h: Int) = safe { engine.level = pace.level; engine.resize(w, h); pace.rest(); wide = w; high = h; projector.stale = true }
-        override fun onDrawFrame(g: GL10?) = safe {
+        override fun onDrawFrame(g: GL10?) = safe { reels()
             // One a picture, or the page would stand still until the last is made
             if (engine.warm()) { GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0); GLES30.glClearColor(.02f, .01f, .03f, 1f); GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT); requestRender(); return }
             // While it moves; a calm show still gets there first
-            val calm = engine.still; val film = projector.showing
+            val calm = engine.still; var film = projector.showing
+            // One of the film's shaders a picture too; the page shows a photo until all are there
+            if (try { projector.warm() } catch (e: Throwable) { noFilms(e); projector.put(null); false }) { film = null; pace.rest(); requestRender() }
             if (!calm || film != null) { val wait = last + (beat * .97e9f).toLong() - System.nanoTime(); if (hz > 75 && wait > 1_000_000) Thread.sleep(wait / 1_000_000) }
             val t = System.nanoTime(); val real = (t - last) / 1e9f; val dt = real.coerceIn(0f, .1f); last = t
             if (film != null) {
@@ -207,7 +230,7 @@ class World(private val act: MainActivity) {
             engine.step(dt, jaws); engine.draw(); frames++
             if (frames == 2) { val e = GLES30.glGetError(); check(e == 0) { "GL error $e" } }
             if (engine.bright && ++lit == 12 && engine.blank()) error("the picture stays black")
-            if (frames == 1) { Log.i("Flapjaw", "3D on: ${GLES30.glGetString(GLES30.GL_RENDERER)}, $wide x $high"); postDelayed({ if (!dead) prefs.edit().putInt("tries", 0).apply() }, 1500) }
+            if (frames == 1) { Log.i("Flapjaw", "3D on: ${GLES30.glGetString(GLES30.GL_RENDERER)}, $wide x $high"); postDelayed({ if (!dead) before = 0; proven = true; tries(0).apply() }, 1500) }
             if (!engine.still) { judge(real) { post { if (!tired) { Log.i("Flapjaw", "3D stands still from now on: too slow"); tired = true; now?.let { show(it, at, pane) } } } }; requestRender() }
         }
     }

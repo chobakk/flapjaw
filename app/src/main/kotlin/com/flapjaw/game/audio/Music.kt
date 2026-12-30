@@ -183,6 +183,8 @@ object Sfx {
     /** What may still sound, to be able to stop it. */
     private val live = IntArray(8); private var spin = 0
     private var mute = false
+    /** The game is in the background: whatever its pages still have on their minds, nobody wants to hear it over a call. */
+    var away = false; set(on) { field = on; if (on) hush() }
     @Volatile var on = false; private set
 
     /** Also called when the setting changes. */
@@ -207,7 +209,7 @@ object Sfx {
 
     /** Main thread only. Sounds overlap; a long one is not cut off by taps. */
     fun play(k: Kind) {
-        val p = pool; if (!on || mute || p == null) return
+        val p = pool; if (!on || mute || away || p == null) return
         val now = SystemClock.uptimeMillis()
         k.take = if (k.climbs) { if (now - k.last < 1200) min(k.take + 1, k.takes - 1) else 0 } else (k.take + 1 + kotlin.random.Random.nextInt(max(1, k.takes - 1))) % k.takes
         k.last = now

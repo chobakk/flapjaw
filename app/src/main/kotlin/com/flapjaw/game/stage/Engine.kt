@@ -15,8 +15,8 @@ import kotlin.math.tan
 
 /** 4x4 by columns, as GL wants them: looking from [e] at [c]; frustum with the picture's middle moved to ([px], [py]) of the screen, -1..1. */
 object Mat {
-    private val a = FloatArray(16); private val b = FloatArray(16)
-    fun camera(o: FloatArray, ex: Float, ey: Float, ez: Float, cx: Float, cy: Float, cz: Float, tall: Float, aspect: Float, near: Float, far: Float, px: Float = 0f, py: Float = 0f, a: FloatArray = this.a, b: FloatArray = this.b) {
+    /** [a] and [b] are only for working in; whoever draws every picture brings its own. */
+    fun camera(o: FloatArray, ex: Float, ey: Float, ez: Float, cx: Float, cy: Float, cz: Float, tall: Float, aspect: Float, near: Float, far: Float, px: Float = 0f, py: Float = 0f, a: FloatArray = FloatArray(16), b: FloatArray = FloatArray(16)) {
         var fx = cx - ex; var fy = cy - ey; var fz = cz - ez; val l = sqrt(fx * fx + fy * fy + fz * fz); fx /= l; fy /= l; fz /= l
         val sl = sqrt(fx * fx + fz * fz); val sx = -fz / sl; val sz = fx / sl; val ux = -sz * fy; val uy = sz * fx - sx * fz; val uz = sx * fy
         a[0] = sx; a[4] = 0f; a[8] = sz; a[1] = ux; a[5] = uy; a[9] = uz; a[2] = -fx; a[6] = -fy; a[10] = -fz; a[3] = 0f; a[7] = 0f; a[11] = 0f; a[15] = 1f
@@ -71,7 +71,7 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
     /** A cut-out on a clear background, for the sprites. */
     var cutout = false
     private var w = 1; private var h = 1; private var bw = 1; private var bh = 1; private var time = 0f
-    private val see = FloatArray(16); private val lit = FloatArray(16); private val flip = FloatArray(16); private val spots = FloatArray(32); private val px = FloatArray(4)
+    private val see = FloatArray(16); private val lit = FloatArray(16); private val flip = FloatArray(16); private val spots = FloatArray(32); private val px = FloatArray(4); private val m1 = FloatArray(16); private val m2 = FloatArray(16)
 
     /** A finished room moves in. */
     fun open(p: Place, r: Room) { rooms[p.ordinal] = r; r.floor.array = 0; for (t in r.body) t.array = 0 }
@@ -285,7 +285,7 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
         // On the way the camera draws back and leads; standing, it breathes like one that is held by hand
         val ex = mood[23] * far + v.coerceIn(-2f, 2f) * .9f + alive * (sin(time * .43f) + .5f * sin(time * 1.07f + 1)) + touch[0].x * far * .05f; val ey = eye[1].x + alive * .6f * sin(time * .61f + 2) + touch[1].x * far * .025f; val ez = far * (1 + .10f * minOf(1.5f, abs(v)))
         lens(ex, ey, ez)
-        Mat.camera(see, ex, ey, ez, 0f, tall - .1f, -.3f * (rows - 1) * DEEP, tan, aspect, 1f, ez + 24f, spot[0].x, spot[1].x)
+        Mat.camera(see, ex, ey, ez, 0f, tall - .1f, -.3f * (rows - 1) * DEEP, tan, aspect, 1f, ez + 24f, spot[0].x, spot[1].x, m1, m2)
         see.copyInto(f.see); light(lamps, ex, ey, ez)
         for (i in 0..5) { val r = rooms[i] ?: continue; if (near(i)) r.pose(f, (i - here.x) * f.wall) }
         for (i in 0..1) piers[i]?.bones?.put(0, (floor(here.x + .5f) - .5f + i - here.x) * f.wall)
@@ -309,7 +309,7 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
         e.aim(6, .95f, .55f, -.50f, 1.8f); e.put(7, m[17] + fire, m[18] + fire * .7f, m[19] + fire * .8f, 0f)
         e.put(8, m[7] + fire * .10f, m[8] + fire * .08f, m[9] + fire * .10f, 0f); e.put(9, m[10], m[11], m[12], 0f); e.aim(10, .85f, .15f, .6f, 0f); e.put(11, m[13], m[14], m[15], 0f)
         for (r in rooms) if (r != null) { r.air[28] = tint[0].x * .55f + .02f; r.air[29] = tint[1].x * .55f + .02f; r.air[30] = tint[2].x * .55f + .02f }
-        Mat.camera(lit, kx, ky, kz, 0f, tall, -.5f * (rows - 1) * DEEP, reach * 1.35f / l * maxOf(1f, m[6]), 1f, l * .3f, l + reach * 2 + 9f)
+        Mat.camera(lit, kx, ky, kz, 0f, tall, -.5f * (rows - 1) * DEEP, reach * 1.35f / l * maxOf(1f, m[6]), 1f, l * .3f, l + reach * 2 + 9f, a = m1, b = m2)
     }
 
     // ---- drawing ----
@@ -419,7 +419,7 @@ class Pace(private val best: Float) {
     var level = 1; private set
     /** The phone can't even do the last level: better a picture that stands still than a page that hangs. */
     var tired = false
-    private var frames = -20; private var slow = 0; private var good = 0; private var top = 0; private var crawl = 0; private var late = 0
+    private var frames = -20; private var slow = 0; private var good = 0; private var top = 0; private var crawl = 0; private var late = 0; private var patience = 90
     /** Loading, a new page: don't judge the next frames. */
     fun rest() { frames = -20; slow = 0; late = 0 }
     /** True when [level] changed. */
@@ -432,8 +432,9 @@ class Pace(private val best: Float) {
         val bad = slow > 16; val fine = slow <= 2; val jerky = late > 22; rest()
         if (bad) { good = 0; if (level == Engine.LEVELS.size - 1) { tired = jerky; return false }; top = level + 1; level++; return true }
         good = if (fine) good + 1 else 0
-        // A level that was too much once is not tried again
-        if (good < 8 || level <= top) return false
+        // A level that was too much once is tried again after more than a minute without a slow picture, and then ever more rarely
+        if (good < if (level > top) 8 else patience) return false
+        if (level <= top) patience *= 2
         good = 0; level--; return true
     }
 }

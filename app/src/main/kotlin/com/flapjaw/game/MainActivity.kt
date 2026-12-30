@@ -46,7 +46,6 @@ class MainActivity : Activity() {
         prefs = Prefs(this)
         T.load(this, prefs.language)
         volumeControlStream = android.media.AudioManager.STREAM_MUSIC; Sfx.load(this); com.flapjaw.game.ui.Puppet.load(this); com.flapjaw.game.scenes.Stills.load(this)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         root = FrameLayout(this)
         world = World(this)
         setContentView(FrameLayout(this).apply { world.view?.let { addView(it, FrameLayout.LayoutParams(-1, -1)) }; addView(root, FrameLayout.LayoutParams(-1, -1)) })
@@ -88,6 +87,8 @@ class MainActivity : Activity() {
         root.addView(s.build(from))
         old?.let { leave(it, -from) }
         s.shown(); tune()
+        // A game, a film and an own video keep the screen on; a phone left on a menu may sleep
+        window.setFlags(if (session != null || !s.music) WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON else 0, WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
     /** Lets a view that was just taken out of [root] fade away above the new page. It is only a picture by then: no taps, and nobody finds it. */
@@ -110,11 +111,12 @@ class MainActivity : Activity() {
     private fun <E> ArrayList<E>.removeLastOrNull(): E? = if (isEmpty()) null else removeAt(size - 1)
 
     @Deprecated("platform") override fun onBackPressed() { Sfx.play(Sfx.Kind.BACK); if (top?.shut() == true) return; if (top?.backPressed() != true) back() }
-    override fun onResume() { super.onResume(); front = true; world.resume(); Music.arrive(this); tune(); Updater.resumed(this) }
-    override fun onPause() { front = false; world.pause(); tune(); Sfx.hush(); Updater.paused(); top?.paused(); super.onPause() }
+    override fun onResume() { super.onResume(); front = true; Sfx.away = false; world.resume(); Music.arrive(this); tune(); Updater.resumed(this) }
+    override fun onPause() { front = false; Sfx.away = true; world.pause(); tune(); Updater.paused(); top?.paused(); super.onPause() }
 
     private var size = 0f
-    override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); val now = c.fontScale * c.densityDpi; if (now != size) { size = now; top?.refresh() } }
+    override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); val now = c.fontScale * c.densityDpi; if (now != size) { size = now; top?.run { paused(); refresh() } } }
+    override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean { if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) world.touch(); return super.dispatchTouchEvent(e) }
 
     // Permissions and pickers without androidx
     private val waiting = HashMap<Int, (Boolean) -> Unit>()
