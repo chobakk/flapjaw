@@ -266,8 +266,12 @@
 "lobby.address": "Or this address: {0}",
 "premiere.voices": "Waiting for the last voices…",
 "vote.you": "That's you",
- "set.sound": "Music and sounds",
- "set.sound.more": "The tune in the menus and the button sounds. Films keep their sound.",
+ "home.music.on": "Switch the music on",
+ "home.music.off": "Switch the music off",
+ "set.music": "Music",
+ "set.music.more": "The tunes in the menus. Films keep their sound.",
+ "set.sound": "Sound effects",
+ "set.sound.more": "Buttons, drum rolls and applause.",
  "busy.sound": "Getting the film's sound ready…",
  "card.ears": "With wired headphones you hear the film while you record, too."
 }

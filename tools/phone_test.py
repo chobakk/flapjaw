@@ -191,16 +191,17 @@ def home(p):
 
 
 def sound(p):
-    time.sleep(5); p.loud(True, 'the menu tune'); p.press(T('home.settings')); tick = lambda n: n.text.startswith(T('set.sound') + '\n')
+    time.sleep(5); p.loud(True, 'the menu tune'); p.press(T('home.settings')); tick = lambda n: n.text.startswith(T('set.music') + '\n')
     p.press(tick, scroll=True); time.sleep(1.5); p.loud(False, 'the menu with music switched off'); p.press(tick, scroll=True); time.sleep(1.5); p.loud(True, 'the tune switched on again')
+    p.back(); p.press(lambda n: T('home.music.off') in (n.text, n.desc)); time.sleep(1.5); p.loud(False, 'the first page with music switched off'); p.press(lambda n: T('home.music.on') in (n.text, n.desc)); time.sleep(1.5); p.loud(True, 'the tune switched on again')
     p.sh('input keyevent 3'); time.sleep(2); p.loud(False, 'the phone after leaving the game'); p.sh('am start -W -n %s/com.flapjaw.game.MainActivity' % APP); p.home()
 
 
 def settings(p):
-    p.press(T('home.settings')); p.see(T('set.mic.open')); p.shot('settings')
+    p.press(T('home.settings')); p.see(lambda n: n.text.startswith(T('set.music') + '\n')); p.shot('settings')
     p.press(lambda n: n.text == 'English'); p.see(T('lang.save')); p.shot('language')
     p.press(T('lang.save')); p.see(T('lang.which')); p.shot('translate'); p.back(); p.see(T('lang.save'))
-    p.back(); p.press(T('set.mic.open')); p.see(T('mic.clap')); p.shot('mic')
+    p.back(); p.press(T('set.mic.open'), scroll=True); p.see(T('mic.clap')); p.shot('mic')
     p.press(T('mic.clap')); time.sleep(1)
     if p.has(T('mic.allow')): p.shot('mic-ask'); p.press(T('mic.allow')); p.allow()
     time.sleep(2); p.shot('mic-clapping')

@@ -24,7 +24,8 @@ class SettingsScreen(act: MainActivity) : Screen(act) {
     override val color = C.SKY
     override fun content(): View = page(bar(T("home.settings")), column(
         panel(title(T("set.language"), 28), button(Lang.name(T.code), C.MUSTARD, 26) { act.go(LanguageScreen(act)) }, gap = 10),
-        toggle(T("set.sound"), T("set.sound.more"), act.prefs.sound) { act.prefs.sound = it; Sfx.load(act); act.tune() },
+        toggle(T("set.music"), T("set.music.more"), act.prefs.music) { act.music(it) },
+        toggle(T("set.sound"), T("set.sound.more"), act.prefs.sound) { act.prefs.sound = it; Sfx.load(act) },
         panel(title(T("set.mic"), 28), text(T("set.mic.why")), button(T("set.mic.open"), C.PINK) { act.go(MicScreen(act)) }, gap = 10),
         button(T("about.title"), C.VELVET, 24) { act.go(AboutScreen(act)) }, pad = 0, gap = 14))
 }

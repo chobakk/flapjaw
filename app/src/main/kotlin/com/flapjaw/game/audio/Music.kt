@@ -67,13 +67,15 @@ object Music {
         // After a short moment away Android may still hear our own last notes, which says nothing about other apps
         if (!on || !Loop.ringing && SystemClock.elapsedRealtime() - Loop.ended > 2000) shy = on
     }
+    /** The player asked for it just now, whatever else is playing. */
+    fun ask() { shy = false }
     /** A call or another app took the sound over; the tune waits until the app is opened again. */
     internal fun yield() { shy = true; player?.let { it.fading = true }; player = null }
     /** Something louder plays for so long. */
     internal fun low(ms: Int) { lowUntil = max(lowUntil, SystemClock.uptimeMillis() + ms) }
 
     internal fun update() {
-        val ctx = wanted?.takeIf { Prefs(it).sound && Focus.free }
+        val ctx = wanted?.takeIf { Prefs(it).music && Focus.free }
         if (ctx == null) { player?.let { it.fading = true }; player = null; return }
         if (shy) return
         val p = player; val best = discs[which.ordinal].takeIf { it.full }

@@ -9,7 +9,11 @@ class Prefs(ctx: Context) {
     var language: String
         get() = p.getString("language", "fa")!!
         set(v) = p.edit().putString("language", v).apply()
-    /** The menu tune and the interface's little sounds; films always have theirs. */
+    /** The tunes in the menus. Whoever had switched off all sounds before the two were split hears no music either. */
+    var music: Boolean
+        get() = p.getBoolean("music", sound)
+        set(v) = p.edit().putBoolean("music", v).apply()
+    /** The interface's little sounds; films always have theirs. */
     var sound: Boolean
         get() = p.getBoolean("sound", true)
         set(v) = p.edit().putBoolean("sound", v).apply()

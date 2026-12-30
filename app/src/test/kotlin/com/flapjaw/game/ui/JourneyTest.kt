@@ -147,6 +147,15 @@ class JourneyTest {
         act = Shot.fresh(); assertEquals("the choice is kept", "en", T.code); assertEquals(View.LAYOUT_DIRECTION_LTR, act.root.layoutDirection)
     }
 
+    @Test fun musicGoesOffWithOneTap() {
+        fun press(key: String) { all().single { it.contentDescription == T(key) }.performClick(); settle() }
+        // Tests start with the old single switch off, and whoever had that hears no music
+        act = Shot.app(); assertFalse(act.prefs.music); Shot.save(act.root, "home-music-off"); press("home.music.on"); assertTrue(act.prefs.music); assertFalse("the little sounds stay as they were", act.prefs.sound); Shot.save(act.root, "home-music-on")
+        fun ticks() = all().filterIsInstance<android.widget.CheckBox>().map { it.isChecked }
+        tap(T("home.settings")); assertEquals(listOf(true, false), ticks()); Shot.save(act.root, "settings-music"); act.back()
+        press("home.music.off"); assertFalse(act.prefs.music)
+    }
+
     // ---- updates ----
     private fun release(code: Int) = """{"versionCode":$code,"version":"9.0.0","notes":"New films","apk":"flapjaw-9.0.0.apk","size":5,"sha256":"${"ab".repeat(32)}"}"""
 

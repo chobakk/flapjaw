@@ -37,12 +37,24 @@ class HomeScreen(act: MainActivity) : Screen(act) {
         // Only moves when large text needs more than the screen
         return scroll(column(
             sign, *listOfNotNull(news).toTypedArray(),
-            onStage { PuppetView(act, C.TOMATO, 1, chatter = true, spot = false).apply { setOnClickListener { Sfx.play(Sfx.Kind.SQUEAK); buzz() }; springy() } }.apply { minimumHeight = act.dp(110) }.fill(),
+            FrameLayout(act).apply {
+                clipChildren = false; minimumHeight = act.dp(110)
+                addView(onStage { PuppetView(act, C.TOMATO, 1, chatter = true, spot = false).apply { setOnClickListener { Sfx.play(Sfx.Kind.SQUEAK); buzz() }; springy() } }, FrameLayout.LayoutParams(-1, -1))
+                addView(music(), FrameLayout.LayoutParams(act.dp(56), act.dp(56), Gravity.BOTTOM or Gravity.END))
+            }.fill(),
             button(T("home.play"), C.INK, if (tall) 32 else 28, icon = Glyph.MIC) { Game(act, Sessions.local(act), shared = true).open() }.apply { minHeight = act.dp(if (tall) 84 else 66) },
             button(T("own.title"), C.PINK, if (tall) 26 else 22, icon = Glyph.CAMERA) { ownVideo() },
             row(button(T("home.open"), C.SKY, if (tall) 19 else 17, icon = Glyph.DOOR) { act.go(OpenRoomScreen(act)) }, button(T("home.join"), C.LIME, if (tall) 19 else 17, icon = Glyph.KEY) { act.go(JoinRoomScreen(act)) }, gap = 8, even = true),
             small, gap = if (tall) 11 else 7, pad = 18))
     }
+}
+
+/** Switches the menus' tunes with one tap, and shows whether they are on. */
+private fun Screen.music(): View {
+    lateinit var b: android.widget.Button
+    fun look() { val on = act.prefs.music; b.foreground = Glyph(if (on) Glyph.NOTE else Glyph.HUSH, C.PAPER, act.dp(1).toFloat(), 26f); b.contentDescription = T(if (on) "home.music.off" else "home.music.on") }
+    b = icon(Glyph.NOTE, "", C.VELVET, sound = Sfx.Kind.TOGGLE) { act.music(!act.prefs.music); look() }
+    look(); return b
 }
 
 /** Four steps, readable in twenty seconds. */

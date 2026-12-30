@@ -12,7 +12,7 @@ import kotlin.math.sin
 class Glyph(private val kind: Int, private val color: Int, private val u: Float, private val box: Float = 24f, private val lift: Float = 1.5f) : Drawn() {
     companion object {
         const val PLAY = 0; const val PAUSE = 1; const val UNDO = 2; const val REDO = 3; const val MIC = 4; const val CAMERA = 5; const val DOOR = 6; const val KEY = 7; const val REEL = 8; const val QUESTION = 9
-        const val GEAR = 10; const val SAVE = 11; const val FULL = 12; const val SPARK = 13; const val BALLOT = 14; const val BACK = 15; const val UP = 16; const val DOWN = 17; const val CLOSE = 18; const val PLUS = 19; const val MINUS = 20; const val LINK = 21; const val STAR = 22
+        const val GEAR = 10; const val SAVE = 11; const val FULL = 12; const val SPARK = 13; const val BALLOT = 14; const val BACK = 15; const val UP = 16; const val DOWN = 17; const val CLOSE = 18; const val PLUS = 19; const val MINUS = 20; const val LINK = 21; const val STAR = 22; const val NOTE = 23; const val HUSH = 24
         /** [n]-pointed, around [x], [y]. */
         fun star(x: Float, y: Float, r: Float, n: Int = 5, deep: Float = 0.48f) = Path().apply {
             for (i in 0 until 2 * n) { val a = Math.PI * i / n - Math.PI / 2; val d = if (i % 2 == 0) r else r * deep; val px = x + d * cos(a).toFloat(); val py = y + d * sin(a).toFloat(); if (i == 0) moveTo(px, py) else lineTo(px, py) }; close() }
@@ -54,6 +54,11 @@ class Glyph(private val kind: Int, private val color: Int, private val u: Float,
         MINUS -> { pen = 4.8f; lines.stroke(3f, 12f, 21f, 12f) }
         LINK -> { pen = 3f; val m = Matrix().apply { setRotate(-45f, 12f, 12f) }; lines.slab(-1.5f, 7.6f, 13.5f, 16.4f, 4.4f); lines.slab(10.5f, 7.6f, 25.5f, 16.4f, 4.4f); lines.transform(m) }
         STAR -> solid.addPath(star(12f, 12.8f, 11.5f))
+        NOTE, HUSH -> {
+            solid.fillType = Path.FillType.WINDING; solid.poly(7.6f, 4.2f, 21.6f, 1.2f, 21.6f, 6f, 7.6f, 9f); solid.poly(7.6f, 6f, 10.2f, 6f, 10.2f, 19.4f, 7.6f, 19.4f); solid.poly(19f, 3f, 21.6f, 3f, 21.6f, 16.6f, 19f, 16.6f)
+            solid.addOval(1.6f, 15.8f, 10.2f, 22.6f, Path.Direction.CW); solid.addOval(13f, 13f, 21.6f, 19.8f, Path.Direction.CW)
+            if (kind == HUSH) { pen = 3f; lines.stroke(2f, 2f, 22f, 22f); solid.op(Path().apply { poly(-2.4f, 2.4f, 2.4f, -2.4f, 26.4f, 21.6f, 21.6f, 26.4f) }, Path.Op.DIFFERENCE) }
+        }
     } }
 
     override fun draw(c: Canvas) {

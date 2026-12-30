@@ -102,6 +102,7 @@ class MainActivity : Activity() {
     }
 
     var front = false; private set
+    fun music(on: Boolean) { prefs.music = on; if (on) Music.ask(); tune() }
     /** Call when the page in front may have changed its mind about music. */
     fun tune() = Music.want(this, front && top?.music == true, when (top?.show?.place) { Place.FOYER -> Tune.MAIN; Place.JURY -> Tune.TENSE; Place.PODIUM -> Tune.WIN; else -> Tune.CALM })
 
