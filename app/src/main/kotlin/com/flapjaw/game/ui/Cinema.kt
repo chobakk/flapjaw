@@ -50,7 +50,7 @@ class Cinema(private val s: Screen, private val clip: Clip, private val film: Fi
     /** Comes out from behind the curtain, which opens from the middle: the same way as Engine's rail. */
     fun unveil() { if (!live || !s.act.moves()) return
         android.animation.ValueAnimator.ofFloat(-0.05f, 1f).apply { duration = 1050; interpolator = null
-            addUpdateListener { val t = maxOf(0f, it.animatedValue as Float); val x = (stage.width * 0.62f * (1 - (1 + 7 * t) * kotlin.math.exp(-7 * t)) - stage.width * 0.05f).toInt(); stage.clipBounds = if (t < 1f) Rect(stage.width / 2 - maxOf(0, x), 0, stage.width / 2 + maxOf(0, x), stage.height) else null }
+            addUpdateListener { val t = maxOf(0f, it.animatedValue as Float); val x = (stage.width * 0.62f * (1 - (1 + 7 * t) * kotlin.math.exp(-7 * t)) - stage.width * 0.05f).toInt(); stage.clipBounds = if (it.animatedFraction < 1f) Rect(stage.width / 2 - maxOf(0, x), 0, stage.width / 2 + maxOf(0, x), stage.height) else null }
             start() }
     }
 

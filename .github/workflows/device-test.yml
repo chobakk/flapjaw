@@ -74,7 +74,7 @@ jobs:
         with: { name: apks, path: build }
       - name: Start the emulator
         run: |
-          sudo apt-get install -y -qq gdb systemd-coredump > /dev/null 2>&1 || true
+          (sudo apt-get update -qq; sudo apt-get install -y -qq gdb systemd-coredump) > /dev/null 2>&1 || true
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"; eval tools/emulator.sh "$PHONE"
       - name: Inside the app
         if: startsWith(matrix.only, 'inside')

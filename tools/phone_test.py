@@ -333,16 +333,17 @@ def play(p, who, tag='', keep=False):
     while True:
         p.press(T('premiere.go') if first else T('premiere.next')); time.sleep(1); p.shot(tag + 'title-card')
         n = p.see(T('cinema.full'), 90)
-        if first and not tag:
+        if first and (keep or not tag):
             # Without a look in between: reading a moving screen can take as long as the film
-            p.tap(n.x, n.y); time.sleep(2); wide = p.shot('full-screen')
+            p.tap(n.x, n.y); time.sleep(2); wide = p.shot(tag + 'full-screen')
             if wide[0] < wide[1]: raise Broken('full screen is still upright')
-            time.sleep(3); p.shot('full-screen-later'); out = p.find(p.nodes(), T('cinema.exit'))
-            if out: p.tap(out[0].x, out[0].y); time.sleep(1)
+            time.sleep(3); p.shot(tag + 'full-screen-later'); out = p.find(p.nodes(), T('cinema.exit'))
+            if out: p.tap(out[0].x, out[0].y); time.sleep(3)
         p.shot(tag + 'film')
-        if first and tag and keep: time.sleep(2); p.shot(tag + 'film-later')
         if first and not tag: p.see(lambda n: n.text in (T('premiere.vote'), T('premiere.next')), 60, 'the end of the film')
-        else: p.press(T('cinema.skip'))
+        else:  # a slow machine may take as long as the film to find the button
+            n = p.see(lambda n: n.text in (T('cinema.skip'), T('premiere.vote'), T('premiere.next')))
+            if n.text == T('cinema.skip'): p.tap(n.x, n.y)
         p.see(lambda n: n.text in (T('premiere.vote'), T('premiere.next')), 20, 'what comes after the film'); p.shot(tag + 'credits')
         if first and (keep or not tag): save(p, tag)
         first = False

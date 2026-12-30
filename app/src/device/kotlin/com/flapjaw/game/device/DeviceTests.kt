@@ -418,7 +418,7 @@ class DeviceTests : Instrumentation() {
             val t0 = SystemClock.elapsedRealtime(); val at = IntArray(2); main { v.run { ((SystemClock.elapsedRealtime() - t0) % c.lengthMs).toInt() } }
             until("${c.id} in 3D", 60) { must(act.world.films) { "${c.id}: the phone gave up on films in 3D" }; act.world.film?.onFirst == null && act.world.film != null }
             val ready = SystemClock.elapsedRealtime() - t0
-            fun look(): IntArray { main { v.getLocationOnScreen(at) }; val b = uiAutomation.takeScreenshot(); return IntArray(400) { b.getPixel(at[0] + v.width * (it % 20 * 2 + 1) / 40, at[1] + v.height * (it / 20 * 2 + 1) / 40) and 0xF0F0F0 } }
+            fun look(): IntArray { main { v.getLocationOnScreen(at) }; var b = uiAutomation.takeScreenshot(); var n = 0; while (b == null && n++ < 5) { Thread.sleep(1000); b = uiAutomation.takeScreenshot() }; must(b != null) { "Android takes no picture of the screen" }; return IntArray(400) { b.getPixel(at[0] + v.width * (it % 20 * 2 + 1) / 40, at[1] + v.height * (it / 20 * 2 + 1) / 40) and 0xF0F0F0 } }
             Thread.sleep(500); val a = look(); Thread.sleep(1500); val b = look(); val moved = a.indices.count { a[it] != b[it] }; main { v.halt() }
             say("  acted ${c.id}: in 3D after $ready ms, ${a.toSet().size} colours, $moved of 400 spots changed in 1.5 s"); must(a.toSet().size > 20 && moved > 20) { "${c.id}: no moving picture" }
         } }

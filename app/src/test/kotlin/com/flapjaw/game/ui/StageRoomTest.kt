@@ -65,6 +65,13 @@ class StageRoomTest {
         v.still(0); settle(); assertTrue(hole().isEmpty); assertNull(act.world.film); act.home()
     }
 
+    /** The film comes out from behind the curtain, and then nothing cuts it any more: on the full screen it is bigger. */
+    @Test fun unveiledForGood() {
+        start(true); val s = FakeSession(act, true, ""); s.addPlayer("Mira"); s.addPlayer("Jonas"); s.setRules(Rules(clipIds = listOf("nobody"))); s.cast(); lateinit var c: Cinema
+        act.go(object : Screen(act) { override val color = C.INK; override fun content() = Cinema(this, s.clip("nobody")!!, s.state.films[0], emptyMap()) {}.also { c = it }.view }); settle(); val v = all().filterIsInstance<StageView>().single()
+        c.unveil(); assertNotNull(v.clipBounds); repeat(3) { settle() }; assertNull(v.clipBounds); act.home()
+    }
+
     /** The people of a player's own film stand in front of their page. */
     @Test fun peopleOfAnOwnFilm() {
         com.flapjaw.game.editor.ClipStore.canShow = { true }; start(true); val c = com.flapjaw.game.editor.Fake.film(act, 36_000, "Our film"); act.go(com.flapjaw.game.editor.PeopleScreen(act, c.id)); repeat(5) { Thread.sleep(50); settle() }; look("people")
