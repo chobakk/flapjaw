@@ -417,11 +417,15 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
 /** Watches how long frames take and says which of Engine.LEVELS to use. [best] is the longest a good frame takes, in seconds. */
 class Pace(private val best: Float) {
     var level = 1; private set
-    private var frames = -20; private var slow = 0; private var good = 0; private var top = 0
+    /** The phone can't even do the last level: better a picture that stands still than a page that hangs. */
+    var tired = false
+    private var frames = -20; private var slow = 0; private var good = 0; private var top = 0; private var crawl = 0
     /** Loading, a new page: don't judge the next frames. */
     fun rest() { frames = -20; slow = 0 }
     /** True when [level] changed. */
     fun frame(dt: Float): Boolean {
+        crawl = if (dt > .2f) crawl + 1 else 0
+        if (crawl == 5) { crawl = 0; val end = Engine.LEVELS.size - 1; if (level == end) { tired = true; return false }; top = level; level = end; good = 0; rest(); return true }
         if (frames++ < 0) return false
         if (dt > best * 1.35f) slow++
         if (frames < 45) return false

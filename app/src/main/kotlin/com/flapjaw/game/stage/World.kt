@@ -58,7 +58,10 @@ class World(private val act: MainActivity) {
     /** Lies under the pages. null where the phone can't draw it: pages then use their flat pictures. */
     var view: View? = null; private set
     private val gl get() = view as? Stage // a test may lay something else there
-    private val prefs = act.getSharedPreferences("stage", 0); private val moves = act.moves()
+    private val prefs = act.getSharedPreferences("stage", 0); private val lively = act.moves()
+    /** Even the last level was too much here: from now on the theatre stands still and cuts instead of travelling, see Pace.tired. */
+    private var tired = false
+    private val moves: Boolean get() = lively && !tired
     @Volatile private var now: Show? = null; private var at: View? = null; private var pane: View? = null; private val place = IntArray(2); private val seen = IntArray(4); private val shown = IntArray(4)
     /** Written by the main thread every frame, read by the GL thread. */
     private val jaws = FloatArray(8) { -1f }
@@ -182,6 +185,8 @@ class World(private val act: MainActivity) {
             // The sharpest screens get a slightly smaller picture that the display chip enlarges for free
             val s = minOf(w, h); if (s > 1080) post { holder.setFixedSize((w * 1080L / s).toInt(), (h * 1080L / s).toInt()) } else if (s > 0) post { holder.setSizeFromLayout() } }
 
+        /** [end]: what to do when even the last level crawls. */
+        private inline fun judge(dt: Float, end: () -> Unit) { if (pace.frame(dt)) { engine.level = pace.level; Log.i("Flapjaw", "3D at level ${pace.level}") }; if (pace.tired) { pace.tired = false; end() } }
         private inline fun safe(job: () -> Unit) { if (!dead) try { job() } catch (e: Throwable) { dead = true; fail(e) } }
         override fun onSurfaceCreated(g: GL10?, c: EGLConfig?) = safe { frames = 0; engine.begin(); projector.lost() }
         override fun onSurfaceChanged(g: GL10?, w: Int, h: Int) = safe { engine.level = pace.level; engine.resize(w, h); pace.rest(); wide = w; high = h; projector.stale = true }
@@ -191,15 +196,17 @@ class World(private val act: MainActivity) {
             // While it moves; a calm show still gets there first
             val calm = engine.still; val film = projector.showing
             if (!calm || film != null) { val wait = last + (beat * .97e9f).toLong() - System.nanoTime(); if (hz > 75 && wait > 1_000_000) Thread.sleep(wait / 1_000_000) }
-            val t = System.nanoTime(); val dt = ((t - last) / 1e9f).coerceIn(0f, .1f); last = t
+            val t = System.nanoTime(); val real = (t - last) / 1e9f; val dt = real.coerceIn(0f, .1f); last = t
             if (film != null) {
+                val first = film.onFirst != null
                 try { projector.show(wide, high, pace.level, !calm, dt) { engine.step(minOf(.1f, if (calm) dt else dt * 2), jaws); engine.draw() } } catch (e: Throwable) { noFilms(e); projector.put(null); requestRender() }
-                if (pace.frame(dt)) engine.level = pace.level; return@safe }
+                if (first && film.onFirst == null) { val e = GLES30.glGetError(); Log.i("Flapjaw", if (e == 0) "3D film on" else "GL error $e in a 3D film") }
+                judge(real) { noFilms(Exception("too slow for them")); projector.put(null) }; return@safe }
             engine.step(dt, jaws); engine.draw(); frames++
             if (frames == 2) { val e = GLES30.glGetError(); check(e == 0) { "GL error $e" } }
             if (engine.bright && ++lit == 12 && engine.blank()) error("the picture stays black")
-            if (frames == 1) postDelayed({ if (!dead) prefs.edit().putInt("tries", 0).apply() }, 1500)
-            if (!engine.still) { if (pace.frame(dt)) engine.level = pace.level; requestRender() }
+            if (frames == 1) { Log.i("Flapjaw", "3D on: ${GLES30.glGetString(GLES30.GL_RENDERER)}, $wide x $high"); postDelayed({ if (!dead) prefs.edit().putInt("tries", 0).apply() }, 1500) }
+            if (!engine.still) { judge(real) { post { if (!tired) { Log.i("Flapjaw", "3D stands still from now on: too slow"); tired = true; now?.let { show(it, at, pane) } } } }; requestRender() }
         }
     }
 }

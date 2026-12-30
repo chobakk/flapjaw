@@ -74,7 +74,7 @@ class Phone:
         log = self.adb('logcat', '-d', '-v', 'time', '-b', 'main,system,crash', check=False, timeout=60).decode('utf-8', 'replace')
         lines = log.splitlines()
         for i, l in enumerate(lines):
-            if ('FATAL EXCEPTION' in l and any(APP in x for x in lines[i:i + 4])) or ('ANR in ' + APP) in l or ('Fatal signal' in l and 'flapjaw' in l):
+            if ('FATAL EXCEPTION' in l and any(APP in x for x in lines[i:i + 4])) or ('ANR in ' + APP) in l or ('Fatal signal' in l and 'flapjaw' in l) or '>>> ' + APP + ' <<<' in l:
                 raise Broken('the app broke:\n' + '\n'.join(lines[i:i + 45]))
         for _ in range(3):  # pidof comes back empty now and then on a busy phone
             if self.pid(): return
@@ -410,6 +410,7 @@ def main():
             try: p.shot('failed-' + name)
             except Exception as e2: p.say(str(e2)[:300])
             keep_log(p, name); p.adb('logcat', '-c', check=False); p.sh('am force-stop ' + APP)
+            p.sh('am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS')  # Android 8 leaves "has stopped" in front of the next part
     keep_log(p, 'end')
     p.say('RESULT ' + ('all parts passed' if not bad else 'failed: ' + ', '.join(bad))); sys.exit(1 if bad else 0)
 
