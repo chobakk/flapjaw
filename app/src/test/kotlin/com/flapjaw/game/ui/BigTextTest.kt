@@ -68,7 +68,7 @@ class BigTextTest {
                 if (r.step == RecordScreen.Step.GATE) { look("$n-gate"); press(T("gate.go", s.state.player(p.playerId)!!.name)); settle() }
                 look("$n-card"); press(T("card.watch")); look("$n-watch"); hush.countDown()
                 r.took(ShortArray(msToSamples(9000))); r.g.takes[p.id]!!.fx = FxRack.all.take(3).map { FxSlot(it) }; r.refresh(); look("$n-review")
-                press(T("review.fx.n", 3)); look("$n-booth"); act.top!!.backPressed(); settle()
+                press(T("review.fx.n", 3)); look("$n-booth-mix"); r.g.takes[p.id]!!.fx = listOf(FxSlot(FxRack.all[2])); r.paused(); act.top!!.backPressed(); settle(); press(T("review.fx.n", 1)); look("$n-booth"); r.g.takes[p.id]!!.fx = FxRack.all.take(3).map { FxSlot(it) }; act.top!!.backPressed(); settle()
                 press(T("review.send")); settle()
             }
             look("$n-premiere"); (act.top as PremiereScreen).finished(); look("$n-credits"); s.openVoting()
