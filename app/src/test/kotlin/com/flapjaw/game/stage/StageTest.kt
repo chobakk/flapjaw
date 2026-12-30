@@ -33,7 +33,7 @@ class StageTest {
     @Test fun everyRoomWithNobodyToEightOnEveryScreen() {
         val (r, e) = engine("rooms"); var most = 0
         for ((w, h) in listOf(270 to 585, 180 to 320, 640 to 300)) { e.resize(w, h); e.aim(0f, -.1f, .9f, .4f)
-            for (p in Place.values()) for (n in if (w == 270) 0..8 else 0..8 step 4) { e.show(Show(p, C.PLAYERS[n % 8], List(n) { Takes.doll(it, Mood.values()[it % 7], if (p == Place.PODIUM && it < 4) it + 1 else 0) })); for (i in 0..5) e.step(.05f, null); e.draw(); most = maxOf(most, e.count) } }
+            for (p in Place.values()) for (n in if (w == 270) 0..8 else 0..8 step 4) { e.show(Show(p, C.PLAYERS[n % 8], List(n) { Takes.doll(it, Mood.values()[it % 8], if (p == Place.PODIUM && it < 4) it + 1 else 0) })); for (i in 0..5) e.step(.05f, null); e.draw(); most = maxOf(most, e.count) } }
         r.close(); println("most triangles in a picture: $most"); assertTrue("$most", most < 550_000)
     }
 
@@ -41,6 +41,17 @@ class StageTest {
         val (r, e) = engine("special"); e.show(Show(Place.PODIUM, C.PINK, List(3) { Takes.doll(it, Mood.CHEER, it + 1) })); e.aim(0f, 0f, .9f, .4f)
         for (b in Burst.values()) { e.burst(b); for (i in 0..16) { e.step(.05f, null); if (i % 4 == 0) e.draw() } }
         for (shut in listOf(true, false)) { e.curtain(shut, true); for (i in 0..60) { e.step(.05f, null); if (i % 12 == 0) e.draw() } }; r.close()
+    }
+
+    /** The lamp stops at everybody's, tells nothing, and leaves nobody behind; winners get a prize each, also when all share it. */
+    @Test fun theLampFindsNobodyAndThePrizeEverybody() {
+        for ((n, won) in listOf(1 to 1, 2 to 1, 8 to 1, 8 to 8)) { val (r, e) = engine("award"); val cast = List(n) { Takes.doll(it, Mood.NERVOUS) }; e.show(Show(Place.PODIUM, C.LILAC, cast)); e.aim(0f, 0f, .9f, .4f); for (i in 0..30) e.step(1 / 60f, null)
+            e.hunt(3f); val lit = HashSet<Int>(); for (i in 0 until 200) { e.step(1 / 60f, null); val on = e.cast.indices.filter { e.cast[it].mood == Mood.WAVE }; assertTrue("$on", on.size <= 1); lit += on; if (i % 40 == 0) e.draw() }
+            assertTrue("$n: $lit", lit.size >= minOf(n, 3)); assertTrue(e.cast.none { it.mood == Mood.WAVE })
+            e.show(Show(Place.PODIUM, C.PINK, List(n) { Takes.doll(it, if (it < won) Mood.LIFT else Mood.SULK, if (it < won) 1 else 0) })); e.step(1 / 60f, null); assertTrue("told too early", e.cast.none { it.mood == Mood.LIFT })
+            e.hunt(0f); assertEquals(won, e.cast.count { it.mood == Mood.LIFT }); for (i in 0..240) { e.step(1 / 60f, null); if (i % 20 == 0) e.draw() }; assertTrue(e.count in 1..550_000)
+            // A page that goes away in the dark leaves the light on, also on a phone that manages twenty pictures a second
+            e.hunt(3f); for (i in 0..70) e.step(.05f, null); e.draw(); e.show(Show(Place.FOYER, C.SKY, listOf(Takes.doll(1, Mood.IDLE)))); for (i in 0..60) e.step(1 / 60f, null); assertEquals(Mood.IDLE, e.cast[0].mood); r.close() }
     }
 
     @Test fun calmShowTravelsThereAndThenStops() {

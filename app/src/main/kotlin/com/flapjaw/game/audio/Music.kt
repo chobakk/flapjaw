@@ -178,7 +178,8 @@ object Sfx {
         TAP(3, false, 0, Props::tap), BACK(1, false, 0, { p, _ -> p.back() }), TOGGLE(1, false, 0, { p, _ -> p.toggle() }), TICK(3, true, 300, Props::tick),
         WHOOSH(1, false, 0, { p, _ -> p.whoosh() }), SQUEAK(4, false, 0, Props::squeak), STAMP(1, false, 300, { p, _ -> p.stamp() }), SCORE(6, true, 0, Props::score),
         POP(1, false, 300, { p, _ -> p.pop() }), FLASH(1, false, 0, { p, _ -> p.flash() }), SPLAT(3, false, 0, Props::splat), PETALS(2, false, 0, Props::petals), CURTAIN(1, false, 1500, { p, _ -> p.curtain() }),
-        FANFARE(1, false, 2000, { p, _ -> p.fanfare() }), DRUMROLL(1, false, 2600, { p, _ -> p.drumroll() }), APPLAUSE(1, false, 3500, { p, _ -> p.applause() });
+        FANFARE(1, false, 2000, { p, _ -> p.fanfare() }), DRUMROLL(1, false, 2600, { p, _ -> p.drumroll() }), APPLAUSE(1, false, 3500, { p, _ -> p.applause() }),
+        SUSPENSE(1, false, 3600, { p, _ -> p.suspense() }), TRIUMPH(1, false, 4000, { p, _ -> p.triumph() });
         internal val ids = java.util.concurrent.atomic.AtomicIntegerArray(takes); internal var take = 0; internal var last = -9999L
     }
     private var pool: SoundPool? = null

@@ -1,5 +1,5 @@
 // Packs the heads that `see.sh faces` shot into one atlas per puppet: node pack.js build/glview app/src/main/assets/puppets
-// Layout, known to Puppet in ui/Look.kt: 3 x 2 heads of 384 with the jaw opening, below them 5 pairs of eyes: looking -1, -.5, .5, 1, and shut.
+// 9.webp is the prize shut and open and a rose. Layout, known to Puppet in ui/Look.kt: 3 x 2 heads of 384 with the jaw opening, below them 5 pairs of eyes: looking -1, -.5, .5, 1, and shut.
 const fs = require('fs'), path = require('path'), { chromium } = require('playwright')
 const [from, to] = process.argv.slice(2), S = 384, EYES = [108, 122, 212, 150]
 
@@ -33,5 +33,9 @@ async function pack(urls, S, [ex, ey, ew, eh]) {
     // Eyes that move outside their box, or a hat that leaves the picture, would show as a cut
     if (out || rim > 8) { bad++; console.error(`puppet ${k}: eyes move in ${box} (left, top, right, bottom), at the picture's edge ${rim}`) }
   }
+  // The prize shut and open, and a rose, side by side
+  const three = [0, 1, 2].map(j => 'data:image/png;base64,' + fs.readFileSync(path.join(from, `jewel${j}.png`), 'base64'))
+  const row = await p.evaluate(async ([urls, S]) => { const c = document.createElement('canvas'); c.width = 3 * S; c.height = S; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; for (const [j, u] of urls.entries()) { const i = new Image(); i.src = u; await i.decode(); g.drawImage(i, j * S, 0, S, S) } return c.toDataURL('image/webp', .9) }, [three, S])
+  fs.writeFileSync(path.join(to, '9.webp'), Buffer.from(row.split(',')[1], 'base64'))
   await b.close(); console.log(`9 atlases, ${(sum / 1e6).toFixed(2)} MB`); process.exit(bad ? 1 : 0)
 })()

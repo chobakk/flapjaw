@@ -245,6 +245,8 @@
  "results.final": "برنده کیست؟",
  "results.end": "پایان نمایش",
  "results.wait": "{0} می‌رود سراغ بخش بعد",
+ "final.tease": "و دهن‌طلای امشب کسی نیست جز...",
+ "final.skip": "بزن تا رد شود",
  "final.one": "{0} برنده شد!",
  "final.many": "{0} برنده شدند!",
  "final.none": "چه گروهی!",

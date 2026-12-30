@@ -245,6 +245,8 @@
 "results.final": "See the winner",
 "results.end": "End of the show",
 "results.wait": "{0} goes on to the next part",
+"final.tease": "And the Golden Jaw goes to...",
+"final.skip": "Tap to skip",
 "final.one": "{0} wins!",
 "final.many": "{0} win!",
 "final.none": "What a cast!",
