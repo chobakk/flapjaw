@@ -10,6 +10,8 @@ import java.io.File
 
 /** Test helper: real app on a simulated 411x891dp phone, with PNG screenshots in build/shots. */
 object Shot {
+    /** No test asks the real GitHub for updates. The store's edition has nothing to ask. */
+    init { runCatching { Class.forName("com.flapjaw.game.update.Updater").getDeclaredField("site").apply { isAccessible = true }.set(null, "http://127.0.0.1:9") } }
     /** In English and without menu music unless the test picked a language; the app itself starts in Persian. */
     fun app(): MainActivity { english(); return fresh() }
     fun build(i: android.content.Intent? = null): org.robolectric.android.controller.ActivityController<MainActivity> { english(); return if (i == null) org.robolectric.Robolectric.buildActivity(MainActivity::class.java) else org.robolectric.Robolectric.buildActivity(MainActivity::class.java, i) }

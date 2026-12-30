@@ -19,6 +19,7 @@ import com.flapjaw.game.scenes.SceneBook
 import com.flapjaw.game.stage.*
 import com.flapjaw.game.stage.Recorder
 import com.flapjaw.game.update.AboutScreen
+import com.flapjaw.game.update.Updater
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -88,8 +89,17 @@ class PagesTest {
         try { pages() } finally { Fake.off() }; rec.close(); act.home()
     }
 
+    /** A newer version on its way, or there. */
+    private fun update(ready: Boolean): java.lang.reflect.Field {
+        val sha = "ab".repeat(32); act.getSharedPreferences("update", 0).edit().putString("latest", """{"versionCode":90000,"version":"0.9.0","notes":"${if (T.rtl) "• فیلم‌های تازه" else "• New films"}","apk":"a.apk","size":1000,"sha256":"$sha"}""").commit()
+        File(act.filesDir, "update").mkdirs(); File(act.filesDir, "update/$sha." + if (ready) "apk" else "part").writeBytes(ByteArray(460)); Updater.recall(act)
+        return Updater::class.java.getDeclaredField("found").apply { isAccessible = true }
+    }
+
     private fun walk(names: List<String>) {
-        snap("01-home"); act.go(HowToScreen(act)); snap("02-how"); act.back(); act.go(OpenRoomScreen(act)); snap("03-open"); act.back(); act.go(JoinRoomScreen(act)); snap("04-join"); act.back()
+        snap("01-home"); val latest = update(false); act.home(); snap("01-home-fetching"); act.go(AboutScreen(act)); snap("08-about-fetching"); act.back()
+        update(true); act.home(); snap("01-home-ready"); act.go(AboutScreen(act)); snap("08-about-ready"); act.back(); latest.set(Updater, null); act.home()
+        act.go(HowToScreen(act)); snap("02-how"); act.back(); act.go(OpenRoomScreen(act)); snap("03-open"); act.back(); act.go(JoinRoomScreen(act)); snap("04-join"); act.back()
         act.go(SettingsScreen(act)); snap("05-settings"); act.back(); act.go(MicScreen(act)); snap("06-mic"); act.back(); act.go(LanguageScreen(act)); snap("07-language"); act.back(); act.go(AboutScreen(act)); snap("08-about"); act.back(); act.go(ClipsScreen(act)); snap("09-clips"); act.back()
 
         val room = FakeSession(act, true, "KWMP", names.drop(1)); room.addPlayer(names[0]); var g = Game(act, room, false); g.open(); snap("10-room"); act.go(MiniScreen(act, room)); snap("11-tables"); act.back(); act.go(ChatScreen(g)); room.chat(1, names[1]); snap("12-chat"); act.back()

@@ -6,7 +6,7 @@ Players can dub **their own videos** too: pick one, and the phone finds the best
 
 Every finished film, with everyone's voices in it, can be **saved to the gallery** as a video and sent on from there.
 
-**Install:** download the newest `.apk` from [Releases](../../releases/latest) and open it on a phone with Android 8.0 or newer. After that the game updates itself from **Settings > About**.
+**Install:** download the newest `.apk` from [Releases](../../releases/latest) and open it on a phone with Android 8.0 or newer. After that the game fetches new versions from GitHub by itself: it asks each time it is opened, the download goes on after every cut, also with the game closed, and one tap on the first page installs it. **Settings > About** has the switch.
 
 ## Publish an update
 
@@ -15,7 +15,7 @@ From any phone or computer, in one of two ways:
 - **Button:** open [Actions > Release Ververoo](../../actions/workflows/release.yml), press **Run workflow** twice. Version and text are filled in from the files `VERSION` and `WHATS_NEW` (first line the version, then what's new) unless you type others.
 - **Push:** push a commit that is on `main` to the branch `release`, for example `git push origin main:release`.
 
-Both test, build, sign and publish, and players see the update in the app. Nothing goes out that isn't on `main`, isn't newer than the last version, or hasn't passed the test on Android emulators (push the same commit to `device` first).
+Both test, build, sign and publish, and players' phones fetch the update the next time they open the app. Nothing goes out that isn't on `main`, isn't newer than the last version, or hasn't passed the test on Android emulators (push the same commit to `device` first).
 
 It needs two repository secrets: `SIGNING_KEY` (the `.jks` file as base64) and `SIGNING_PASSWORD`. Keep the key safe: phones refuse updates signed with any other key.
 

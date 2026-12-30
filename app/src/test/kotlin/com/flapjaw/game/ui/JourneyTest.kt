@@ -160,7 +160,7 @@ class JourneyTest {
     private fun release(code: Int) = """{"versionCode":$code,"version":"9.0.0","notes":"New films","apk":"flapjaw-9.0.0.apk","size":5,"sha256":"${"ab".repeat(32)}"}"""
 
     @Test fun noticeStaysUntilUpdated() {
-        val p = app.getSharedPreferences("update", 0).edit(); p.putLong("checked", System.currentTimeMillis()).putString("latest", release(90_000)).commit()
+        val p = app.getSharedPreferences("update", 0).edit(); p.putBoolean("auto", false).putString("latest", release(90_000)).commit()
         act = Shot.app(); assertTrue("known since the last check, though the app was closed since", has(T("about.newVersion", "9.0.0"))); settle(); Shot.save(act.root, "home-update")
         set("found", null); p.putString("latest", release(1)).commit(); act = Shot.app(); assertFalse(has(T("about.newVersion", "9.0.0")))
     }

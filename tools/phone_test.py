@@ -44,7 +44,7 @@ class Node:
 class Phone:
     def __init__(self, serial, out):
         self.base = ['adb'] + (['-s', serial] if serial else [])
-        self.out, self.n, self.began, self.list, self.told = out, 0, time.time(), None, set()
+        self.out, self.n, self.began, self.list, self.told, self.fetches = out, 0, time.time(), None, set(), None
         os.makedirs(out, exist_ok=True)
         self.api = int(self.sh('getprop ro.build.version.sdk'))
         self.w, self.h = map(int, re.findall(r'(\d+)x(\d+)', self.sh('wm size'))[-1])
@@ -151,6 +151,13 @@ class Phone:
         took = re.findall(r'TotalTime: (\d+)', self.sh('am start -W -n %s/com.flapjaw.game.MainActivity' % APP)); self.say('first picture after %s ms' % ' '.join(took)); fa = T('home.play', code='fa')
         if self.see(lambda n: n.text in (T('home.play'), fa), 40, 'the first screen').text == fa and '--persian' not in sys.argv:
             self.shot('first-open'); self.press(T('home.settings', code='fa')); self.press('فارسی'); self.press('English'); self.see(T('lang.save')); self.home()
+        if not BAZAAR and self.fetches is None: self.fetches = self.fetching(False)  # a public release must not arrive in the middle of the test
+
+    def fetching(self, on):
+        """The switch for updates. Says how it stood."""
+        self.press(T('home.settings')); self.press(T('about.title'), scroll=True); n = self.see(lambda n: n.text.startswith(T('about.auto') + '\n'), scroll=True)
+        if n.checked != on: self.press(lambda n: n.text.startswith(T('about.auto') + '\n'), scroll=True, what='the switch for updates'); self.see(lambda n: n.text.startswith(T('about.auto') + '\n') and n.checked == on, 10, 'the switch in its new place')
+        self.home(); return n.checked
 
     def loud(self, want, what):
         """The emulator has no sound card, so this looks for the game's threads that feed the tune or a film. (Android's own list also has button sounds, long after they ended.)"""
@@ -210,8 +217,8 @@ def settings(p):
     p.press(T('mic.play'), scroll=True); time.sleep(2); p.shot('mic-playback'); p.see(T('mic.again'), 20, scroll=True); p.back()
     p.press(T('about.title'), scroll=True); p.see(T('about.privacy')); p.shot('about')
     if BAZAAR:
-        if p.has(T('about.check')): raise Broken('the store version offers updates')
-    else: p.press(T('about.check')); p.see(lambda n: n.text in (T('about.latest'), T('about.offline')) or n.text == T('about.install'), 30, 'the answer about updates'); p.shot('about-checked')
+        if p.has(T('about.check')) or p.has(lambda n: n.text.startswith(T('about.auto'))): raise Broken('the store version offers updates')
+    elif not p.has(T('about.get')): p.press(T('about.check'), scroll=True); p.see(lambda n: n.text in (T('about.latest'), T('about.offline'), T('about.get')), 30, 'the answer about updates'); p.shot('about-checked')
     p.press(T('set.fonts'), scroll=True); p.see('Lalezar'); p.shot('licences'); p.home()
 
 
@@ -446,6 +453,9 @@ def main():
                 except Exception as e2: p.say(str(e2)[:300])
             keep_log(p, name); p.adb('logcat', '-c', check=False); p.sh('am force-stop ' + APP)
             p.sh('am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS')  # Android 8 leaves "has stopped" in front of the next part
+    if p.fetches and not o.fresh:
+        try: p.start(); p.fetching(True)
+        except (Broken, subprocess.TimeoutExpired) as e: p.say('the switch for updates is still off: %s' % e)
     keep_log(p, 'end')
     p.say('RESULT ' + ('all parts passed' if not bad else 'failed: ' + ', '.join(bad))); sys.exit(1 if bad else 0)
 
