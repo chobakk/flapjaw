@@ -345,6 +345,7 @@ def play(p, who, tag='', keep=False):
         if first and (keep or not tag):
             # Without a look in between: reading a moving screen can take as long as the film
             p.tap(n.x, n.y); time.sleep(2); wide = p.shot(tag + 'full-screen')
+            if wide[0] < wide[1]: time.sleep(2); wide = p.shot(tag + 'full-screen')  # caught while it was turning
             if wide[0] < wide[1]: raise Broken('full screen is still upright')
             time.sleep(3); p.shot(tag + 'full-screen-later'); out = p.find(p.nodes(), T('cinema.exit'))
             if out: p.tap(out[0].x, out[0].y); time.sleep(3)
@@ -366,7 +367,7 @@ def save(p, tag=''):
     """The finished film goes to the gallery, and can be sent on from there."""
     p.press(T('save.do'), scroll=True)
     if p.api < 29 and 'WRITE_EXTERNAL_STORAGE: granted=true' not in p.sh('dumpsys package ' + APP): p.allow()
-    p.see(T('save.share'), 1500, scroll=True)  # an emulator draws a 3D film's pictures without a graphics chip
+    p.see(T('save.share'), 2700, scroll=True)  # an emulator draws a 3D film's pictures without a graphics chip
     p.shot(tag + 'saved'); files = p.sh('ls -l /sdcard/Movies/Ververoo/'); p.say('gallery: ' + files)
     if '.mp4' not in files: raise Broken('no video in the gallery')
     p.press(T('save.share'), scroll=True); p.see(lambda n: APP not in n.pkg and n.text, 30, 'the share sheet'); time.sleep(1); p.shot(tag + 'save-share'); p.back()

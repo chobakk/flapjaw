@@ -21,4 +21,7 @@ up
 adb root; sleep 3; adb wait-for-device; adb shell setprop dalvik.vm.heapsize "${HEAP}m"; adb shell setprop sys.boot_completed 0; adb shell stop; sleep 3; adb shell start; up
 adb unroot || true; sleep 3; adb wait-for-device
 adb shell settings put global hide_error_dialogs 1; adb shell settings put system screen_off_timeout 1800000; adb shell settings put secure immersive_mode_confirmations confirmed
-adb shell getprop | grep -E 'dalvik.vm.heap|ro.build.fingerprint'; adb shell dumpsys SurfaceFlinger | grep GLES || true; sleep 20
+adb shell getprop | grep -E 'dalvik.vm.heap|ro.build.fingerprint'; adb shell dumpsys SurfaceFlinger | grep GLES || true
+# A phone just started is busy with Google's own apps for minutes. With every picture drawn on the same three cores, ours then gets no turn for seconds and counts as hanging
+for a in com.google.android.googlequicksearchbox com.google.android.apps.messaging com.google.android.youtube com.android.vending; do adb shell pm disable-user --user 0 $a > /dev/null 2>&1 || true; done
+for i in $(seq 1 30); do sleep 10; l=$(adb shell cat /proc/loadavg | cut -d' ' -f1); [ "$i" -gt 1 ] && [ "${l%.*}" -lt 2 ] && break; done; echo "load $l after $((i * 10)) s"

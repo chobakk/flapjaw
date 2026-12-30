@@ -93,7 +93,7 @@ jobs:
         if: ${{ !startsWith(matrix.only, 'inside') }}
         run: |
           # The emulator's own program crashes now and then on Android 14 while it draws in 3D without a graphics card. Then it starts over; anything else counts
-          for i in 1 2 3; do
+          for i in 1 2 3 4 5; do
             r=0; python3 tools/phone_test.py --apk $APP --fresh --video build/videos/turned.mp4 --only "$ONLY" || r=$?
             [ $r = 0 ] && exit 0; pgrep -f qemu-system > /dev/null && exit $r
             echo "THE EMULATOR DIED ($i)"; tools/emulator-died.sh; eval tools/emulator.sh "$PHONE"
