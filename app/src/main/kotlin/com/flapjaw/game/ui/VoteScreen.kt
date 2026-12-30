@@ -163,8 +163,9 @@ class ResultsScreen(g: Game) : GameScreen(g) {
     }
     private var veil: View? = null
     private fun reveal() {
-        if (revealed) return; revealed = true; cue(); act.world.hunt(0f); veil?.gone()
-        if (visible && best().isNotEmpty()) { act.world.burst(Burst.CONFETTI); act.world.burst(Burst.APPLAUSE) }
+        if (revealed) return; revealed = true; if (!visible) return // the lamp may be looking for the winner on the next page by now
+        cue(); act.world.hunt(0f); veil?.gone()
+        if (best().isNotEmpty()) { act.world.burst(Burst.CONFETTI); act.world.burst(Burst.APPLAUSE) }
     }
 
     /** [stamps]: ms until its votes are stamped on, below 0 when they are there already. */
@@ -220,7 +221,7 @@ class FinalScreen(g: Game) : GameScreen(g) {
     }
     /** Light. [now]: somebody can't wait. */
     private fun crown(now: Boolean = false) {
-        placed = true; crowned = true; cue(); act.world.hunt(0f); if (!visible) return
+        placed = true; crowned = true; if (!visible) return; cue(); act.world.hunt(0f)
         fun after(ms: Long, job: () -> Unit) = act.root.postDelayed({ if (visible) job() }, ms)
         val named = if (now || winners.isEmpty()) 0L else CATCH; veil?.gone(); tease?.visibility = View.INVISIBLE
         for (v in veiled) { v.visibility = View.VISIBLE; v.scaleX = 0.6f; v.scaleY = 0.6f; v.animate().alpha(1f).scaleX(1f).scaleY(1f).setStartDelay(named).setDuration(380).setInterpolator(android.view.animation.OvershootInterpolator(1.8f)).withLayer() }

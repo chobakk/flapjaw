@@ -66,6 +66,15 @@ class TossTest {
         repeat(3) { pass(6000); picture(air) }; assertEquals(0, air.lying + air.flying); assertTrue(nothing.sameAs(picture(air))); act.home()
     }
 
+    /** The phone is turned and turned back while everything flies, and the film ends in the middle of it. */
+    @Test fun turnedInTheMiddle() {
+        cinema(); val w = act.root.width; val h = act.root.height; fun storm() = repeat(30) { c.thrown(Toss(1 + it % 3, it % 2 == 0, it / 30f, .5f)); if (it % 3 == 0) { pass(40); picture(air) } }
+        fun turn(w: Int, h: Int) { all().forEach { it.forceLayout() }; act.root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY)); act.root.layout(0, 0, w, h) }
+        for (i in 0..1) { storm(); c.full(true); turn(h, w); picture(air); val v = stage; for (key in listOf("toss.rose", "toss.tomato")) { val t = tray(key); assertTrue("$key hides the film", t.right <= v.left || t.left >= v.left + v.width) }; assertTrue(v.width > h / 2)
+            touch(v, Triple(MotionEvent.ACTION_DOWN, v.width * .3f, v.height * .6f)); assertEquals(.3f, sent.last().x, .01f); storm(); c.full(false); turn(w, h); picture(air) }
+        assertTrue(air.flying + air.lying > 0); c.stop(); assertEquals(0, air.flying + air.lying); picture(air); act.home()
+    }
+
     /** With animations switched off nothing flies, but it is still seen. */
     @Test fun still() {
         android.provider.Settings.Global.putFloat(org.robolectric.RuntimeEnvironment.getApplication().contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 0f)

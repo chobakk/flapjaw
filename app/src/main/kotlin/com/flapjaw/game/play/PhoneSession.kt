@@ -62,10 +62,12 @@ abstract class PhoneSession(internal val gear: Gear) : Session {
 
     // ---- throwing things at the film ----
     private val arm = Arm(5f); private var counted = 0 to 0; private var countedAt = 0 to 0
+    /** The running showing. The number of a part is never used again, not even in the next game, where rounds and showings start anew. */
+    private val now get() = (state.films.firstOrNull()?.parts?.firstOrNull()?.id ?: -1) to state.playCount
     override var onToss: ((Toss) -> Unit)? = null
     /** Counts are of one showing of a film, so the next one starts at nothing. */
-    override val tossed get() = if (countedAt == state.round to state.playCount) counted else 0 to 0
-    internal fun count(c: Pair<Int, Int>) { counted = c; countedAt = state.round to state.playCount }
+    override val tossed get() = if (countedAt == now) counted else 0 to 0
+    internal fun count(c: Pair<Int, Int>) { counted = c; countedAt = now }
     internal fun count(t: Toss) = count(tossed.let { (r, m) -> if (t.rose) r + 1 to m else r to m + 1 })
     internal val showing get() = state.phase == Phase.PREMIERE && state.playCount > 0
     override fun toss(t: Toss): Boolean { if (!showing || localPlayers.none { it.id == t.by } || !arm.throws()) return false; count(t); pass(t); return true }

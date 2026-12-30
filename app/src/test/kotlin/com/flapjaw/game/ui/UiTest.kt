@@ -168,6 +168,15 @@ class UiTest {
         s.poke { it.copy(phase = Phase.FINAL) }; on<FinalScreen>(); settle(7000); shot("06-final")
     }
 
+    /** Somebody calls during the drum roll: afterwards the winner is there, and so is the way on. And a game nobody got a vote in ends without a prize. */
+    @Test fun prizeInTheBackground() {
+        start("w-"); act.finish(); val c = Shot.build().setup(); act = c.get()
+        for (score in listOf(3, 0)) { val s = FakeSession(act, true, ""); val g = Game(act, s, true); g.open(); listOf("Mira", "Jonas", "Tilly").forEach { s.addPlayer(it) }; s.cast()
+            s.poke { it.copy(phase = Phase.FINAL, players = it.players.mapIndexed { i, p -> p.copy(score = if (i == 1) score else 0) }) }; on<FinalScreen>()
+            if (score > 0) { settle(1200); assertNull(find(T("final.one", "Jonas"))); c.pause(); settle(6000); c.resume(); settle(500); sees("final.one", "Jonas") } else { settle(3000); sees("final.none"); assertNull(find(T("final.skip"))) }
+            sees("final.again"); shot("final-$score"); act.home() }
+    }
+
     @Test fun settings() {
         start("d-"); tap("home.settings"); shot("01-settings"); tap(Lang.name("en").let { "set.mic.open" }); shot("02-mic")
         val m = on<MicScreen>(); val claps = ShortArray(msToSamples(7300)); for (i in 0 until 8) for (k in 0 until 900) claps[msToSamples(1500 + i * 700 + 60) + k] = 12000

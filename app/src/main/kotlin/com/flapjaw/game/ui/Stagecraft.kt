@@ -303,7 +303,7 @@ class Podium(ctx: Context, private val all: List<Player>, private val ranked: Li
     init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         wood = LinearGradient(0f, h * 0.5f, 0f, h.toFloat(), 0xFFF2B661.toInt(), 0xFF9A5526.toInt(), Shader.TileMode.CLAMP)
-        glow = RadialGradient(w / 2f, h * 0.35f, maxOf(1f, h * 0.6f), 0x88FFE7A6.toInt(), 0x00FFE7A6, Shader.TileMode.CLAMP)
+        glow = RadialGradient(w / 2f, h * 0.5f, maxOf(1f, h * 0.5f), 0x88FFE7A6.toInt(), 0x00FFE7A6, Shader.TileMode.CLAMP)
         light = LinearGradient(0f, -h * 1.2f, 0f, 0f, 0x10FFE7A6, 0xAAFFE7A6.toInt(), Shader.TileMode.CLAMP)
     }
     /** Puts [x], [y] (its feet) and [s] where number [i] of [n] stands, in one row or two, with [head] times its size free above it. */

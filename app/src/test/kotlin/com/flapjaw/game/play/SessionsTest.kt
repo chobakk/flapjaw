@@ -286,6 +286,17 @@ class SessionsTest {
         h.showFilm(0); wait("again") { open.all { it.state.playCount == 2 } }; assertEquals(0 to 0, a.tossed); old.close(); h.leave()
     }
 
+    /** Somebody goes home while everything flies, and the next game, whose rounds and showings have the same numbers, starts counting at nothing. */
+    @Test fun leavingInTheMiddleAndANewGame() {
+        val (h, dial) = host(); val ana = h.addPlayer("Ana"); val a = guest("a", dial = dial); val b = guest("b", dial = dial); val cy = a.addPlayer("Cy"); val di = b.addPlayer("Di"); wait("three") { h.state.players.size == 3 }; same("players")
+        h.setRules(Rules(rounds = 1, clipIds = listOf("a2")))
+        fun film() { h.advance(); same("casting"); h.startRecording(); same("recording"); wait("premiere") { open.forEach { if (h.state.phase == Phase.RECORDING) record(it) }; h.state.phase == Phase.PREMIERE }; h.showFilm(0); wait("the film") { open.all { it.state.playCount == 1 } } }
+        film(); for (i in 0..3) { h.toss(Toss(ana, true, .1f, .5f)); a.toss(Toss(cy, false, .5f, .5f)); b.toss(Toss(di, true, .9f, .5f)) }; b.leave(); open -= b
+        wait("Di is gone") { h.state.player(di)?.device.isNullOrEmpty() }; wait("the same count") { h.tossed.second == 4 && a.tossed == h.tossed }; assertTrue("${h.tossed}", h.tossed.first in 4..8)
+        h.openVoting(); h.skipWaiting(); if (h.state.phase == Phase.VOTING) h.skipWaiting(); assertEquals(Phase.RESULTS, h.state.phase); h.advance(); assertEquals(Phase.FINAL, h.state.phase); assertFalse("the film is over", h.toss(Toss(ana, true, .5f, .5f))); h.advance()
+        film(); for (s in open) assertEquals(0 to 0, s.tossed); h.leave()
+    }
+
     /** Somebody else's name, an earlier film, nonsense and a flood: the room counts what one arm can throw, and nobody else notices. */
     @Test fun floodOfTomatoes() {
         val (h, dial) = host(); val ana = h.addPlayer("Ana"); val good = guest("good", dial = dial); val cy = good.addPlayer("Cy"); wait("Cy") { h.state.players.size == 2 }
@@ -308,6 +319,14 @@ class SessionsTest {
         assertEquals(61, got.count { it.getString("t") != "toss" }); assertEquals("nothing overtakes the news", 0, got.count { it.getString("t") == "toss" })
         p.pass(JSONObject().put("t", "toss").put("n", 1000)); var n = -1; while (n != 1000) Pipe.readFrame(from).let { if (it.isNotEmpty()) n = JSONObject(it.decodeToString(1)).getInt("n"); assertTrue("$n is late", n < 0 || n >= 999) }
         p.close(); far.close(); server.close()
+    }
+
+    /** Whoever hangs up while the other side is still talking is heard to the end. */
+    @Test fun lastWords() {
+        repeat(30) { val server = java.net.ServerSocket(0); val heard = java.util.Collections.synchronizedList(ArrayList<String>()); val gone = java.util.concurrent.CountDownLatch(2)
+            val a = Pipe(Socket("127.0.0.1", server.localPort), {}, { _, _ -> }, { gone.countDown() }); val b = Pipe(server.accept(), { heard += it.getString("t"); Thread.sleep(1) }, { _, _ -> }, { gone.countDown() }); a.start(); b.start()
+            for (i in 0..20) { a.send(JSONObject().put("t", "news")); b.send(JSONObject().put("t", "news")) }; a.send(JSONObject().put("t", "leave")); a.finish(); for (i in 0..200) b.send(JSONObject().put("t", "news"))
+            assertTrue(gone.await(5, java.util.concurrent.TimeUnit.SECONDS)); assertEquals("leave", heard.last()); server.close() }
     }
 
     @Test fun brokenVoiceIsMumbled() {

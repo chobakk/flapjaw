@@ -23,6 +23,7 @@ private const val SILENCE_MS = 10_000
 /** How long a [Pipe.pass] may wait, and how many of them. */
 private const val FRESH_NS = 800_000_000L
 private const val PASSING = 16
+private const val BYE_MS = 1_000L
 private const val JSON: Byte = 1
 private const val BLOB: Byte = 2
 
@@ -46,7 +47,7 @@ class Pipe(private val socket: Socket, private val onJson: (JSONObject) -> Unit,
     private class Passing(val frame: ByteArray, val at: Long)
     private val passing = ArrayDeque<Passing>()
     private var nextJob = 1
-    private var finishing = false
+    @Volatile private var finishing = false
     @Volatile private var closed = false
 
     init { socket.tcpNoDelay = true; socket.soTimeout = SILENCE_MS }
@@ -78,7 +79,7 @@ class Pipe(private val socket: Socket, private val onJson: (JSONObject) -> Unit,
             while (!closed) {
                 val f = readFrame(input)
                 when {
-                    f.isEmpty() -> {}
+                    f.isEmpty() || finishing -> {}
                     f[0] == JSON && f.size <= maxNews -> onJson(JSONObject(f.decodeToString(1)))
                     f[0] == BLOB && f.size > 5 -> onChunk(ByteBuffer.wrap(f, 1, 4).int, f)
                     else -> break
@@ -105,7 +106,7 @@ class Pipe(private val socket: Socket, private val onJson: (JSONObject) -> Unit,
                 }
                 val f = frame; val j = job
                 when {
-                    last -> break
+                    last -> { hangUp(); break }
                     f != null -> writeFrame(out, f)
                     j != null -> if (step(out, j)) synchronized(lock) { jobs.add(j) }
                     else -> writeFrame(out, ByteArray(0))
@@ -115,6 +116,9 @@ class Pipe(private val socket: Socket, private val onJson: (JSONObject) -> Unit,
         close()
         synchronized(lock) { jobs.forEach { runCatching { it.input?.close() } }; jobs.clear() }
     }
+
+    /** Closing while the other side still sends would throw away our last words before they are read there: first it has to hear that we are done, and gets [BYE_MS] to close. */
+    private fun hangUp() { socket.shutdownOutput(); val end = System.nanoTime() + BYE_MS * 1_000_000; synchronized(lock) { while (!closed) { val left = (end - System.nanoTime()) / 1_000_000; if (left <= 0) break; lock.wait(left) } } }
 
     /** Sends the next piece. True while more is left; big things take turns. */
     private fun step(out: OutputStream, j: Job): Boolean {
