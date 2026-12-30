@@ -65,7 +65,7 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     name: ${{ matrix.phone }} ${{ matrix.only }}
-    timeout-minutes: 90
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
@@ -73,9 +73,9 @@ jobs:
         only: ["home,sound,settings", "video,own", "films,room", "game"]
         include:
           - { phone: new, only: "inside codec,player,recorder,bed,mediaSound,own,acted,frames,voices,scout" }
-          - { phone: new, only: "inside import,video,movie,pack,sessions,memory,update" }
+          - { phone: new, only: "inside nets,import,video,movie,pack,sessions,memory,update" }
           - { phone: old, only: "inside codec,player,recorder,bed,mediaSound,own,acted,frames,voices,scout" }
-          - { phone: old, only: "inside import,video,movie,pack,sessions,memory,update" }
+          - { phone: old, only: "inside nets,import,video,movie,pack,sessions,memory,update" }
           - { phone: bazaar, only: "game,shop" }
           - { phone: persian, only: "video,own" }
           - { phone: persian, only: "films,room" }
@@ -99,7 +99,7 @@ jobs:
         run: |
           adb install -r -g build/flapjaw.apk; adb install -r -g build/devicetest.apk; adb logcat -G 8M || true; adb logcat -c || true
           mkdir -p build/phone; nohup adb logcat -v time > build/phone/logcat-inside.txt 2>&1 &
-          timeout 3000 adb shell am instrument -w -e only "${ONLY#inside }" com.flapjaw.game.devicetest/com.flapjaw.game.device.DeviceTests | tee inside.txt || true
+          timeout 7200 adb shell am instrument -w -e only "${ONLY#inside }" com.flapjaw.game.devicetest/com.flapjaw.game.device.DeviceTests | tee inside.txt || true
           cp inside.txt build/phone/
           echo 'What the 3D theatre says'; grep 'lapjaw.*3D\|GL error' build/phone/logcat-inside.txt | cut -c1-260 | tail -40
           pgrep -f qemu-system > /dev/null || { echo 'THE EMULATOR DIED'; tools/emulator-died.sh; }

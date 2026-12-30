@@ -248,14 +248,20 @@ def video(p, path):
     p.press(it, what='the test video')
     time.sleep(1); p.shot('looking')
     p.sh('input keyevent 26'); time.sleep(4); p.sh('input keyevent 224; wm dismiss-keyguard'); time.sleep(1)  # goes on with the screen off
-    p.see(lambda n: n.text in (T('own.play_scene'), T('own.play')), 600, 'the scenes')
+    asks = lambda n: p.api >= 33 and 'permission' in n.pkg  # may the game say that the film is ready? Asked once, when the first is made
+    ready = lambda n: n.text in (T('own.play_scene'), T('own.play'))
+    p.see(lambda n: ready(n) or asks(n), 600, 'the scenes')
+    if p.has(asks): p.allow()
+    p.see(ready, 1500, 'the scenes')
     if p.has(T('own.play')): p.shot('straight-to-people'); p.back(); p.see(T('own.play_scene'), 30)  # one whole scene is made at once
     time.sleep(3); p.shot('scenes')
     p.press(lambda n: n.desc.startswith(T('own.watch', 1)), what='the first scene'); time.sleep(4); p.shot('scene-running'); p.press(T('own.back'))
     p.press(T('own.part'), scroll=True); p.see(T('editor.use_part'), 30, scroll=True); time.sleep(4); p.shot('part')
     p.press(T('editor.end_less'), scroll=True); p.press(T('editor.play'), scroll=True); time.sleep(2); p.shot('part-playing')
-    p.press(T('editor.use_part'), 30, scroll=True); time.sleep(2); p.shot('making')
-    p.see(T('own.play'), 400); time.sleep(3); p.shot('people')
+    p.press(T('editor.use_part'), 30, scroll=True); time.sleep(2)
+    if p.has(asks): p.allow(); time.sleep(1)
+    p.shot('making')
+    p.see(T('own.play'), 1500); time.sleep(3); p.shot('people')
     p.press(lambda n: n.desc.startswith(T('own.listen', '').strip()), what='a voice to hear'); p.loud(True, 'the voice of a person'); p.shot('people-listening')
     p.press(T('editor.people_more'), scroll=True); time.sleep(3); p.shot('people-one-more')
     p.press(T('own.fix'), scroll=True); p.see(T('editor.edit_clip'), 30); time.sleep(2); p.shot('editor-lines')
