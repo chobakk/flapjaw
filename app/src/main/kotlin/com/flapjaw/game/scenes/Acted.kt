@@ -24,7 +24,7 @@ internal class Part(val key: String, val color: Int, val kind: Int)
  * A film acted by the 3D puppets, see stage/Director.kt. ui/StagePicture.kt shows it through the theatre behind the pages.
  * [draw] is for phones without 3D: photos of the film (assets/films, see [Stills]) with the speakers' heads coming up in front for their lines.
  */
-internal open class Acted(private val id: String, private val lengthMs: Int, val play: () -> Play, private val cues: Array<IntArray>, private vararg val parts: Part, private val score: Band.() -> Unit) : Scene {
+internal open class Acted(private val id: String, private val lengthMs: Int, val play: () -> Play, private val cues: Array<IntArray>, private vararg val parts: Part, /** The moment that stands for the film where one is chosen. */ val poster: Int = lengthMs / 3, private val score: Band.() -> Unit) : Scene {
     override val clip get() = Clip(id, T("scenes.$id.title"), T("scenes.$id.premise"), lengthMs, parts.mapIndexed { r, v ->
         Role(T("scenes.$id.${v.key}"), T("scenes.$id.${v.key}.blurb"), v.color, List(cues[r].size / 2) { Cue(cues[r][it * 2], cues[r][it * 2 + 1], T("scenes.$id.${v.key}.${it + 1}")) }) })
     override fun sound(): ShortArray = Band(lengthMs).apply(score).print()

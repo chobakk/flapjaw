@@ -47,12 +47,16 @@ object Takes {
     private fun shot(r: Recorder, e: Engine, name: String) { e.draw(); r.snap(name); if (!e.cutout) println("$name: ${e.count} triangles") }
 
     // ---- films: name@1.5,3.2,8-9/6 shoots these moments (8-9/6: six between 8 and 9); SIZE=640x480 and VOICE=.7 (how loud, else by the cues) as environment ----
-    val films: Map<String, () -> Play> = mapOf("nobody" to ::Nobody, "after" to ::AfterYou, "foglane" to ::FogLane)
+    val films: Map<String, () -> Play> = mapOf("nobody" to ::Nobody, "after" to ::AfterYou, "foglane" to ::FogLane,
+        "tahdig" to ::Tahdig, "penalty" to ::Penalty, "heist" to ::Heist)
     /** The photos of each film for assets/films, see tools/glview/stills.sh: one or more for every line, spread over the whole film. */
     private val photos = mapOf("nobody" to ".6,1.6,2.1,3.1,3.9,4.7,5.8,6.6,7.4,8.3,9.0,9.5,10.6,11.4,12.6,13.6,14.6,15.4,16.6,17.1,17.5,18.3,19.1,20.4,21.06,21.6,22.03,22.5,23.4,24.2,25.2,26.4",
         "after" to ".8,1.8,2.3,3.2,4.2,4.9,5.6,6.4,7.2,8.6,9.3,10.0,10.6,11.8,12.5,13.2,14.0,14.7,15.1,16.4,17.2,17.8,18.6,19.15,19.9,20.8,22.0,22.8,23.7,24.15,25.2,26.6,27.35,28.25,29.1",
-        "foglane" to ".7,1.7,2.3,3.2,4.1,5.1,6.2,7.0,7.9,9.1,9.9,10.9,11.6,12.5,13.2,14.3,15.3,16.4,17.3,18.3,19.3,20.1,20.8,21.7,22.7,23.6,24.5,25.6,26.3,27.4,28.1,28.6,29.4")
-    private fun film(r: Recorder, a: String) { val (name, list) = a.split('@'); val at = if (list == "photos") photos.getValue(name) else list; val marks = FloatArray(16); val lines = StringBuilder(); val p = films.getValue(name)().apply { val t = System.nanoTime(); build(); println("$name built in ${(System.nanoTime() - t) / 1_000_000} ms, corners ${set.sumOf { it.mesh.solid.corners.capacity() / 24 } + cast.indices.sumOf { i -> body(i)?.let { it.solid.corners.capacity() / 24 } ?: 0 }}") }
+        "foglane" to ".7,1.7,2.3,3.2,4.1,5.1,6.2,7.0,7.9,9.1,9.9,10.9,11.6,12.5,13.2,14.3,15.3,16.4,17.3,18.3,19.3,20.1,20.8,21.7,22.7,23.6,24.5,25.6,26.3,27.4,28.1,28.6,29.4",
+        "tahdig" to ".6,1.75,2.7,3.3,3.9,5.5,6.45,7.6,8.1,9.6,11.0,11.75,12.15,12.55,12.95,14.05,14.6,15.9,16.4,17.65,18.1,19.4,20.4,21.7,22.15,22.95,24.2,25.45,26.7,27.8,28.7,29.5,30.4,31.5,33.0,34.5,35.5,35.9,36.9,38.0,38.7,39.35",
+        "penalty" to "1.5,3.0,3.9,5.4,7.0,7.9,9.0,9.95,11.2,12.2,13.4,14.95,16.0,17.4,18.8,20.2,21.6,22.10,22.8,23.8,25.2,26.4,27.7,28.7,30.2,31.1,32.2,33.5,34.95,35.85,36.2,37.5",
+        "heist" to ".8,1.9,2.6,3.9,4.9,5.9,6.6,7.0,8.1,9.1,10.1,10.9,11.6,12.2,12.9,14.1,14.9,15.7,17.2,18.3,19.6,20.0,21.0,22.0,22.6,23.6,24.6,25.7,26.6,27.6,28.4,29.3,30.9,31.7,32.5,33.5,34.6,35.1,35.7")
+    private fun film(r: Recorder, a: String) { val (name, list) = a.split('@'); val at = if (list == "photos") photos.getValue(name) else list; val marks = FloatArray(16); val lines = StringBuilder(); val p = films.getValue(name)().apply { val t = System.nanoTime(); build(); println("$name built in ${(System.nanoTime() - t) / 1_000_000} ms, corners ${set.sumOf { it.mesh.solid.corners.capacity() / 24 } + cast.indices.sumOf { i -> body(i)?.let { it.solid.corners.capacity() / 24 } ?: 0 }} = props ${set.map { it.mesh.solid.corners.capacity() / 24 }}") }
         val (w, h) = (System.getenv("SIZE") ?: "640x480").split('x').map { it.toInt() }; r.canvas(w, h); val e = Projector(r, ::shape)
         val times = at.split(',').flatMap { x -> if ('/' in x) { val (u, n) = x.split('/'); val (b, c) = u.split('-').map { it.toFloat() }; List(n.toInt()) { b + (c - b) * it / (n.toInt() - 1) } } else listOf(x.toFloat()) }
         for ((i, t) in times.withIndex()) { val j = FloatArray(8); val v = System.getenv("VOICE")?.toFloat() ?: .7f

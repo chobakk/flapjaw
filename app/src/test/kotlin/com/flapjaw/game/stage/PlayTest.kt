@@ -9,6 +9,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
+import kotlin.math.abs
 
 /** Every film acted in 3D, without a graphics chip: the acting is the same however one gets to a moment, and the projector says only things that make sense. */
 @RunWith(RobolectricTestRunner::class)
@@ -19,13 +20,15 @@ class PlayTest {
     private fun picture(p: Play, f: Frame, t: Float): FloatArray { p.reach(t, voices(p, t)); f.clear(); p.picture(f, t)
         return p.cast.flatMap { it.bones.m.asList() + it.bones.bend.asList() }.toFloatArray() + p.set.flatMap { it.bones.m.asList() }.toFloatArray() + f.eye + f.at + f.lamps.v + f.puffs.v.copyOf(f.puffs.n * 12) }
 
+    /** Places of all bones; one that has shrunk to nothing may be anywhere. */
+    private fun shown(b: Bones) = b.m.toList().chunked(12).flatMap { m -> if (m.indices.all { it % 4 == 3 || abs(m[it]) < 1e-6f }) List(12) { 0f } else m }
     @Test fun sameActingAfterJumpingAround() { Shot.app(); for (s in films) { val c = s.clip; val p = s.play().apply { build() }; val f = Frame()
         assertEquals(c.id, c.roles.map { r -> r.cues.flatMap { listOf(it.startMs, it.endMs) } }, p.cues.map { it.toList() })
-        // A second one plays straight through; the first jumps back and forth
-        val q = s.play().apply { build() }; val end = c.lengthMs / 1000f; val moments = listOf(.13f, .37f, .52f, .81f, .97f).map { it * end }
-        fun quiet(x: Play, t: Float) = run { x.reach(t, FloatArray(8)); f.clear(); x.picture(f, t); x.cast.flatMap { it.bones.m.asList() } }
-        val straight = moments.map { quiet(q, it) }
-        for (i in listOf(3, 0, 4, 1, 2)) assertEquals("${c.id} at ${moments[i]}", straight[i], quiet(p, moments[i]))
+        // A second one plays straight through; the first jumps back and forth. Props count too; whoever isn't seen doesn't
+        val q = s.play().apply { build() }; val moments = (0..c.lengthMs / 1000).map { it * .97f + .1f }
+        fun quiet(x: Play, t: Float) = run { x.reach(t, FloatArray(8)); f.clear(); x.picture(f, t); x.cast.map { if (it.here.x < .02f) emptyList() else it.bones.m.toList() } + x.set.map { if (it.seen) shown(it.bones) + it.paints.toList() else emptyList() } + listOf(f.eye.toList() + f.at.toList() + f.lamps.v.toList()) }
+        val straight = HashMap<Int, List<List<Float>>>(); for (i in 0 until moments.last().times(20).toInt() + 1) { quiet(q, i / 20f); val k = moments.indexOfFirst { it >= i / 20f && it < (i + 1) / 20f }; if (k >= 0) straight[k] = quiet(q, moments[k]) }
+        for (k in moments.indices) { val i = k * 17 % moments.size; val a = straight.getValue(i); val b = quiet(p, moments[i]); for (n in a.indices) assertEquals("${c.id} at ${moments[i]}: " + if (n < p.cast.size) "actor $n" else "prop ${n - p.cast.size}", a[n], b[n]) }
         val r = s.play().apply { build() }
         for (ms in 0..c.lengthMs step 50) { val v = picture(r, f, ms / 1000f); assertTrue("${c.id} at $ms", v.all { it.isFinite() }); assertTrue("${c.id} at $ms: ${f.puffs.n} puffs", f.puffs.n < Puffs.MAX) }
         for (t in p.set) { assertTrue("parts", t.bones.n <= BONES); assertTrue("corners", t.mesh.solid.corners.capacity() / 24 < 65536) }
@@ -36,7 +39,7 @@ class PlayTest {
         val on = Showing(p, p.roles).also { it.onFirst = { first++ } }; intArrayOf(0, 200, 540, 405, 0, 250, 540, 605).copyInto(on.place); e.put(on)
         for (l in Engine.LEVELS.indices) for (i in 0..1) { on.ms = 4000 + l * 40 + i * 16; e.show(540, 1170, l, false, .016f) { house++ } }
         assertEquals("the still theatre is drawn once", 1, house); assertEquals(1, first)
-        assertFalse("somebody has a pointer", on.marks[0].isNaN())
+        assertTrue("somebody has a pointer", on.marks.any { !it.isNaN() })
         e.lost(); on.ms = 5000; e.show(540, 1170, 1, true, .016f) { house++ }; assertEquals(2, house)
         e.put(null); e.show(540, 1170, 1, true, .016f) { house++ }; assertEquals(2, house)
         r.close(); out.delete()

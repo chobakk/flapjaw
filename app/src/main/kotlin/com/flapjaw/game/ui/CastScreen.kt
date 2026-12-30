@@ -7,6 +7,7 @@ import android.widget.FrameLayout
 import com.flapjaw.game.T
 import com.flapjaw.game.model.*
 import com.flapjaw.game.play.localPlayers
+import com.flapjaw.game.scenes.SceneBook
 import com.flapjaw.game.stage.*
 
 /** Who voices whom this round. */
@@ -28,7 +29,7 @@ class CastScreen(g: Game) : GameScreen(g) {
             val top = slot({ session.clip(f.clipId) != null }) {
                 val c = session.clip(f.clipId)
                 if (c == null) busy(T("film.coming")) else column(
-                    FrameLayout(act).apply { addView(still(c, c.lengthMs / 3), FrameLayout.LayoutParams(-1, act.dp(if (st.films.size > 1 || !tall) 150 else 236), Gravity.CENTER)) },
+                    FrameLayout(act).apply { addView(still(c, SceneBook.poster(c)), FrameLayout.LayoutParams(-1, act.dp(if (st.films.size > 1 || !tall) 150 else 236), Gravity.CENTER)) },
                     title(if (st.films.size > 1) T("film.n", f.index + 1, c.title) else c.title, 28), *(if (f.index == 0) arrayOf(text(c.premise, 15)) else emptyArray()), pad = 0, gap = 6)
             }
             val parts = slot({ Triple(st.films.getOrNull(f.index), st.players, session.clip(f.clipId) != null) }) {
