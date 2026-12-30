@@ -34,7 +34,7 @@ class Broken(Exception): pass
 
 class Node:
     def __init__(self, e):
-        self.text, self.desc, self.kind = e.get('text', ''), e.get('content-desc', ''), e.get('class', '')
+        self.text, self.desc, self.kind = e.get('text', '').strip('\u200f'), e.get('content-desc', ''), e.get('class', '')
         self.pkg, self.on, self.checked = e.get('package', ''), e.get('enabled') == 'true', e.get('checked') == 'true'
         self.id, self.rolls = e.get('resource-id', ''), e.get('scrollable') == 'true'
         self.l, self.t, self.r, self.b = map(int, re.findall(r'-?\d+', e.get('bounds', '[0,0][0,0]')))

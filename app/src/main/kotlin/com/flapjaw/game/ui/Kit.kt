@@ -327,7 +327,7 @@ abstract class Screen(val act: MainActivity) {
     fun input(hint: String, value: String = "", max: Int = 16, onChange: (String) -> Unit): EditText = EditText(act).apply {
         this.hint = hint; setText(value); setSelection(text.length); typeface = Fonts.body(act); setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f); setTextColor(C.INK); setHintTextColor(0x991C1633.toInt())
         background = Ticket(C.WHITE, act.dp(1).toFloat()); minHeight = act.dp(54); setPadding(act.dp(16), act.dp(8), act.dp(16), act.dp(11))
-        filters = arrayOf(InputFilter.LengthFilter(max)); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS; maxLines = 1
+        filters = arrayOf(InputFilter.LengthFilter(max)); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS; maxLines = 1
         addTextChangedListener(object : android.text.TextWatcher {
             override fun afterTextChanged(s: android.text.Editable) = onChange(s.toString())
             override fun beforeTextChanged(s: CharSequence, a: Int, b: Int, c: Int) {}
