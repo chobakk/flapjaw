@@ -273,13 +273,15 @@ class PremiereScreen(g: Game) : GameScreen(g) {
                 Poster(act, c?.title ?: "…", 80, C.WHITE, 3, true), text(c?.premise ?: "", 18).centered(), pad = 30, gap = 18).apply { background = Ticket(C.VELVET, act.dp(1).toFloat(), 6f, 18f, true, act.moves()); drop() }, gap(),
                 text(T("premiere.busy"), 15).centered(), pad = 20))
             Step.FILM -> if (c == null || f == null) View(act) else Cinema(this, c, f, cast(f), session.localPlayers.firstOrNull()?.id ?: 0, ::at, if (session.localPlayers.isEmpty()) null else ::toss) { finished() }.also { cinema = it }.view
-            Step.CREDITS -> page(head(""), column(*(if (note.isEmpty()) emptyArray() else arrayOf<View>(tag(note, C.PINK))), slot({ session.tossed }) { thrownLine(session.tossed) }, if (c != null && f != null) credits(c, f, cast(f)) else View(act), *listOfNotNull(saves(g.reels.filter { it.key == "${st.round}-$index" })).toTypedArray(), bow(f?.let { cast(it).values }.orEmpty()), pad = 0),
+            Step.CREDITS -> page(head(""), column(*(if (note.isEmpty()) emptyArray() else arrayOf<View>(tag(note, C.PINK))), *(if (tall) arrayOf(thrown()) else emptyArray()), if (c != null && f != null) credits(c, f, cast(f)) else View(act), *listOfNotNull(saves(g.reels.filter { it.key == "${st.round}-$index" })).toTypedArray(), *(if (tall) emptyArray() else arrayOf(thrown())), bow(f?.let { cast(it).values }.orEmpty()), pad = 0),
                 slot({ listOf(session.isHost, hostName, st.films.size, called) }) { control(listOfNotNull(
                     if (index + 1 < st.films.size) button(T("premiere.next"), C.INK, 28, icon = Glyph.PLAY) { show(index + 1) } else button(T(if (st.contest()) "premiere.vote" else "premiere.on"), C.INK, 28, icon = if (st.contest()) Glyph.BALLOT else -1) { session.openVoting() },
                     if (st.films.size > 1) row(*st.films.filter { it.index <= index }.map { x -> button(T("premiere.again.n", x.index + 1), C.VELVET, 18) { show(x.index) } }.toTypedArray(), gap = 8, even = true)
                     else button(T("premiere.again"), C.VELVET, 19, icon = Glyph.REDO) { show(index) })) })
         }
     }
+    /** Under the button that saves the film where the screen is short, or that button hides behind the ones below. */
+    private fun thrown(): View = slot({ session.tossed }) { thrownLine(session.tossed) }
     private fun show(i: Int) { called = true; session.showFilm(i); if (called) changed() }
     private fun control(host: List<View>): View = if (called && session.loading) text(T("premiere.voices"), 18, bold = true).centered()
         else if (session.isHost) column(*host.toTypedArray(), pad = 0, gap = 8)
