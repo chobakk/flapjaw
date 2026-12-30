@@ -43,6 +43,9 @@ fun Screen.withMic(then: () -> Unit) {
 /** Mouth opening at a moment, from the 20 ms steps of Mixer.mouth. */
 fun FloatArray.at(tMs: Int) = getOrElse(tMs / 20) { 0f }
 
+/** The microphone's level as an opening mouth, and as the height of a wave; quiet rooms give nothing. */
+private fun talk(level: Float) = ((level - 0.16f) * 2.2f).coerceIn(0f, 1f)
+
 /** What to say in line [i] of a role. Films made from a video come without ideas, so one of ours is as good as any. */
 fun Clip.hint(role: Int, i: Int) = roles[role].cues[i].hint.ifEmpty { T("tape.talk.${(role * 3 + i) % 8}") }
 
@@ -102,6 +105,10 @@ class RecordScreen(g: Game) : GameScreen(g) {
         Work.run({ val bed = Bed.of(act, c); Mixer.mix(bed.size, c.roles.asSequence().mapIndexedNotNull { i, r -> if (i == without) null else Mumble.voice(r, c.lengthMs, i + 1) }) { bed } }, { part === own && guide?.key != key }) { pcm ->
             if (pcm != null) guide = Guide(key, pcm); then(guide?.takeIf { it.key == key }?.pcm) }
     }
+    /** The film's own voices as waves. They also move the mouths in the picture, so that picture, sound and wave say the same. */
+    private var waves: List<FloatArray> = emptyList()
+    private fun waves(c: Clip) { val own = part; Work.run({ Waves.of(act, c) }, { part === own }) { w -> if (w != null && part === own) { waves = w; if (::strip.isInitialized) strip.film(waves.getOrNull(part!!.role)) } } }
+    private fun mouth(c: Clip, i: Int, t: Int) = if (c.kind == ClipKind.DRAWN && i < waves.size) waves[i].at(t) else cueMouth(c.roles[i], t)
     /** With the film in their ears only, the microphone doesn't hear it. Bluetooth says the same of headphones and of a loudspeaker, so it doesn't count. */
     private fun headphones() = act.getSystemService(android.media.AudioManager::class.java).getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).any {
         it.type in intArrayOf(android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES, 22, 26) } // USB and low-energy headsets, newer than our android.jar
@@ -113,7 +120,7 @@ class RecordScreen(g: Game) : GameScreen(g) {
     private fun pick() {
         part = mine().let { all -> all.firstOrNull { it.playerId == holder } ?: all.firstOrNull() }
         note = ""; turned = false
-        val p = part
+        val p = part; waves = emptyList()
         if (p != null) film = st.films.first { p in it.parts }
         seen = p != null && g.shared && film.clipId in g.watched
         step = when { p == null -> Step.WAIT; p.playerId != holder -> Step.GATE; else -> landing() }
@@ -152,7 +159,7 @@ class RecordScreen(g: Game) : GameScreen(g) {
 
     private fun card(): View {
         val c = clip!!; val r = role; val p = part!!; val ears = headphones()
-        guide(c, if (seen && ears) p.role else -1) {}
+        guide(c, if (seen && ears) p.role else -1) {}; waves(c)
         val still = still(c, r.cues.firstOrNull()?.let { (it.startMs + it.endMs) / 2 } ?: 0, p.role); val beside = !tall && !wordy
         return page(head(T("card.you", me?.name ?: "")), column(*(if (beside) arrayOf<View>(row(FrameLayout(act).apply { addView(still, FrameLayout.LayoutParams(-1, -2)) }.size(148), column(Poster(act, r.name, 40, C.WHITE, 2), text(r.blurb, 16, bold = true), pad = 0, gap = 4).stretch(), gap = 12))
                 else arrayOf(FrameLayout(act).apply { addView(still, FrameLayout.LayoutParams(-1, act.dp(if (tall) 220 else 130), Gravity.CENTER)) }, Poster(act, r.name, 48, C.WHITE, 2))),
@@ -172,7 +179,7 @@ class RecordScreen(g: Game) : GameScreen(g) {
     private fun tape(): View {
         val c = clip!!; val r = role; val focus = part!!.role
         val stage = StageView(act).apply { load(c); still(0, focus) }
-        strip = CueStrip(act, c, focus)
+        strip = CueStrip(act, c, focus).apply { film(waves.getOrNull(focus)) }
         // A tall phone has room for a big face over the line; a short one gets them side by side
         val label = text("", 18, bold = true); val line = title("", 34).apply { minLines = 2; maxLines = 3 }
         if (tall) { label.centered(); line.centered() }
@@ -197,7 +204,7 @@ class RecordScreen(g: Game) : GameScreen(g) {
                 fun over() { if (run == job) { watched(); to(Step.CARD) } }
                 guide(c, -1) { pcm -> if (run != job || !g.front) return@guide
                     val start = SystemClock.uptimeMillis(); if (pcm != null) player.play(pcm) { over() }
-                    stage.run(focus) { val t = if (pcm != null) player.positionMs else (SystemClock.uptimeMillis() - start).toInt().also { if (it >= c.lengthMs) stage.post { over() } }; say(minOf(t, c.lengthMs)); t } } }
+                    stage.run(focus, { i, t -> mouth(c, i, t) }) { val t = if (pcm != null) player.positionMs else (SystemClock.uptimeMillis() - start).toInt().also { if (it >= c.lengthMs) stage.post { over() } }; say(minOf(t, c.lengthMs)); t } } }
             Step.COUNT -> {
                 Focus.take(act, recorder, true) {} // now already, so that music has faded out when the recording starts; quiet() lets go
                 val n = Poster(act, T.count(3), 170, center = true).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE }
@@ -210,15 +217,16 @@ class RecordScreen(g: Game) : GameScreen(g) {
             else -> { val run = job
                 recorder.start(recordMs(c, r), { if (run == job) took(it) }, { if (run == job) { note = T("rec.fail"); to(landing()); quiet() } }) // quiet: an older take must not start playing into a call
                 val film = if (headphones()) guide?.takeIf { it.key == c to focus }?.pcm else null; var rolling = false
-                stage.run(focus) { val t = recorder.positionMs; if (!rolling && t > 0 && film != null && run == job) { rolling = true; player.play(if (t < 40) film else film.copyOfRange(msToSamples(t).coerceAtMost(film.size), film.size)) {} }; loud = if (!live(t)) 0f else ((recorder.level - 0.16f) * 2.2f).coerceIn(0f, 1f); meter.jaw = loud; vu.level = loud; say(t); t } }
+                strip.mine = { t -> if (live(t)) talk(recorder.levelAt(t)) else 0f }
+                stage.run(focus, { i, t -> mouth(c, i, t) }) { val t = recorder.positionMs; if (!rolling && t > 0 && film != null && run == job) { rolling = true; player.play(if (t < 40) film else film.copyOfRange(msToSamples(t).coerceAtMost(film.size), film.size)) {} }; loud = if (!live(t)) 0f else talk(recorder.level); meter.jaw = loud; vu.level = loud; say(t); t } }
         }
         if (step == Step.TAPE) for (v in arrayOf(on, off)) picture.addView(v, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { val m = act.dp(12); setMargins(m, m, m, m) })
         val low = if (tall) column(doll.apply { minimumHeight = act.dp(170) }.fill(), label, line, pad = 0, gap = 2) else row(if (doll === meter || wordy) doll.size(96, 96) else doll.size(136, 156), column(label, line, pad = 0, gap = 0).stretch(), gap = 8)
         val foot = if (recording) button(T("tape.over"), C.VELVET, 20, icon = Glyph.REDO) { to(Step.COUNT) } else button(T("tape.skip"), C.INK, if (tall) 26 else 20, icon = Glyph.MIC) { watched(); roll() }
         return LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
-            addView(picture); addView(strip, LinearLayout.LayoutParams(-1, act.dp(if (tall) 104 else 84)))
-            if (step == Step.TAPE) addView(vu, LinearLayout.LayoutParams(-1, act.dp(24)).apply { val m = act.dp(18); setMargins(m, act.dp(8), m, 0) })
+            addView(picture); addView(strip, LinearLayout.LayoutParams(-1, act.dp(if (tall) 132 else 104)))
+            if (step == Step.TAPE && tall) addView(vu, LinearLayout.LayoutParams(-1, act.dp(24)).apply { val m = act.dp(18); setMargins(m, act.dp(8), m, 0) })
             addView(scroll(FrameLayout(act).apply { val p = act.dp(18); setPadding(p, act.dp(8), p, 0); addView(low) }).fill())
             addView(FrameLayout(act).apply { val p = act.dp(18); setPadding(p, act.dp(6), p, act.dp(14)); addView(foot) })
         }
@@ -236,7 +244,7 @@ class RecordScreen(g: Game) : GameScreen(g) {
     /** The player's puppet beside a finished take, where the 3D one has no place. */
     private var face: PuppetView? = null
     /** Plays the take over the film from [from] ms for at most [len] ms. status gets a line to show, or "" when done. */
-    private fun hear(stage: StageView, from: Int, len: Int, status: (String) -> Unit) {
+    private fun hear(stage: StageView, from: Int, len: Int, line: CueStrip? = null, status: (String) -> Unit) {
         quiet(); val run = job; val c = clip!!; val focus = part!!.role; val t = take!!; val fx = t.fx
         val a = msToSamples(from); val b = msToSamples(minOf(c.lengthMs, from + len))
         status(T("busy.mix")); stage.still(from, -1)
@@ -247,9 +255,9 @@ class RecordScreen(g: Game) : GameScreen(g) {
             if (run != job || !g.front) return@run
             if (r == null) return@run status(T("busy.fail"))
             status(T("review.playing"))
-            playing = true; cue()
+            playing = true; cue(); line?.mine = { r.second.at(it - from) }
             player.play(r.first) { if (run == job) { playing = false; loud = 0f; face?.jaw = 0f; cue(); stage.halt(); status("") } }
-            stage.run(-1, { i, at -> if (i == focus) r.second.at(at - from) else cueMouth(c.roles[i], at) }) { from + player.positionMs.also { loud = r.second.at(it); face?.jaw = loud } }
+            stage.run(-1, { i, at -> if (i == focus) r.second.at(at - from) else mouth(c, i, at) }) { (from + player.positionMs).also { loud = r.second.at(it - from); face?.jaw = loud; line?.show(it) } }
         }
     }
 
@@ -257,11 +265,12 @@ class RecordScreen(g: Game) : GameScreen(g) {
         val c = clip!!
         val stage = StageView(act).apply { load(c); framed() }
         val status = text("", 17, bold = true).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
-        val play = { hear(stage, 0, recordMs(c, role)) { status.text = it } }
+        strip = CueStrip(act, c, part!!.role, true).apply { film(waves.getOrNull(part!!.role)) }; if (waves.isEmpty()) waves(c)
+        val play = { hear(stage, 0, recordMs(c, role), strip) { status.text = it } }
         val run = job
         stage.post { if (run == job && step == Step.REVIEW && g.front && stage.isAttachedToWindow) play() }
         val doll = if (!tall) emptyArray() else if (c.kind == ClipKind.DRAWN && act.world.view != null) crowd(170) else arrayOf<View>(PuppetView(act, me?.color ?: C.MUSTARD, me?.kind ?: 0, spot = true).also { face = it }.size(130, 130).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER })
-        return page(null, column(stage, Poster(act, T("review.title"), 46, C.WHITE, 2, true), status.centered(),
+        return page(null, column(stage, strip.apply { layoutParams = LinearLayout.LayoutParams(-1, act.dp(if (tall) 84 else 62)) }, Poster(act, T("review.title"), 46, C.WHITE, 2, true), status.centered(),
             *(if (note.isEmpty()) emptyArray() else arrayOf<View>(tag(note))),
             row(button(T("review.play"), sp = 20, icon = Glyph.PLAY) { play() }, button(T("review.redo"), sp = 20, icon = Glyph.REDO) { roll() }, gap = 8, even = true).sameHeight(),
             *(if (st.rules.effects) arrayOf(button(if (take!!.fx.isEmpty()) T("review.fx") else T("review.fx.n", take!!.fx.size), C.LIME, icon = Glyph.SPARK) { to(Step.BOOTH) }) else emptyArray()), *doll, pad = 0, gap = 10),
@@ -336,30 +345,46 @@ fun T.count(i: Int): String = "%d".format(locale, i)
 fun android.widget.TextView.centered() = apply { textAlignment = View.TEXT_ALIGNMENT_CENTER }
 fun LinearLayout.sameHeight() = apply { for (i in 0 until childCount) getChildAt(i).layoutParams.height = LinearLayout.LayoutParams.MATCH_PARENT }
 
-/** The role's lines sliding towards a fixed "now" mark; below them, thinner, when the others talk. */
-class CueStrip(ctx: Context, private val clip: Clip, private val role: Int) : View(ctx) {
+/**
+ * The role's lines sliding towards a fixed "now" mark; below them, thinner, when the others talk. In each line stands the
+ * film's voice as a dark wave, and the player's own draws itself over it in white. [slim] is the wave alone, for listening back.
+ */
+class CueStrip(ctx: Context, private val clip: Clip, private val role: Int, private val slim: Boolean = false) : View(ctx) {
     private val u = ctx.dp(1).toFloat()
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val words = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.bold(ctx); textSize = 17 * resources.displayMetrics.scaledDensity; color = C.INK }
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val words = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.bold(ctx); textSize = 15 * resources.displayMetrics.scaledDensity; color = C.INK }
     private val cues = clip.roles[role].cues; private val others = clip.roles.indices.filter { it != role }
-    private val perMs = u * 0.085f; private var t = 0
+    private val foot = (if (slim) 11 else 34) * u; private val perMs = u * 0.085f; private var t = 0
     private var cloth: Shader? = null; private var waiting: Shader? = null; private var live: Shader? = null
     private var spoken: Shader? = null; private var hints = emptyList<String>()
     init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
     fun show(ms: Int) { t = ms; invalidate() }
+    private var film: FloatArray? = null
+    fun film(wave: FloatArray?) { film = wave; invalidate() }
+    /** The player's voice at a time in ms, 0..1; asked for what has been, never for what comes. */
+    var mine: ((Int) -> Float)? = null
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         val clamp = Shader.TileMode.CLAMP
-        fun enamel(c: Int) = LinearGradient(0f, 14 * u, 0f, h - 34 * u, intArrayOf(lit(c, 0.45f), c, dim(c, 0.15f)), null, clamp)
+        fun enamel(c: Int) = LinearGradient(0f, 14 * u, 0f, h - foot, intArrayOf(lit(c, 0.45f), c, dim(c, 0.15f)), null, clamp)
         cloth = LinearGradient(0f, 0f, 0f, h.toFloat(), 0xFF1A0D31.toInt(), 0xFF38215F.toInt(), clamp); waiting = enamel(C.MUSTARD); live = enamel(C.TOMATO); spoken = enamel(lit(C.TOMATO, 0.35f))
         hints = cues.mapIndexed { i, q -> TextUtils.ellipsize(clip.hint(role, i), words, maxOf(0f, (q.endMs - q.startMs) * perMs - 18 * u), TextUtils.TruncateAt.END).toString() }
     }
 
+    /** One bar for every 40 ms, always at the same moments, so that they don't flicker while they slide. */
+    private inline fun bars(c: Canvas, from: Int, to: Int, x: (Int) -> Float, mid: Float, half: Float, thick: Float, color: Int, loud: (Int) -> Float) {
+        p.color = color; var ms = from / 40 * 40
+        while (ms < to) { val l = maxOf(loud(ms), loud(ms + 20)); if (l > 0f && ms >= from) { val q = x(ms + 20); val y = maxOf(l * half, u); c.drawRoundRect(q - thick / 2, mid - y, q + thick / 2, mid + y, thick / 2, thick / 2, p) }; ms += 40 }
+    }
+
     override fun onDraw(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat(); val rtl = layoutDirection == LAYOUT_DIRECTION_RTL; val now = w * 0.24f
+        c.clipRect(0f, -20 * u, w, h + 20 * u) // the page doesn't clip, and the microphone sticks out on top
         p.style = Paint.Style.FILL; p.shader = cloth; c.drawRect(0f, 0f, w, h, p); p.shader = null
         // Time runs in reading direction
         fun x(ms: Int) = (now + (ms - t) * perMs).let { if (rtl) w - it else it }
-        val at = x(t); val top = 14 * u; val low = h - 34 * u
+        val at = x(t); val top = 14 * u; val low = h - foot
+        // The words stand over the wave
+        val mid = ((if (slim) top else top + 23 * u) + low) / 2; val half = low - mid - 3 * u; val back = (w / perMs).toInt(); val ahead = back
         // Seconds pass as faint pegs
         p.color = 0x2EFFF6E3; for (s in 0..clip.lengthMs / 1000) { val q = x(s * 1000); if (q in 0f..w) c.drawRect(q - u / 2, 5 * u, q + u / 2, h - 6 * u, p) }
         for (i in cues.indices) { val q = cues[i]
@@ -370,12 +395,14 @@ class CueStrip(ctx: Context, private val clip: Clip, private val role: Int) : Vi
             p.color = if (over) 0xFF6B5A8C.toInt() else C.WHITE; p.shader = if (over) null else if (on) live else waiting; c.drawRoundRect(a, top, b, low, 7 * u, 7 * u, p); p.shader = null
             if (on) { c.save(); c.clipRect(if (rtl) at else a, top, if (rtl) b else at, low); p.color = C.WHITE; p.shader = spoken; c.drawRoundRect(a, top, b, low, 7 * u, 7 * u, p); p.shader = null; c.restore() }
             p.color = C.WHITE.alpha(0.3f); c.drawRoundRect(a + 4 * u, top + 3 * u, b - 4 * u, top + 10 * u, 4 * u, 4 * u, p)
+            film?.let { f -> bars(c, maxOf(q.startMs, t - back), minOf(q.endMs, t + ahead), ::x, mid, half, 3 * u, C.NIGHT.alpha(if (over) 0.55f else 0.5f)) { f.at(it) } }
         }
+        mine?.let { m -> bars(c, maxOf(0, t - back), t, ::x, mid, half, 1.6f * u, C.PAPER, m) }
         // Words only on what is still to come: a line that is on stands in large letters below
-        for (i in cues.indices) { val q = cues[i]; val from = x(q.startMs); if (q.startMs <= t || from < 0 || from > w) continue
-            words.textAlign = if (rtl) Paint.Align.RIGHT else Paint.Align.LEFT; c.drawText(hints[i], if (rtl) from - 9 * u else from + 9 * u, (top + low) / 2 + 6 * u, words)
+        if (!slim) for (i in cues.indices) { val q = cues[i]; val from = x(q.startMs); if (q.startMs <= t || from < 0 || from > w) continue
+            words.textAlign = if (rtl) Paint.Align.RIGHT else Paint.Align.LEFT; c.drawText(hints[i], if (rtl) from - 9 * u else from + 9 * u, top + 19 * u, words)
         }
-        for (row in others.indices) {
+        if (!slim) for (row in others.indices) {
             val r = clip.roles[others[row]]; val y = h - 25 * u + row * 20 * u / others.size; val thick = minOf(8 * u, 20 * u / others.size - 2 * u)
             p.color = r.color; for (q in r.cues) c.drawRoundRect(minOf(x(q.startMs), x(q.endMs)), y, maxOf(x(q.startMs), x(q.endMs)), y + thick, thick / 2, thick / 2, p)
         }

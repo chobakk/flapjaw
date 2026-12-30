@@ -23,6 +23,8 @@ class Recorder(private val ctx: Context) {
     val positionMs: Int get() = take?.position() ?: 0
     /** 0..1 for a meter */
     val level: Float get() = take?.level ?: 0f
+    /** The level [ms] into the take as it will be handed over, so without the microphone's delay; 0 where nothing has come in yet. */
+    fun levelAt(ms: Int): Float = take?.let { it.levels.getOrNull((ms + it.delayMs) / 20) } ?: 0f
 
     /** Callbacks on the main thread. onDone gets a take of exactly lengthMs, already shifted by Prefs.micDelayMs; onFail also comes when a call cuts in. */
     fun start(lengthMs: Int, onDone: (ShortArray) -> Unit, onFail: () -> Unit) {
@@ -39,6 +41,7 @@ class Recorder(private val ctx: Context) {
     private inner class Take(private var before: Thread?, val lengthMs: Int, val delayMs: Int, val onDone: (ShortArray) -> Unit, val onFail: () -> Unit) : Thread("recorder") {
         @Volatile var live = true
         @Volatile var level = 0f
+        val levels = FloatArray((lengthMs + max(0, delayMs)) / 20 + 1)
         private val clock = CaptureClock()
         fun position() = min(lengthMs, clock.positionMs(System.nanoTime()))
 
@@ -62,7 +65,7 @@ class Recorder(private val ctx: Context) {
                     if (n < 0) { Log.w("flapjaw", "microphone error $n"); return null }
                     if (n == 0) { if (now - heard > 2_000_000_000) return null; sleep(5); continue }
                     heard = now
-                    level = meter(raw, at, n)
+                    val l = meter(raw, at, n); levels[at / FRAME] = l; level = l
                     at += n
                     clock.got(now, at)
                 }

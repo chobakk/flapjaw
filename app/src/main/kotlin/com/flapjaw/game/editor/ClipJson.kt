@@ -33,6 +33,8 @@ data class Draft(
     /** Where the clip starts inside video.mp4, which can only be cut at certain frames. */
     val offsetMs: Int = 0,
     val author: String = "",
+    /** See Clip.voice. */
+    val voice: String = "",
 )
 
 /** One line, no control characters or text-direction tricks, not cut inside a surrogate pair. */
@@ -57,7 +59,7 @@ object ClipJson {
         .put("roles", JSONArray(d.roles.map { r ->
             JSONObject().put("name", r.name).put("blurb", r.blurb).put("color", r.color)
                 .put("cues", JSONArray(r.cues.map { JSONObject().put("s", it.startMs).put("e", it.endMs).put("hint", it.hint) }))
-        })).toString()
+        })).apply { if (d.voice.isNotEmpty()) put("voice", d.voice) }.toString()
 
     /** Id and contents, with every value forced into range. Throws on anything that is not a clip description. */
     fun read(json: String): Pair<String, Draft> {
@@ -76,11 +78,12 @@ object ClipJson {
             clean(o.optString("title"), TITLE_LEN), clean(o.optString("premise"), PREMISE_LEN), roles, len,
             o.optDouble("strength", 0.9).let { if (it.isNaN()) 0.9 else it.coerceIn(0.0, 1.0) }.toFloat(), o.optBoolean("hush"),
             o.optInt("offsetMs").coerceIn(0, 60_000), clean(o.optString("author"), NAME_LEN),
+            o.optString("voice").take(len / 20 + 1),
         )
     }
 
     /** Playable only when every role has a name and a line. */
     fun playable(d: Draft) = d.title.isNotEmpty() && d.roles.isNotEmpty() && d.roles.all { it.name.isNotEmpty() && it.cues.isNotEmpty() }
 
-    fun clip(id: String, dir: File, d: Draft) = Clip(id, d.title, d.premise, d.lengthMs, d.roles, ClipKind.VIDEO, dir, d.author)
+    fun clip(id: String, dir: File, d: Draft) = Clip(id, d.title, d.premise, d.lengthMs, d.roles, ClipKind.VIDEO, dir, d.author, d.voice)
 }

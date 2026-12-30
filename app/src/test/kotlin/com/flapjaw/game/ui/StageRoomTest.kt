@@ -83,7 +83,7 @@ class StageRoomTest {
         tap(T("card.record.now")); repeat(8) { ShadowLooper.idleMainLooper(45, TimeUnit.MILLISECONDS) }; Shot.save(act.root, "tape-count", 0)
         var n = 0; while (r.step != RecordScreen.Step.TAPE && n++ < 200) ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
         act.root.run { measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)); layout(0, 0, width, height) }
-        val part = r.part!!; r.follow(s.clip(s.state.films[0].clipId)!!.roles[part.role].cues[0].startMs + 500); all().filterIsInstance<Meter>().single().level = 0.7f; all().filterIsInstance<PuppetView>().forEach { it.jaw = 0.7f }
+        val part = r.part!!; r.follow(s.clip(s.state.films[0].clipId)!!.roles[part.role].cues[0].startMs + 500); all().filterIsInstance<Meter>().forEach { it.level = 0.7f }; all().filterIsInstance<PuppetView>().forEach { it.jaw = 0.7f }
         assertTrue(all().any { it.background is Lamp }); Shot.save(act.root, "tape", 0); act.home()
     }
 

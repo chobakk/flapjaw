@@ -1,6 +1,8 @@
 package com.flapjaw.game.editor
 
 import android.content.Context
+import com.flapjaw.game.audio.Waves
+import com.flapjaw.game.audio.msToSamples
 import com.flapjaw.game.model.*
 import com.flapjaw.game.ui.C
 import org.junit.Assert.*
@@ -33,6 +35,16 @@ class ClipStoreTest {
         val back = ClipStore.install(ctx, copy)!!; assertEquals(c.id, back.id); assertEquals(c.roles, back.roles); assertEquals("Soup", back.title); assertEquals(ClipKind.VIDEO, back.kind)
         assertEquals(340, ClipStore.offsetMs(ctx, back.dir!!)); assertEquals("video ".repeat(5000), File(back.dir, "video.mp4").readText())
         assertTrue(ClipStore.root(ctx).list()!!.none { it.startsWith(".") })
+    }
+    /** The wave of the voices in a video is worked out on the phone that made the film and travels with it. */
+    @Test fun theVoicesWaveTravelsAlong() {
+        val two = d.copy(roles = d.roles + Role("Bob", "", C.PLAYERS[1], listOf(Cue(2000, 3000)))); val c = made(); val dir = c.dir!!
+        assertEquals(emptyList<FloatArray>(), Waves.of(ctx, c)) // no voices kept: no wave, and no crash
+        File(dir, "clip.json").writeText(ClipJson.write(two, c.id)); val loud = mapOf(500..1500 to 9000, 2000..3000 to 3500)
+        Pcm.write(File(dir, "voice.pcm"), ShortArray(msToSamples(5000)) { i -> val v = loud.entries.firstOrNull { i / 48 in it.key }?.value ?: 0; (v * Math.sin(i / 20.0)).toInt().toShort() })
+        val pack = File.createTempFile("copy", ".flap"); ClipStore.pack(ctx, c).copyTo(pack, true); ClipStore.delete(ctx, c.id); val back = ClipStore.install(ctx, pack)!!; assertFalse(File(back.dir, "voice.pcm").exists())
+        val (a, b) = Waves.of(ctx, back); assertTrue(a[50] > .9f && a[125] == 0f && a[10] == 0f); assertTrue("a soft voice is as tall", b[125] > .9f && b[50] == 0f)
+        assertEquals("nothing but digits counts", listOf(0f, 1f, 0f), Waves.read("xf\u0660").toList()); assertEquals(251, ClipJson.read(ClipJson.write(d.copy(voice = "f".repeat(9999)), "x")).second.voice.length)
     }
     @Test fun strangersCannotReplaceMyClip() {
         val c = made(); val got = ClipStore.install(ctx, zip(json(c.id, d.copy(title = "Evil")), video, bed)); assertEquals("Soup", got!!.title); assertEquals("bed one", File(got.dir, "bed.m4a").readText())

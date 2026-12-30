@@ -22,6 +22,8 @@ class Clip(
     val kind: ClipKind = ClipKind.DRAWN,
     val dir: File? = null,
     val author: String = "",
+    /** How loud the voices in a video were; see audio/Waves. Only a clip that came from another phone brings it. */
+    val voice: String = "",
 )
 
 /**

@@ -1,6 +1,8 @@
 package com.flapjaw.game.ui
 
 import android.content.pm.ActivityInfo
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.Rect
 import android.os.SystemClock
 import android.view.Gravity
@@ -29,6 +31,7 @@ class Cinema(private val s: Screen, private val clip: Clip, private val film: Fi
     /** The front row where the 3D cast doesn't sit. */
     private var front: Balcony? = null
     private val rest: List<View>
+    private val ribbon = Ribbon(s.act, clip.roles.indices.map { r -> film.parts.firstOrNull { it.role == r }?.let { cast[it.playerId] }?.color ?: C.PAPER })
     private val exit: View
     val view: FrameLayout
     var full = false; private set
@@ -41,10 +44,11 @@ class Cinema(private val s: Screen, private val clip: Clip, private val film: Fi
         val crew: View = if (live) s.column(s.onStage { View(act) }.apply { layoutParams = LinearLayout.LayoutParams(-1, 0, 1f) }, Flow(act, act.dp(6), center = true).set(faces.keys.map { s.tag(it.name, it.color, 15) }), pad = 0) else Balcony(act, faces.keys.toList(), FloatArray(faces.size)).also { front = it }
         val controls = s.row(s.button(T("cinema.full"), C.MUSTARD, 19, icon = Glyph.FULL) { full(true) }, s.button(T("cinema.skip"), C.VELVET, 19) { onSkip() }, even = true, gap = 8)
         rest = listOf(title, crew, controls).map { v -> FrameLayout(act).apply { val p = act.dp(16); setPadding(p, act.dp(8), p, act.dp(8)); clipChildren = false; clipToPadding = false; addView(v, FrameLayout.LayoutParams(-1, if (v === crew) -1 else -2, Gravity.CENTER)) } }
+        ribbon.layoutParams = LinearLayout.LayoutParams(-1, act.dp(if (s.tall) 52 else 40)).apply { topMargin = act.dp(if (live) 14 else 8) }
         exit = s.square(Glyph.CLOSE, T("cinema.exit"), C.MUSTARD) { full(false) }.apply { visibility = View.GONE }
         val col = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL; setGravity(Gravity.CENTER)
-            addView(rest[0]); addView(stage, LinearLayout.LayoutParams(-1, -2).apply { marginStart = act.dp(16); marginEnd = act.dp(16) }); addView(rest[1], LinearLayout.LayoutParams(-1, 0, 1f)); addView(rest[2])
+            addView(rest[0]); addView(stage, LinearLayout.LayoutParams(-1, -2).apply { marginStart = act.dp(16); marginEnd = act.dp(16) }); addView(ribbon); addView(rest[1], LinearLayout.LayoutParams(-1, 0, 1f)); addView(rest[2])
         }
         view = FrameLayout(act).apply { addView(col); addView(exit, FrameLayout.LayoutParams(act.dp(52), act.dp(52), Gravity.TOP or Gravity.END).apply { val m = act.dp(12); setMargins(m, m, m, m) }) }
     }
@@ -58,10 +62,10 @@ class Cinema(private val s: Screen, private val clip: Clip, private val film: Fi
 
     fun play(pcm: ShortArray, mouths: List<FloatArray>, onEnd: () -> Unit) {
         val byPlayer = faces.map { (p, f) -> f to film.parts.filter { it.playerId == p.id }.map { it.role } }
-        player.play(pcm, onEnd)
+        player.play(pcm, onEnd); ribbon.waves = mouths
         // The stage asks for the time every frame, so the faces below move on the same beat
         stage.run(-1, { role, t -> mouths.getOrNull(role)?.at(t) ?: 0f }) {
-            player.positionMs.also { t -> byPlayer.forEachIndexed { i, (f, roles) -> f.jaw = roles.maxOf { r -> mouths.getOrNull(r)?.at(t) ?: 0f }; front?.jaws?.set(i, f.jaw) }; front?.invalidate() }
+            player.positionMs.also { t -> byPlayer.forEachIndexed { i, (f, roles) -> f.jaw = roles.maxOf { r -> mouths.getOrNull(r)?.at(t) ?: 0f }; front?.jaws?.set(i, f.jaw) }; front?.invalidate(); ribbon.show(t) }
         }
     }
     fun stop() { stage.halt(); player.stop(); full(false) }
@@ -71,7 +75,7 @@ class Cinema(private val s: Screen, private val clip: Clip, private val film: Fi
         full = on; stage.wide = on; stage.layoutParams = (stage.layoutParams as LinearLayout.LayoutParams).apply { val m = if (on) 0 else s.act.dp(16); marginStart = m; marginEnd = m }; if (!live) if (on) stage.foreground = null else stage.framed()
         s.act.requestedOrientation = if (on) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         s.act.window.decorView.systemUiVisibility = if (on) View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION else 0
-        rest.forEach { it.visibility = if (on) View.GONE else View.VISIBLE }; exit.visibility = if (on) View.VISIBLE else View.GONE; s.cue()
+        (rest + ribbon).forEach { it.visibility = if (on) View.GONE else View.VISIBLE }; exit.visibility = if (on) View.VISIBLE else View.GONE; s.cue()
     }
 }
 
@@ -83,6 +87,26 @@ fun Screen.credits(clip: Clip, film: Film, cast: Map<Int, Player>): View = colum
 
 /** The cast takes a bow in what room is left. */
 fun Screen.bow(cast: Collection<Player>): View = onStage { Balcony(act, cast.toList()) }.apply { minimumHeight = act.dp(130) }.fill()
+
+/** Everybody's voice as a wave in their own colour, running past the middle while the film plays. */
+class Ribbon(ctx: android.content.Context, private val colors: List<Int>) : View(ctx) {
+    private val u = ctx.dp(1).toFloat(); private val p = Paint(Paint.ANTI_ALIAS_FLAG); private var t = 0
+    var waves: List<FloatArray> = emptyList()
+    init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+    fun show(ms: Int) { t = ms; invalidate() }
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat(); val mid = height / 2f; val half = mid - 4 * u; val perMs = u * 0.085f; val rtl = layoutDirection == LAYOUT_DIRECTION_RTL; val reach = (w / 2 / perMs).toInt()
+        c.clipRect(0f, 0f, w, height.toFloat()); p.color = C.NIGHT.alpha(0.6f); c.drawRect(0f, 0f, w, height.toFloat(), p)
+        // Always the same moments, 40 ms apart, so that the bars slide and don't flicker
+        var ms = maxOf(0, t - reach) / 40 * 40
+        while (ms <= t + reach) { val x = w / 2 + (ms - t) * perMs * if (rtl) -1 else 1; var quiet = true
+            for (r in waves.indices) { val l = maxOf(waves[r].at(ms), waves[r].at(ms + 20)); if (l <= 0f) continue
+                quiet = false; val y = maxOf(l * half, u); p.color = colors[r].alpha(if (ms <= t) 1f else 0.45f); c.drawRoundRect(x - 1.3f * u, mid - y, x + 1.3f * u, mid + y, 1.3f * u, 1.3f * u, p) }
+            if (quiet) { p.color = C.PAPER.alpha(0.25f); c.drawCircle(x, mid, 0.8f * u, p) }
+            ms += 40 }
+        p.color = C.PAPER; c.drawRect(w / 2 - u, 0f, w / 2 + u, height.toFloat(), p)
+    }
+}
 
 /** The mixed film: the bed, every voice with its effects, and a mumble where nobody recorded. Off the main thread. */
 fun mixFilm(clip: Clip, film: Film, voices: Map<Int, Performance>, bed: () -> ShortArray): Pair<ShortArray, List<FloatArray>> {

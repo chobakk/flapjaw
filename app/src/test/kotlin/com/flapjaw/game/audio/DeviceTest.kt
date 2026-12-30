@@ -48,6 +48,21 @@ class DeviceTest {
         assertEquals(0f, r.level, 0f)
     }
 
+    /** What the player sees of their voice while recording stands where it will be in the take. */
+    @Test fun theWaveStandsWhereTheTakeWillBe() {
+        shadowOf(ctx).grantPermissions(Manifest.permission.RECORD_AUDIO); Prefs(ctx).micDelayMs = 80; var at = 0; val r = Recorder(ctx)
+        mic { b, off, n -> if (at >= msToSamples(600)) { Thread.sleep(5); 0 } else { for (i in 0 until n) b[off + i] = if (at++ / 48 in 280 until 380) 9000 else 0; n } }
+        r.start(1000, { fail() }, { fail() }); waitFor { at >= msToSamples(600) }; Thread.sleep(20)
+        assertEquals((200 until 300 step 20).toList(), (0 until 1000 step 20).filter { r.levelAt(it) > 0.5f }); r.cancel(); assertEquals(0f, r.levelAt(200), 0f)
+    }
+
+    /** The picture's mouths, the mumbling and the wave tell the same moments. */
+    @Test fun everyLineOfAFilmHasAWave() {
+        for (s in com.flapjaw.game.scenes.SceneBook.scenes) { val w = Waves.of(ctx, s.clip); assertEquals(s.clip.roles.size, w.size)
+            s.clip.roles.forEachIndexed { i, r -> for (q in r.cues) assertTrue("${s.clip.id} $i ${q.startMs}", (q.startMs / 20 until q.endMs / 20).count { w[i][it] > 0.2f } > (q.endMs - q.startMs) / 20 / 3)
+                for (k in w[i].indices) if (r.cues.none { k * 20 in it.startMs - 20 until it.endMs + 200 }) assertEquals("${s.clip.id} $i ${k * 20}", 0f, w[i][k], 0f) } }
+    }
+
     @Test fun microphoneFailures() {
         val r = Recorder(ctx); var failed = 0
         shadowOf(ctx).denyPermissions(Manifest.permission.RECORD_AUDIO)

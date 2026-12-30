@@ -1,6 +1,7 @@
 package com.flapjaw.game.editor
 
 import android.content.Context
+import com.flapjaw.game.audio.Waves
 import com.flapjaw.game.model.Clip
 import com.flapjaw.game.model.ClipKind
 import com.flapjaw.game.scenes.SceneBook
@@ -119,7 +120,7 @@ object ClipStore {
         try {
             ZipOutputStream(tmp.outputStream().buffered()).use { z ->
                 z.setLevel(Deflater.NO_COMPRESSION) // video and sound are compressed already
-                z.putNextEntry(ZipEntry("clip.json")); z.write(ClipJson.write(d, clip.id).toByteArray())
+                z.putNextEntry(ZipEntry("clip.json")); z.write(ClipJson.write(d.copy(voice = Waves.voice(d.voice, dir)), clip.id).toByteArray())
                 for (n in listOf("video.mp4", "bed.m4a")) { z.putNextEntry(ZipEntry(n)); File(dir, n).inputStream().use { it.copyTo(z) } }
             }
             if (!tmp.renameTo(out)) throw IOException("rename")
