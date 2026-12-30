@@ -3,13 +3,13 @@ package com.flapjaw.game.audio
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import com.flapjaw.game.editor.Pcm
 import com.flapjaw.game.model.Clip
 import com.flapjaw.game.model.ClipKind
 import com.flapjaw.game.scenes.SceneBook
 import java.io.File
 import java.io.IOException
 import java.lang.ref.SoftReference
-import java.nio.ByteBuffer
 import java.util.UUID
 
 object Bed {
@@ -41,13 +41,13 @@ object Bed {
 
     private fun read(f: File, n: Int): ShortArray? {
         if (f.length() != 2L * n) return null
-        return try { ShortArray(n).also { ByteBuffer.wrap(f.readBytes()).asShortBuffer().get(it) } } catch (e: Exception) { Log.w("flapjaw", "bed cache", e); null }
+        return try { Pcm.read(f) } catch (e: Exception) { Log.w("flapjaw", "bed cache", e); null }
     }
 
     private fun write(f: File, pcm: ShortArray) {
         val tmp = File(f.path + ".tmp")
         try {
-            tmp.writeBytes(ByteArray(2 * pcm.size).also { ByteBuffer.wrap(it).asShortBuffer().put(pcm) })
+            Pcm.write(tmp, pcm)
             if (!tmp.renameTo(f)) throw IOException("rename")
         } catch (e: IOException) { Log.w("flapjaw", "bed cache", e); tmp.delete() }
     }

@@ -25,7 +25,7 @@ object Longest {
         val clip = Clip("x", "", "", MAX_CLIP_MS, roles)
         val takes = (0 until 8).associateWith { r -> Performance(ShortArray(msToSamples(MAX_CLIP_MS)) { if (it / RATE / 30 == r) (4000 * sin(it / 40.0) * sin(it / 9000.0)).toInt().toShort() else (it % 5).toShort() }, listOf(FxSlot("echo"), FxSlot("jet"))) }
         val film = Film(0, "x", roles.indices.map { Part(it, 0, it, it) })
-        val (pcm, mouths) = mixFilm(clip, film, takes) { ShortArray(msToSamples(MAX_CLIP_MS)) }
+        val (pcm, mouths) = mixFilm(clip, film, takes) { val own = ShortArray(msToSamples(MAX_CLIP_MS)); val bed = ShortArray(own.size); own[0] = bed[1]; own } // both at once, as in Talk.bed
         check(pcm.size == msToSamples(MAX_CLIP_MS) && mouths.size == 6 && mouths.all { m -> m.any { it > 0.5f } })
         println("mixed ${pcm.size} samples")
     }
