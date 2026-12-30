@@ -26,7 +26,8 @@ import javax.microedition.khronos.opengles.GL10
 
 /** Rooms of the theatre. The camera travels between them when pages change. */
 enum class Place { FOYER, DRESSING, STUDIO, CINEMA, JURY, PODIUM }
-enum class Mood { IDLE, TALK, WAVE, CHEER, SULK, NERVOUS, LISTEN }
+/** LIFT: catches the prize, see Rooms.prize, and holds it up. */
+enum class Mood { IDLE, TALK, WAVE, CHEER, SULK, NERVOUS, LISTEN, LIFT }
 enum class Burst { CONFETTI, FIREWORKS, FLASH, APPLAUSE }
 
 /** One 3D puppet. [kind] 0..7 is the headgear, as in Puppet. [step] is its place on the podium: 1 the highest step, 3 the lowest, 0 = not on it. [jaw] is asked every frame, 0..1; null lets [mood] move the mouth. */
@@ -94,6 +95,10 @@ class World(private val act: MainActivity) {
         at?.setOnTouchListener { p, e -> if (e.action == MotionEvent.ACTION_DOWN) { p.getLocationInWindow(place); poke(place[0] + e.x, place[1] + e.y) }; false }
         val rtl = T.rtl; v.later { mirror = rtl; show(still, moves, at == null && film == null); if (film == null) film(0f, 0f, 0f, 0f); if (at == null) aim(0f, -.2f, .9f, .5f) }; talk(true); look()
     }
+    /** The house goes dark and one lamp looks for a winner among the cast for [s] seconds, then even that goes out; 0 = light again. */
+    fun hunt(s: Float) { if (moves) gl?.later { hunt(s) } }
+    /** There is a theatre, but it stands still: a page then has nothing to wait for. */
+    val frozen get() = view != null && !moves
     /** Fires once over the page's show, with its noise; only the noise where nothing may move. */
     fun burst(b: Burst) { Sfx.play(when (b) { Burst.FLASH -> Sfx.Kind.FLASH; Burst.APPLAUSE -> Sfx.Kind.APPLAUSE; else -> Sfx.Kind.POP }); if (moves) gl?.later { burst(b) } }
 

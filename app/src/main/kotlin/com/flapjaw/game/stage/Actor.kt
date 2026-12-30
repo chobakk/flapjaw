@@ -21,6 +21,7 @@ class Spring(var x: Float, private val w: Float, private val z: Float) {
 class Actor(val color: Int, val kind: Int, private val seed: Int) {
     val bones = Bones(B.ALL + 2); val paints = Puppets.paints(kind, color); private val f = Puppets.FACES[kind]
     private val root = B.ALL; private val neck = B.ALL + 1
+    private companion object { const val CATCH = .55f }
 
     var mood = Mood.IDLE; var open = -1f
     /** Where it stands: x, height of the ground, z; and how much of it is there, 0 = gone. */
@@ -62,6 +63,8 @@ class Actor(val color: Int, val kind: Int, private val seed: Int) {
 
     private var hop = 0f; private var hopV = 0f; private var crouch = 0f; private var power = 0f
     private var nextHop = 0f; private var nextBlink = 1f + seed * .4f; private var blink = 0f; private var nextLook = 0f; private var lookX = 0f; private var lookY = 0f
+    /** Seconds since it was told to lift the prize; at [CATCH] that falls into its hands. */
+    private var held = 0f
     private var poked = 0f; private var hx = 0f; private var hy = 0f; private var hz = 0f
     private val o = FloatArray(5)
     val height get() = hop
@@ -81,7 +84,7 @@ class Actor(val color: Int, val kind: Int, private val seed: Int) {
     fun settle() { for (n in 0..1) { tick(1 / 120f, false); for (q in springs) q.jump(q.to) } }
 
     /** Settles at once in the pose that says most, for phones with motion off and pages that need the power. */
-    fun freeze() { here.jump(1f); x.jump(x.to); floor.jump(floor.to); z.jump(z.to); t = 2.05f + seed * .13f; since = 9f; hop = 0f; crouch = 0f; poked = 0f; blink = 0f; lookX = 0f; lookY = 0f; bust = false
+    fun freeze() { here.jump(1f); x.jump(x.to); floor.jump(floor.to); z.jump(z.to); t = 2.05f + seed * .13f; since = 9f; held = 9f; hop = 0f; crouch = 0f; poked = 0f; blink = 0f; lookX = 0f; lookY = 0f; bust = false
         // Twice: first what the mood wants, then what that does to the loose things
         for (n in 0..1) { tick(0f, still = true); for (q in springs) { q.x = q.to; q.v = 0f } }
         if (mood == Mood.CHEER) hop = .22f + .12f * (seed % 3) }
@@ -99,7 +102,7 @@ class Actor(val color: Int, val kind: Int, private val seed: Int) {
     }
 
     private fun tick(d: Float, still: Boolean) {
-        if (!still) t += d; since += d
+        if (!still) t += d; since += d; held = if (mood == Mood.LIFT) held + d else 0f
         x.step(d); floor.step(d); z.step(d); here.step(d)
         val breath = sin(t * 2.1f)
         // ---- what the mood wants ----
@@ -119,6 +122,10 @@ class Actor(val color: Int, val kind: Int, private val seed: Int) {
             Mood.SULK -> { put(0, .30f, .74f, .80f, 4.3f, .2f); put(1, .27f, .60f, .84f, 4.3f, .2f); smile = 0f; lids = .40f; brow = -.05f; angle = -.36f; nod.to = .24f; bow.to = .13f; yaw.to = side * .32f; gx = -side * .75f; gy = -.12f; roll.to = side * .05f; droop.to = .55f; squash.to = -.045f + breath * .012f; if (open < 0) mouth = 0f }
             Mood.NERVOUS -> { val j = if (still) 0f else sin(t * 47f) * .010f; val q = if (still) 0f else sin(t * 6.1f) * .05f; put(0, .19f + q * .4f, 1.12f + q, 1.02f, -.5f, .25f); put(1, .19f - q * .4f, 1.12f - q, 1.02f, -.5f, .25f)
                 x.x += j * .25f; roll.to = j * 2; lids = 1.06f; smile = 0f; angle = .42f; brow = .09f; eyes = 1.06f; if (open < 0) mouth = if (still) .16f else .10f + .07f * abs(sin(t * 24f)); bow.to = .06f; squash.to = -.035f; if (!still) gx = if (sin(t * 3.7f) + sin(t * 1.9f) > 0) .85f else -.85f; yaw.to = gx * .12f }
+            Mood.LIFT -> { val got = held > CATCH; val s = if (still || !got) 0f else sin(t * 7f); if (!still && got && held - d <= CATCH) { squash.v -= 6f; puff.v += 3f }
+                for (i in 0..1) if (got) put(i, .40f, 3.02f + .09f * s, .84f, .2f, -.9f) else put(i, .85f, 2.75f, .6f, .1f, -.3f)
+                smile = .85f; lids = 1.05f; brow = .14f; eyes = 1.06f; if (open < 0) mouth = if (got) .78f + .16f * wave(1.3f) else .5f; gy = if (got) .25f else 1f; nod.to = if (got) -.03f else -.22f; lean.to = .07f * s * side; roll.to = -.06f * s * side
+                if (!still && got && since > nextHop) { nextHop = since + .9f + .5f * rnd(floor(since * 3)); leap(2.4f + rnd(floor(since * 5))) } }
             Mood.LISTEN -> { put(main, 1.25f, 1.76f, .50f, -.40f, 0f); roll.to = -side * .19f; yaw.to = -side * .16f; bow.to = .05f; gx = -side * .5f; gy = .08f; brow = .09f; smile = .25f; lids = 1f; nod.to = .03f + .05f * sin(t * 1.7f).let { it * it * it }; if (open < 0) mouth = 0f; twist.to = side * .14f }
         }
         if (mood != Mood.SULK && mood != Mood.NERVOUS) squash.to = breath * .010f
@@ -176,6 +183,8 @@ class Actor(val color: Int, val kind: Int, private val seed: Int) {
             val a = B.ARM + i; b.copy(root, a); b.turnX(a, bow.x); b.copy(a, B.HAND + i); b.reach(a, ax, ay, az, px, py, pz)
             val dx = px - ax; val dy = py - ay; val dz = pz - az; val far = sqrt(dx * dx + dy * dy + dz * dz); val slack = max(0f, 1.02f - far) * .42f + .05f
             b.bend[a * 4 + 2] = slack * s * mix(-.6f, 1f, ease(-.5f, .1f, dy)); b.bend[a * 4 + 3] = -slack * .6f
+            // Up past the head, not through it
+            if (mood == Mood.LIFT) { b.bend[a * 4 + 2] = s * .62f * ease(1.6f, 2.8f, h[1].x); b.bend[a * 4 + 3] = .25f }
             val g = B.HAND + i; b.move(g, px, py, pz); b.turnZ(g, -s * h[3].x); b.turnY(g, s * -.75f * ease(2.1f, 2.75f, h[3].x) * ease(3.9f, 3.2f, h[3].x)); b.turnX(g, h[4].x)
             val q = B.FOOT + i; b.copy(root, q); val step = pace + i * PI.toFloat(); b.move(q, s * .33f, .125f + gait * .17f * max(0f, cos(step)), .16f + gait * .26f * sin(step)); b.turnX(q, foot[i].x); b.turnY(q, s * .16f) }
         for (i in 0..5) { val g = B.GEAR + i; if (!Puppets.pin(kind, i, o)) { b.copy(B.HEAD, g); continue }
@@ -192,6 +201,13 @@ class Actor(val color: Int, val kind: Int, private val seed: Int) {
             }
         }
         if (bust) { b.size(B.BODY, 0f); b.size(B.TIE, 0f); for (i in 0..1) { b.size(B.ARM + i, 0f); b.size(B.HAND + i, 0f); b.size(B.FOOT + i, 0f) }; if (kind == 4) for (i in 0..1) b.size(B.GEAR + i, .95f, .86f, .95f) }
+    }
+    /** After [pose]: puts the prize ([b]: its cup and its lid), [k] times its size, on the hands, or in the air on its way there. Its mouth says what the winner says, else it chatters. */
+    fun carry(b: Bones, k: Float) {
+        val up = (1 - held / CATCH).coerceAtLeast(0f); System.arraycopy(bones.m, root * 12, b.m, 0, 12)
+        b.move(0, 0f, (if (up > 0) 3.02f else (hand[0][1].x + hand[1][1].x) / 2) * (1 + squash.x) + .10f + 9f * up * (2 - up), (hand[0][2].x + hand[1][2].x) / 2)
+        b.turnY(0, up * 7f + if (held > 8f) 0f else .22f * sin(t * 2.3f)); b.size(0, k); b.copy(0, 1)
+        val gape = if (open >= 0) open else if (up > 0) .9f else .25f + .6f * abs(sin(t * 8.5f)) * ease(-.2f, .4f, sin(t * 1.9f)); b.move(1, 0f, 1.12f, -.46f); b.turnX(1, -.16f - .5f * gape); b.move(1, 0f, -1.12f, .46f)
     }
     private fun hinge(b: Int, a: Float) { bones.move(b, 0f, 0f, Puppets.HINGE); bones.turnX(b, a); bones.move(b, 0f, 0f, -Puppets.HINGE) }
 }

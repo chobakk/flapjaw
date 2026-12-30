@@ -51,6 +51,8 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
         private const val SQUARE = 128
         /** Room for one puppet to the side; its height with a hat on; how far back and up the next row stands; a step of the podium. */
         private const val GAP = 2.35f; private const val TALL = 3.75f; private const val DEEP = 1.7f; private const val RISE = 2.2f; private const val STEP = .55f
+        /** Seconds the lone lamp stays with each puppet; the noise for it, Props.suspense, keeps the same time. */
+        const val HALT = .5f
         /** Who sits in the dressing room when a page has no cast of its own. */
         private val EXTRAS = listOf(5, 2, 6).map { Doll(C.PLAYERS[it], it) }
         /**
@@ -65,7 +67,7 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
             floatArrayOf(2.55f, 2.10f, 1.58f, .12f, 1.22f, .52f, .9f, .10f, .075f, .22f, .11f, .05f, .09f, .15f, .11f, .19f, 2.6f, 1.1f, .7f, 2.8f, 1f, .07f, .75f, 0f),
             floatArrayOf(2.25f, 1.82f, 1.28f, 1f, 1f, 1f, 1.1f, .13f, .12f, .30f, .17f, .08f, .07f, .20f, .15f, .23f, 2.4f, 1.4f, .8f, 2.4f, 1.05f, .05f, .7f, 0f))
     }
-    val lamps = Lamps(); private val risers = Rooms.risers(); private val rooms = arrayOfNulls<Room>(6); private val piers = arrayOfNulls<Thing>(2); private var used = HashSet<Thing>(); val cast = ArrayList<Actor>()
+    val lamps = Lamps(); private val risers = Rooms.risers(); private val prize = Rooms.prize(); private val prizes = Array(8) { Bones(2) }; private val roses = Rooms.roses(); private val rooms = arrayOfNulls<Room>(6); private val piers = arrayOfNulls<Thing>(2); private var used = HashSet<Thing>(); val cast = ArrayList<Actor>()
     private val leaving = ArrayList<Actor>(); private val shapes = arrayOfNulls<Thing>(8)
     var level = 1; set(v) { if (field != v) { field = v; targets() } }
     /** A cut-out on a clear background, for the sprites. */
@@ -192,7 +194,8 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
     /** [moves] false: no way there either, the new picture is just there. */
     fun show(s: Show, moves: Boolean = !s.calm, behind: Boolean = s.calm && s.cast.isEmpty()) {
         this.behind = behind
-        val going = s.place != now.place && !first; val list = if (s.cast.isEmpty() && s.place == Place.DRESSING) EXTRAS else s.cast.take(8)
+        val going = s.place != now.place && !first; if (going || s.calm) hunt(0f); if (s.calm) dusk.jump(0f)
+        val list = if (s.cast.isEmpty() && s.place == Place.DRESSING) EXTRAS else s.cast.take(8)
         val same = !going && s.calm && now.calm && list.map { Triple(it.color, it.kind, it.mood) } == cast.map { Triple(it.color, it.kind, it.mood) }
         now = Show(s.place, s.color, list, s.calm); here.to = s.place.ordinal.toFloat(); for (i in 0..2) tint[i].to = light(s.color, 16 - i * 8)
         grace = if (s.calm && moves && (going || first)) 1.5f else if (s.calm && moves && same) grace else 0f; if (s.calm) shots.clear(); frozen = frozen && same
@@ -211,14 +214,15 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
         val aspect = spot[2].to * w / (spot[3].to * h).coerceAtLeast(.01f)
         // The winners stand on their boxes behind everyone else, the best in the middle
         val best = list.indices.filter { list[it].step > 0 }.sortedBy { list[it].step }; val rest = list.indices.filter { list[it].step <= 0 }; val top = best.maxOfOrNull { list[it].step } ?: 0; val podium = best.isNotEmpty()
-        fun height(rows: Int) = if (!podium) TALL + (rows - 1) * RISE else TALL + (rows - 1) * RISE * .8f + (top + if (rest.isEmpty()) 0 else 1) * STEP + 1.7f
+        val lift = list.any { it.mood == Mood.LIFT }; val rise = if (lift && !podium) RISE * 1.55f else RISE // the row behind looks over the prizes
+        fun height(rows: Int) = if (!podium) TALL + (rows - 1) * rise + (if (lift) .75f else 0f) else TALL + (rows - 1) * RISE * .8f + (top + if (rest.isEmpty()) 0 else 1) * STEP + 1.7f
         // As many rows as make the puppets biggest
         val more = if (podium) 1 else 0; val m = rest.size
         fun across(r: Int) = maxOf(best.size, if (r == 0) 0 else ceil(m / r.toFloat()).toInt())
         val r0 = if (m == 0) 0 else (1..3 - more).maxByOrNull { r -> minOf(aspect / (across(r) * GAP + .5f), 1 / height(r + more)) }!!.let { if (it > 1 && n <= 3 && aspect > n * .5f) 1 else it }
         rows = r0 + more; val per = across(r0)
         fun stand(i: Int, x: Float, row: Int, y: Float) { val a = cast[i]; a.alone = n == 1; a.x.to = x; a.z.to = -row * DEEP; a.floor.to = y; a.turned = -x * .06f; if (a.x.x > 90) { a.x.jump(x); a.z.jump(a.z.to); a.floor.jump(y) } }
-        var i = 0; for (r in 0 until r0) { val here = if (r == r0 - 1) m - i else minOf(ceil(m / r0.toFloat()).toInt(), m - i); for (c in 0 until here) stand(rest[i++], (c - (here - 1) / 2f) * if (mirror) -GAP else GAP, r, r * RISE * if (podium) .8f else 1f) }
+        var i = 0; for (r in 0 until r0) { val here = if (r == r0 - 1) m - i else minOf(ceil(m / r0.toFloat()).toInt(), m - i); for (c in 0 until here) stand(rest[i++], (c - (here - 1) / 2f) * if (mirror) -GAP else GAP, r, r * rise * if (podium) .8f else 1f) }
         val places = best.indices.map { (it - (best.size - 1) / 2f) * GAP }.sortedBy { abs(it) * 2 + if (it > 0) .1f else 0f }
         for ((k, b) in best.withIndex()) stand(b, places[k], r0, r0 * RISE * .8f + (top - list[b].step + 1) * STEP + if (r0 > 0) STEP else 0f)
         frame.cup = if (podium) places[0] else 0f; frame.cupZ = -r0 * DEEP
@@ -254,6 +258,30 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
     /** [moves] false: it's there at once. */
     fun curtain(shut: Boolean, moves: Boolean) { val to = if (shut) 0f else 1f; rail.to = to; if (!moves) { rail.jump(to); hem.jump(to) } }
 
+    // ---- the prize giving ----
+    /** How dark it is, 0..1; the one lamp left, and where on the stage it points. */
+    private val dusk = Spring(0f, 9f, 1f); private val lone = Spring(1f, 24f, 1f); private val seekX = Spring(0f, 9f, .62f); private val seekY = Spring(1.7f, 9f, .8f); private val seekZ = Spring(0f, 9f, 1f)
+    private var hunting = false; private var left = 0f; private var stop = 0f; private var target = -1; private var seen = 0; private var glory = 0f
+    /** See World.hunt. Nobody here knows who has won, so the light can't tell either. */
+    fun hunt(s: Float) {
+        if (s > 0 && now.calm) return
+        if (hunting && s <= 0) for (i in cast.indices) now.cast.getOrNull(i)?.let { cast[i].mood = it.mood }
+        hunting = s > 0; left = s; stop = 0f; target = -1; seen = 0; dusk.to = if (hunting) 1f else 0f; if (hunting) { seekX.jump(-wide * 1.5f); seekY.jump(1.7f); seekZ.jump(0f); lone.jump(1f) }
+    }
+    /** Whoever is in the light thinks it's them, until it moves on. */
+    private fun seek(dt: Float) {
+        left -= dt; stop -= dt; val n = cast.size; if (n == 0) return
+        if (left > 0 && stop <= 0) { stop += HALT; val r = (time * 7919.7f).toInt()
+            if (n == 1) { target = if (target == 0) -1 else 0; seekX.to = if (target == 0) cast[0].x.to else if (r % 2 == 0) wide else -wide }
+            else { target = if (target < 0) r % n else (target + 1 + r % (n - 1)) % n; val a = cast[target]; seekX.to = a.x.to; seekY.to = a.floor.to + 1.7f; seekZ.to = a.z.to } }
+        lone.to = if (left > 0) 1f else 0f
+        for (i in 0 until n) { val a = cast[i]; val on = left > 0 && i == target && abs(a.x.x - seekX.x) < .8f; if (on) seen = seen or (1 shl i); a.mood = if (on) Mood.WAVE else if (left > 0 && seen shr i and 1 == 1) Mood.SULK else Mood.NERVOUS }
+    }
+    private fun strew() { val f = frame; val b = roses.bones; val k = f.size.coerceAtMost(1.5f)
+        for (i in 0 until 8) { val t = ((glory - 1.1f - i * .23f) / 1.05f).coerceIn(0f, 1f); b.reset(i); if (t <= 0f) { b.size(i, 0f); continue }
+            val s = if (i % 2 == 0) -1f else 1f; val x = s * (.25f + .72f * ((i * .37f) % 1f)) * f.half(1.5f) * .9f; val z = 1.1f + .9f * ((i * .61f) % 1f); val fly = 1 - t
+            b.move(i, x + fly * s * 1.4f, mix(-1.2f, .10f, t) + 4f * t * fly * 1.6f, z + fly * 6f); b.turnY(i, i * 2.1f + fly * 3); b.turnX(i, TAU / 4 * .94f + fly * 9f); b.size(i, k) } }
+
     /** Time goes on by [dt] seconds; a calm show jumps to its settled picture instead. [jaws] holds an opening for each puppet, below 0 = its mood decides. */
     fun step(dt: Float, jaws: FloatArray?) {
         val d = dt.coerceIn(0f, .05f); val calm = now.calm && grace <= 0; if (now.calm) grace -= dt; fresh = false
@@ -262,6 +290,8 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
         if (calm || first) pane.jump(pane.to) else pane.step(d); frame.filmed = pane.x
         var loud = 0f; if (jaws != null) for (j in jaws) loud = maxOf(loud, j); frame.loud += (loud - frame.loud) * minOf(1f, d * 9); frame.live += (lamp - frame.live) * if (calm) 1f else minOf(1f, d * 16)
         haze.to = if (behind) 1f else 0f; if (calm || first) haze.jump(haze.to) else haze.step(d)
+        if (hunting && !calm) seek(dt); if (!calm) { dusk.step(d); lone.step(d); seekX.step(d); seekY.step(d); seekZ.step(d) }
+        glory = if (now.place != Place.PODIUM || now.cast.none { it.mood == Mood.LIFT }) 0f else if (calm) 99f else glory + dt
         val up = rooms[now.place.ordinal] != null && cast.all { shape(it.kind) != null }; if (up) dawn = if (calm) 1f else minOf(1f, dawn + dt * 2.5f)
         val was = here.x; if (!calm) { time += dt; here.step(d); for (q in tint) q.step(d); for (q in touch) q.step(d); flash *= exp(-dt * 7f) }
         if (abs(here.x - here.to) < .0005f) here.jump(here.to)
@@ -287,9 +317,11 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
         lens(ex, ey, ez)
         Mat.camera(see, ex, ey, ez, 0f, tall - .1f, -.3f * (rows - 1) * DEEP, tan, aspect, 1f, ez + 24f, spot[0].x, spot[1].x, m1, m2)
         see.copyInto(f.see); light(lamps, ex, ey, ez)
-        for (i in 0..5) { val r = rooms[i] ?: continue; if (near(i)) r.pose(f, (i - here.x) * f.wall) }
+        for (i in 0..5) { val r = rooms[i] ?: continue; if (near(i)) { r.pose(f, (i - here.x) * f.wall); shade(r) } }
         for (i in 0..1) piers[i]?.bones?.put(0, (floor(here.x + .5f) - .5f + i - here.x) * f.wall)
     }
+    /** What the dark leaves of a room's own light. */
+    private fun shade(r: Room) { val q = dusk.x; if (q < .01f) return; val k = 1 - .93f * q; for (i in 4..30) if (i / 4 != 3 && i / 4 != 5 && i % 4 < 3) r.air[i] *= k; for (i in r.beams.indices) if (i % 12 in 8..10) r.beams[i] *= 1 - q }
     private val focus = FloatArray(4)
     private fun lens(ex: Float, ey: Float, ez: Float) { val f = ez + 24f; focus[0] = 2 * f / (f - 1); focus[1] = (f + 1) / (f - 1); focus[2] = (sqrt(ex * ex + ey * ey * .2f + ez * ez) + rows * DEEP + .4f) * (1 - haze.x); focus[3] = mix(mood[21], 1f, haze.x) }
     private fun near(i: Int) = abs(i - here.x) * frame.wall < frame.wall / 2 + frame.half(-7.4f) + 3
@@ -304,10 +336,14 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
         e.put(0, ex, ey, ez, time); e.put(1, kx, ky, kz, if (LEVELS[level].shade > 0) 1f else 0f)
         val l = sqrt(kx * kx + (ky - tall) * (ky - tall) + kz * kz); val half = reach / l * m[6]
         e.put(2, m[0], m[1], m[2], cos(half * .62f)); e.aim(3, -kx, tall - ky, -kz, cos(half * 1.75f))
+        val q = dusk.x.coerceIn(0f, 1f)
+        if (q > .001f) { val dx = seekX.x - kx; val dy = seekY.x - ky; val dz = seekZ.x - kz; val far = sqrt(dx * dx + dy * dy + dz * dz); val k1 = mix(1f, 1.7f * lone.x.coerceIn(0f, 1f), q)
+            e.put(2, m[0] * k1, m[1] * k1, m[2] * k1, cos(mix(half * .62f, 1.45f / far, q))); e.aim(3, mix(-kx, dx, q), mix(tall - ky, dy, q), mix(-kz, dz, q), cos(mix(half * 1.75f, 1.95f / far, q))) }
         var fire = 0f; for (s in shots) if (s.kind == Burst.FIREWORKS) for (i in 0..7) { val t = time - s.born - i * .42f - .59f; if (t > 0) fire += exp(-t * 4f) }
         e.aim(4, -.95f, .42f, -.42f, 2.1f); e.put(5, tint[0].x * m[16] + .35f, tint[1].x * m[16] + .35f, tint[2].x * m[16] + .35f, 0f)
         e.aim(6, .95f, .55f, -.50f, 1.8f); e.put(7, m[17] + fire, m[18] + fire * .7f, m[19] + fire * .8f, 0f)
         e.put(8, m[7] + fire * .10f, m[8] + fire * .08f, m[9] + fire * .10f, 0f); e.put(9, m[10], m[11], m[12], 0f); e.aim(10, .85f, .15f, .6f, 0f); e.put(11, m[13], m[14], m[15], 0f)
+        if (q > .001f) for (i in intArrayOf(5, 7, 8, 9, 11)) for (n in 0..2) e.v[i * 4 + n] *= 1 - .86f * q
         for (r in rooms) if (r != null) { r.air[28] = tint[0].x * .55f + .02f; r.air[29] = tint[1].x * .55f + .02f; r.air[30] = tint[2].x * .55f + .02f }
         Mat.camera(lit, kx, ky, kz, 0f, tall, -.5f * (rows - 1) * DEEP, reach * 1.35f / l * maxOf(1f, m[6]), 1f, l * .3f, l + reach * 2 + 9f, a = m1, b = m2)
     }
@@ -334,18 +370,21 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
     private fun into(t: Target?, w: Int = this.w, h: Int = this.h) { gl.bindFramebuffer(G.GL_FRAMEBUFFER, t?.buffer ?: 0); gl.viewport(0, 0, t?.w ?: w, t?.h ?: h) }
     private fun px(p: Prog, a: Float, b: Float, c: Float, d: Float, name: String = "uPx") { px[0] = a; px[1] = b; px[2] = c; px[3] = d; gl.uniform4fv(p.at.getValue(name), 1, px) }
     private fun cover() { gl.bindVertexArray(empty); gl.drawArrays(G.GL_TRIANGLES, 0, 3) }
+    /** The prizes in their winners' hands, and the roses. */
+    private fun gifts(p: Prog, paint: Boolean, few: Boolean = false) { for (i in 0 until cast.size) if (cast[i].mood == Mood.LIFT) put(p, prize, prizes[i], if (paint) prize.paints else null, few); if (glory > 1f) put(p, roses, roses.bones, if (paint) roses.paints else null, few) }
     private val onlyDepth = intArrayOf(G.GL_DEPTH_ATTACHMENT)
 
     fun draw() {
         val big = big ?: return
         for (i in 0 until cast.size) cast[i].pose(); for (i in 0 until leaving.size) leaving[i].pose()
+        val big1 = if (now.place == Place.PODIUM) .86f else .62f; for (i in 0 until cast.size) if (cast[i].mood == Mood.LIFT) cast[i].carry(prizes[i], big1); if (glory > 1f) strew()
         var won = false; risers.bones.reset(16); for (i in 0 until 16) { val a = if (i % 8 < cast.size) cast[i % 8] else null; val b = risers.bones; b.reset(i); if (a != null && a.floor.x > .12f && now.cast.isNotEmpty()) { b.move(i, a.x.x, a.floor.x, a.z.x); val k = a.here.x.coerceAtLeast(.001f) * ease(3.4f, 1.4f, a.height).coerceAtLeast(.001f); b.size(i, k, if (i < 8) a.floor.x else 1f, k); if (i > 7 && now.cast[i - 8].step == 1) { b.copy(i, 16); won = true } } else b.size(i, 0f) }; if (!won) risers.bones.size(16, 0f)
         spots.fill(0f); for (i in 0 until cast.size) { val a = cast[i]; spots[i * 4] = a.x.x; spots[i * 4 + 1] = a.z.x + .05f; spots[i * 4 + 2] = .80f; spots[i * 4 + 3] = if (a.floor.x > .1f) 0f else .72f / (1 + a.height * 2.5f) * a.here.x.coerceIn(0f, 1f) }
         count = 0; drawn++; if (drawn in 6..8) { if (drawn == 6) cloth() else if (drawn == 7) bits() else sparks() }
         val l = LEVELS[level]; val shut = rail.x < .004f && hem.x < .02f && !cutout
         gl.enable(G.GL_DEPTH_TEST); gl.enable(G.GL_CULL_FACE); gl.disable(G.GL_BLEND); gl.depthMask(true); gl.cullFace(G.GL_BACK)
         if (!shut) dark?.let { d -> if (d.w == 1) return@let; into(d); gl.clear(G.GL_DEPTH_BUFFER_BIT); gl.useProgram(shade.id); gl.uniformMatrix4fv(shade.at.getValue("uSee"), lit)
-            gl.enable(G.GL_POLYGON_OFFSET_FILL); gl.polygonOffset(2f, 3f); put(shade, risers, risers.bones, null)
+            gl.enable(G.GL_POLYGON_OFFSET_FILL); gl.polygonOffset(2f, 3f); put(shade, risers, risers.bones, null); if (!cutout) gifts(shade, false, true)
             if (!cutout) rooms[now.place.ordinal]?.body?.forEach { if (it.shades) put(shade, it, it.bones, null) }; puppets(shade, false, few = !cutout); gl.disable(G.GL_POLYGON_OFFSET_FILL) }
         // What the boards mirror where nothing stands: the dark of the room
         into(big); val sky = rooms[here.x.toInt().coerceIn(0, 5)]?.air; fun dusk(i: Int): Float = sqrt((if (sky == null) .1f else sky[4 + i]) * .35f)
@@ -375,11 +414,11 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
         fun start(p: Prog, m: FloatArray) { gl.useProgram(p.id); gl.uniformMatrix4fv(p.at.getValue("uSee"), m); gl.uniformMatrix4fv(p.at.getValue("uLit"), lit); gl.uniform4fv(p.at.getValue("uL"), 12, lamps); gl.uniform4fv(p.at.getValue("uSpots"), 8, spots); texture(p, "uNoise", 0, noise); texture(p, "uShade", 1, dark?.depth ?: 0) }
         if (mirror) { // The cast upside down under the boards, which are then laid over it half clear
             for (i in 0..15) flip[i] = if (i / 4 == 1) -see[i] else see[i]
-            gl.cullFace(G.GL_FRONT); start(solid, flip); puppets(solid, true, few = true); put(solid, risers, risers.bones, risers.paints, few = true)
+            gl.cullFace(G.GL_FRONT); start(solid, flip); puppets(solid, true, few = true); gifts(solid, true, true); put(solid, risers, risers.bones, risers.paints, few = true)
             start(room, flip); for (i in 0..5) { val r = rooms[i]; if (r != null && near(i)) { gl.uniform4fv(room.at.getValue("uAir"), 8, r.air); for (t in r.body) if (t.twin) put(room, t, t.bones, t.paints, few = true) } }; gl.cullFace(G.GL_BACK)
         }
         start(solid, see); puppets(solid, true, few = cast.size > 3); if (cutout) return // more than three are small enough for the coarser cover
-        put(solid, risers, risers.bones, risers.paints); start(room, see)
+        put(solid, risers, risers.bones, risers.paints); gifts(solid, true); start(room, see)
         for (i in 0..5) { val r = rooms[i]; if (r == null || !near(i)) continue; gl.uniform4fv(room.at.getValue("uAir"), 8, r.air); for (t in r.body) put(room, t, t.bones, t.paints)
             if (mirror) { gl.enable(G.GL_BLEND); gl.blendFunc(G.GL_SRC_ALPHA, G.GL_ONE_MINUS_SRC_ALPHA) }; put(room, r.floor, r.floor.bones, r.floor.paints); gl.disable(G.GL_BLEND) }
         if (here.x != here.to || now.place == Place.FOYER) for (t in piers) if (t != null && abs(t.bones.m[3]) < frame.half(2f) + 2) put(room, t, t.bones, t.paints)
@@ -397,6 +436,8 @@ class Engine(private val gl: Gl, private val shape: (Int) -> Solid?) {
         gl.enable(G.GL_BLEND); gl.blendFunc(G.GL_ONE_MINUS_DST_COLOR, G.GL_ONE); gl.depthMask(false)
         gl.useProgram(beam.id); gl.uniformMatrix4fv(beam.at.getValue("uSee"), see); gl.uniform4fv(beam.at.getValue("uEye"), 1, lamps.v); texture(beam, "uNoise", 0, noise); gl.bindVertexArray(empty)
         for (i in 0..5) { val r = rooms[i]; if (r != null && near(i)) for (b in 0 until r.beams.size / 12) { System.arraycopy(r.beams, b * 12, one4, 0, 12); gl.uniform4fv(beam.at.getValue("uBeam"), 3, one4); count += 2; gl.drawArrays(G.GL_TRIANGLE_STRIP, 0, 4) } }
+        // The lone lamp's beam falls just behind its puppet, or it would fog the face
+        val q = dusk.x * lone.x; if (q > .02f) { val z = seekZ.x - 1f; val c = one4; c[0] = seekX.x * .35f + f.half(0f) * .55f; c[1] = f.top(z) * 1.08f; c[2] = z; c[3] = .10f; c[4] = seekX.x; c[5] = seekY.x - 1.75f; c[6] = z; c[7] = 1.45f; c[8] = .95f * q; c[9] = .82f * q; c[10] = .58f * q; c[11] = .35f; gl.uniform4fv(beam.at.getValue("uBeam"), 3, c); count += 2; gl.drawArrays(G.GL_TRIANGLE_STRIP, 0, 4) }
         if (l.dust > 0) { gl.useProgram(dust.id); gl.uniformMatrix4fv(dust.at.getValue("uSee"), see); System.arraycopy(lamps.v, 0, sixteen, 0, 16); sixteen[7] = h / w.toFloat(); gl.uniform4fv(dust.at.getValue("uL"), 4, sixteen); px(dust, f.half(0f) * 1.1f, f.up.coerceIn(3f, 14f), .55f, 0f, "uBox"); px(dust, mood[0], mood[1], mood[2], 0f, "uTone"); quads(l.dust) }
         if (shots.any { it.kind != Burst.CONFETTI }) { val p = sparks(); gl.useProgram(p.id); gl.uniformMatrix4fv(p.at.getValue("uSee"), see)
             for (s in shots) if (s.kind == Burst.FIREWORKS) { shot(p, s, 0f); quads(448) } else if (s.kind != Burst.CONFETTI) { shot(p, s, if (s.kind == Burst.FLASH) 2f else 1f); quads(if (s.kind == Burst.FLASH) 6 else 14) } }
