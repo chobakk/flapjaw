@@ -25,5 +25,6 @@
   "about.maker": "chobakk",
   "about.fonts": "Lettering: Lalezar and Vazirmatn, both under the SIL Open Font License.",
   "about.voices": "Voice finding: pyannote segmentation 3.0 (MIT License) and 3D-Speaker CAM++ (Apache License 2.0). It runs on your phone only.",
+  "about.talk": "Voices of our films: computer voices by Kokoro 82M (Apache License 2.0). Nobody real speaks there.",
   "about.releases": "All versions on GitHub"
 }
