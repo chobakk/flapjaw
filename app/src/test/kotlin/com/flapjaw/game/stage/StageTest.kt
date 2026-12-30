@@ -90,7 +90,10 @@ class StageTest {
         fun run(s: Int, dt: (Int) -> Float) { for (i in 0 until s * 60) if (p.frame(dt(p.level))) seen.add(p.level) }
         run(40) { if (it < 3) .030f else .0167f }; assertEquals(listOf(2, 3), seen)
         val q = Pace(1 / 60f); for (i in 0 until 3600) q.frame(.0167f); assertEquals(0, q.level)
-        val z = Pace(1 / 60f); for (i in 0 until 3600) z.frame(.09f); assertEquals(Engine.LEVELS.size - 1, z.level)
+        val z = Pace(1 / 60f); for (i in 0 until 3600) z.frame(.09f); assertEquals(Engine.LEVELS.size - 1, z.level); assertFalse(z.tired)
+        // Five pictures in a row that take ages: straight to the last level, and if that doesn't help, no more movement. A single one is only a page loading
+        val y = Pace(1 / 60f); for (i in 0 until 40) y.frame(if (i % 5 == 0) .9f else .016f); assertEquals(1, y.level)
+        for (i in 0 until 5) y.frame(.5f); assertEquals(Engine.LEVELS.size - 1, y.level); assertFalse(y.tired); for (i in 0 until 5) y.frame(.5f); assertTrue(y.tired)
     }
 
     @Test fun everyFaceHasItsPhoto() {
