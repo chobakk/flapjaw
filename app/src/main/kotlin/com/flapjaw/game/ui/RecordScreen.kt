@@ -159,7 +159,7 @@ class RecordScreen(g: Game) : GameScreen(g) {
 
     private fun card(): View {
         val c = clip!!; val r = role; val p = part!!; val ears = headphones()
-        guide(c, if (seen && ears) p.role else -1) {}; waves(c)
+        waves(c); guide(c, if (seen && ears) p.role else -1) {} // in this order: a hasty player can do without the guide
         val still = still(c, r.cues.firstOrNull()?.let { (it.startMs + it.endMs) / 2 } ?: 0, p.role); val beside = !tall && !wordy
         return page(head(T("card.you", me?.name ?: "")), column(*(if (beside) arrayOf<View>(row(FrameLayout(act).apply { addView(still, FrameLayout.LayoutParams(-1, -2)) }.size(148), column(Poster(act, r.name, 40, C.WHITE, 2), text(r.blurb, 16, bold = true), pad = 0, gap = 4).stretch(), gap = 12))
                 else arrayOf(FrameLayout(act).apply { addView(still, FrameLayout.LayoutParams(-1, act.dp(if (tall) 220 else 130), Gravity.CENTER)) }, Poster(act, r.name, 48, C.WHITE, 2))),

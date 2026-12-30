@@ -114,7 +114,8 @@ object ClipStore {
     fun pack(ctx: Context, clip: Clip): File {
         require(clip.kind == ClipKind.VIDEO && safeId(clip.id))
         val out = File(File(ctx.cacheDir, "packs").apply { mkdirs() }, "${clip.id}.flap")
-        if (out.exists()) return out // ids never change meaning, see above
+        // Ids never change meaning, see above; but an older version of the game packed less
+        if (out.exists() && out.lastModified() > ctx.packageManager.getPackageInfo(ctx.packageName, 0).lastUpdateTime) return out
         val dir = clip.dir!!; val d = ClipJson.read(File(dir, "clip.json").readText()).second
         val tmp = File.createTempFile("pack", null, out.parentFile)
         try {
