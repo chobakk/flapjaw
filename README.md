@@ -14,6 +14,8 @@ Every finished film, with everyone's voices in it, can be **saved to the gallery
 2. Type a version higher than the last one (for example `0.2.0`) and what's new.
 3. Press **Run workflow**. It tests, builds, signs and publishes. Players see the update in the app.
 
+This works in any browser, also on a phone. From a place that can only push: on `main`, set `VERSION`, write that same version on the first line of `NOTES` and what's new below it, then `git push origin main:release`. **A push to `release` publishes to everyone.**
+
 It needs two repository secrets: `SIGNING_KEY` (the `.jks` file as base64) and `SIGNING_PASSWORD`. Keep the key safe: phones refuse updates signed with any other key.
 
 ## The Cafe Bazaar version
