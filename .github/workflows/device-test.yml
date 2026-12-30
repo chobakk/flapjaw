@@ -83,8 +83,8 @@ jobs:
           - { phone: bazaar, only: "game" }
     env:
       ONLY: ${{ matrix.only }}
-      # An old, small phone with little memory, and a new one
-      PHONE: ${{ matrix.phone == 'old' && '26 "Nexus 4" 256' || '34 pixel_5 512' }}
+      # An old, small phone with little memory, and a new one. The emulator's plain SwiftShader crashes on Android 14 while a video plays under the 3D theatre; by way of ANGLE it doesn't
+      PHONE: ${{ matrix.phone == 'old' && '26 "Nexus 4" 256' || '34 pixel_5 512 swangle_indirect' }}
       APP: ${{ matrix.phone == 'bazaar' && 'build/bazaar/flapjaw.apk --bazaar' || matrix.phone == 'persian' && 'build/flapjaw.apk --persian' || 'build/flapjaw.apk' }}
     steps:
       - uses: actions/checkout@v5
