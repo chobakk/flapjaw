@@ -6,6 +6,7 @@ Needs only Python 3 and adb. Turn on USB debugging, plug the phone in, unlock it
 Pictures and the phone's log go to build/phone. Extra options:
     --fresh         wipe the app's data first (this deletes the clips and settings on that phone!)
     --video a.mp4   also make a clip from this video through the phone's file picker
+    --persian       play in Persian, as the app comes, instead of English
     --bazaar        the APK is the one for the Cafe Bazaar store
     --only game     run just some parts: home,sound,settings,video,own,films,room,game,versus,shop
 """
@@ -22,7 +23,7 @@ for code, texts in TEXTS.items():
         with open(os.path.join(LANG, code, name), encoding='utf-8') as f: texts.update(json.load(f))
 
 
-def T(key, *args, code='en'):
+def T(key, *args, code='fa' if '--persian' in sys.argv else 'en'):
     s = TEXTS[code][key]
     for i, a in enumerate(args): s = s.replace('{%d}' % i, str(a))
     return s
@@ -148,7 +149,7 @@ class Phone:
 
     def start(self):
         took = re.findall(r'TotalTime: (\d+)', self.sh('am start -W -n %s/com.flapjaw.game.MainActivity' % APP)); self.say('first picture after %s ms' % ' '.join(took)); fa = T('home.play', code='fa')
-        if self.see(lambda n: n.text in (T('home.play'), fa), 40, 'the first screen').text == fa:
+        if self.see(lambda n: n.text in (T('home.play'), fa), 40, 'the first screen').text == fa and '--persian' not in sys.argv:
             self.shot('first-open'); self.press(T('home.settings', code='fa')); self.press('فارسی'); self.press('English'); self.see(T('lang.save')); self.home()
 
     def loud(self, want, what):
@@ -261,7 +262,11 @@ def video(p, path):
     p.press(T('editor.share'), scroll=True); p.press(T('editor.rights_yes')); p.see(lambda n: APP not in n.pkg and n.text, 30, 'the share sheet'); time.sleep(1); p.shot('share'); p.back()
     if not p.has(T('editor.share')): p.back()
     p.see('Test film', 20, scroll=True)
-    p.press(T('editor.watch'), scroll=True); p.see(T('editor.stop'), 60); time.sleep(3); p.shot('clip-running'); p.press(T('editor.stop'), scroll=True)
+    for again in (3, 2, 1, 0):  # reading the screen can take longer than this short film
+        p.press(T('editor.watch'), 60, scroll=True); time.sleep(3); p.shot('clip-running')
+        hit = p.find(p.nodes(), T('editor.stop'))
+        if hit: p.tap(hit[0].x, hit[0].y); break
+        if not again: raise Broken('the film never ran')
     p.press(T('own.play_film'), scroll=True); p.see(T('lobby.who')); p.see(T('rules.films.n', 1), scroll=True); p.shot('game-with-own-film')
     p.press(T('rules.change'), scroll=True); p.see(T('own.title'), scroll=True); p.see('Test film', scroll=True); p.shot('rules-with-own-film'); p.press(T('ok')); p.see(T('lobby.start')); p.home()
 
@@ -396,7 +401,7 @@ def vote(p, who, tag):
         p.press(T('gate.go', go[0])); p.see(T('vote.pick'))
         own = p.find(p.nodes(), T('vote.you'))
         cards = [n for n in p.find(p.nodes(), lambda n: n.text in who) if all(abs(n.y - o.y) > (o.b - o.t) * 2 for o in own)]
-        if i == 0 and p.has(T('vote.hear')): p.press(T('vote.hear')); time.sleep(1.5); p.shot(tag + 'vote-hear')
+        if i == 0 and p.has(T('vote.hear')): p.press(T('vote.hear')); time.sleep(1.5); p.shot(tag + 'vote-hear'); p.see(T('vote.hear'), 60)  # the card is made anew when the voice ends, and a tap at that very moment is lost
         p.tap(cards[0].x, cards[0].y); n = p.see(T('vote.go', cards[0].text))
         if i == 0: p.shot(tag + 'vote')
         p.tap(n.x, n.y); time.sleep(0.5)
@@ -421,7 +426,7 @@ def shop(p):
 
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    a.add_argument('--serial'); a.add_argument('--apk'); a.add_argument('--fresh', action='store_true'); a.add_argument('--bazaar', action='store_true'); a.add_argument('--video'); a.add_argument('--only', default='')
+    a.add_argument('--serial'); a.add_argument('--apk'); a.add_argument('--fresh', action='store_true'); a.add_argument('--bazaar', action='store_true'); a.add_argument('--persian', action='store_true'); a.add_argument('--video'); a.add_argument('--only', default='')
     a.add_argument('--out', default=os.path.join(ROOT, 'build', 'phone')); o = a.parse_args()
     p = Phone(o.serial, o.out); p.say('%s, API %d, %dx%d' % (p.sh('getprop ro.product.model'), p.api, p.w, p.h))
     if o.apk: p.adb('install', '-r', o.apk, timeout=300)

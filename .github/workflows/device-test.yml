@@ -60,6 +60,8 @@ jobs:
           - { phone: old, only: "inside codec,player,recorder,bed,mediaSound,own,acted,frames,voices,scout" }
           - { phone: old, only: "inside import,video,movie,pack,sessions,memory" }
           - { phone: bazaar, only: "game,versus,shop" }
+          - { phone: persian, only: "video,own" }
+          - { phone: persian, only: "films,room,versus" }
         exclude:
           - { phone: bazaar, only: "game" }
           - { phone: bazaar, only: "versus" }
@@ -67,7 +69,7 @@ jobs:
       ONLY: ${{ matrix.only }}
       # An old, small phone with little memory, and a new one
       PHONE: ${{ matrix.phone == 'old' && '26 "Nexus 4" 256' || '34 pixel_5 512' }}
-      APP: ${{ matrix.phone == 'bazaar' && 'build/bazaar/flapjaw.apk --bazaar' || 'build/flapjaw.apk' }}
+      APP: ${{ matrix.phone == 'bazaar' && 'build/bazaar/flapjaw.apk --bazaar' || matrix.phone == 'persian' && 'build/flapjaw.apk --persian' || 'build/flapjaw.apk' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
