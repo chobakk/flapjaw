@@ -40,7 +40,7 @@ class HomeScreen(act: MainActivity) : Screen(act) {
             onStage { PuppetView(act, C.TOMATO, 1, chatter = true, spot = false).apply { setOnClickListener { Sfx.play(Sfx.Kind.SQUEAK); buzz() }; springy() } }.apply { minimumHeight = act.dp(110) }.fill(),
             button(T("home.play"), C.INK, if (tall) 32 else 28, icon = Glyph.MIC) { Game(act, Sessions.local(act), shared = true).open() }.apply { minHeight = act.dp(if (tall) 84 else 66) },
             button(T("own.title"), C.PINK, if (tall) 26 else 22, icon = Glyph.CAMERA) { ownVideo() },
-            row(button(T("home.open"), C.SKY, 19, icon = Glyph.DOOR) { act.go(OpenRoomScreen(act)) }, button(T("home.join"), C.LIME, 19, icon = Glyph.KEY) { act.go(JoinRoomScreen(act)) }, gap = 8, even = true),
+            row(button(T("home.open"), C.SKY, if (tall) 19 else 17, icon = Glyph.DOOR) { act.go(OpenRoomScreen(act)) }, button(T("home.join"), C.LIME, if (tall) 19 else 17, icon = Glyph.KEY) { act.go(JoinRoomScreen(act)) }, gap = 8, even = true),
             small, gap = if (tall) 11 else 7, pad = 18))
     }
 }

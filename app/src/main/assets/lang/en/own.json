@@ -27,7 +27,7 @@
  "own.cast_note": "Listen to each voice and give it a name. Or just play!",
  "own.silent": "The game heard nobody talk, so everyone gets a turn.",
  "own.listen": "Listen to {0}",
- "own.same": "Same person, merge them",
+ "own.same": "Same as another",
  "own.count": "How many people talk?",
  "own.count_note": "If the number is wrong, change it here.",
  "own.only": "All the game can hear: {0}.",
