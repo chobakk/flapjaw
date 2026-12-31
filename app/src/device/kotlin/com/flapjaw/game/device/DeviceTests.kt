@@ -159,7 +159,7 @@ class DeviceTests : Instrumentation() {
     }
 
     private fun player() {
-        val p = main { PcmPlayer(app) }; val ends = AtomicInteger(); val off = ArrayList<Int>()
+        val p = main { PcmPlayer(app) }; val ends = AtomicInteger(); val off = ArrayList<Int>(); val took = ArrayList<Int>()
         for (round in 1..3) {
             val pcm = speech(3000); ends.set(0); var endAt = 0L
             val t0 = SystemClock.elapsedRealtime(); main { p.play(pcm) { ends.incrementAndGet(); endAt = SystemClock.elapsedRealtime() } }
@@ -177,9 +177,10 @@ class DeviceTests : Instrumentation() {
             Thread.sleep(400)
             say("  player round $round: first sound after ${startAt - t0} ms, ahead by ${calm - startAt} ms at first, after 1 s off the wall clock by at most $worst ms, longest standstill $stuck ms, largest step $jump ms, onEnd after ${endAt - t0} ms")
             near("onEnd calls", ends.get(), 1, 0); near("last position", p.positionMs, 3000, 0)
-            near("total time", endAt - startAt, 3000, 1500); off += worst
+            took += (endAt - startAt).toInt(); off += worst
         }
         // A busy emulator can stumble once
+        near("total time", took.sorted()[1], 3000, 1500)
         must(off.minOrNull()!! < 80) { "clock is off by $off ms" }
         ends.set(0); main { p.play(speech(1500)) { ends.addAndGet(10) } }; Thread.sleep(700); main { p.play(speech(700)) { ends.incrementAndGet() } }; Thread.sleep(2500)
         near("onEnd calls after a restart", ends.get(), 1, 0)

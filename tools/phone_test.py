@@ -36,7 +36,7 @@ class Node:
     def __init__(self, e):
         self.text, self.desc, self.kind = e.get('text', '').strip('\u200f'), e.get('content-desc', ''), e.get('class', '')
         self.pkg, self.on, self.checked = e.get('package', ''), e.get('enabled') == 'true', e.get('checked') == 'true'
-        self.id, self.rolls = e.get('resource-id', ''), e.get('scrollable') == 'true'
+        self.id, self.rolls = e.get('resource-id', ''), e.get('scrollable') == 'true'; self.click = e.get('clickable') == 'true'
         self.l, self.t, self.r, self.b = map(int, re.findall(r'-?\d+', e.get('bounds', '[0,0][0,0]')))
         self.x, self.y = (self.l + self.r) // 2, (self.t + self.b) // 2
 
@@ -44,7 +44,7 @@ class Node:
 class Phone:
     def __init__(self, serial, out):
         self.base = ['adb'] + (['-s', serial] if serial else [])
-        self.out, self.n, self.began, self.list, self.told, self.fetches = out, 0, time.time(), None, set(), None
+        self.out, self.n, self.began, self.list, self.page, self.told, self.fetches = out, 0, time.time(), None, [], set(), None
         os.makedirs(out, exist_ok=True)
         self.api = int(self.sh('getprop ro.build.version.sdk'))
         self.w, self.h = map(int, re.findall(r'(\d+)x(\d+)', self.sh('wm size'))[-1])
@@ -68,7 +68,7 @@ class Phone:
             if xml.startswith('<?xml'):
                 try:
                     all_ = [Node(e) for e in ET.fromstring(xml).iter('node')]
-                    self.list = max((n for n in all_ if n.rolls and n.b > n.t), key=lambda n: n.b - n.t, default=None); return all_
+                    self.list = max((n for n in all_ if n.rolls and n.b > n.t), key=lambda n: n.b - n.t, default=None); self.page = all_; return all_
                 except ET.ParseError as e: last = str(e)
         self.health()
         raise Broken('screen could not be read: ' + last)
@@ -105,8 +105,11 @@ class Phone:
     def swipe(self, down=True, inner=False):
         # Near the edge, where no slider can catch it; some lists start further in. On a small phone the list ends above the lower buttons
         t, b = (self.list.t, self.list.b) if self.list else (0, self.h); edge = (b - t) // 10
-        a = min(self.h * 7 // 10, b - edge); b = max(a - self.h * 4 // 10, t + edge); x = self.w * 7 // 100 if inner else self.w // 30
-        self.sh('input swipe %d %d %d %d 400' % (x, a if down else b, x, b if down else a)); time.sleep(0.6)
+        a = min(self.h * 7 // 10, b - edge); b = max(a - self.h * 4 // 10, t + edge); y = a if down else b
+        # On a phone too slow for the moves in between, a swipe that begins on a button presses it
+        free = lambda x: not any(n.click and n.l <= x < n.r and n.t <= y < n.b for n in self.page)
+        x = next(filter(free, [self.w * k // 100 for k in ((7, 93, 50) if inner else ()) + (3, 97, 7, 93)]), self.w // 30)
+        self.sh('input swipe %d %d %d %d 400' % (x, y, x, b if down else a)); time.sleep(0.6)
 
     @staticmethod
     def find(nodes, want):
@@ -139,6 +142,13 @@ class Phone:
         # Something half under the bottom button would send the tap to that button
         if scroll and n.y > self.h * 82 // 100: self.swipe(); n = self.see(want, seconds, what, True)
         self.tap(n.x, n.y); return n
+
+    def home_again(self):
+        """Closes what another app shows in front of the game: one back too many would leave the game's page."""
+        for _ in range(3):
+            self.back(); time.sleep(1)
+            if any(n.pkg == APP and n.r > n.l for n in self.nodes()): return
+        raise Broken('the game did not come back')
 
     def pause(self):
         """If the film hasn't ended by itself."""
@@ -291,8 +301,7 @@ def video(p, path):
     p.press(T('editor.story')); f = p.press(lambda n: n.kind.endswith('EditText'), what='a text field'); p.shot('editor-story')
     title = p.find(p.nodes(), lambda n: n.kind.endswith('EditText'))[0]; p.tap(title.x, title.y); p.sh('input keyevent 123' + ' 67' * 40); p.write('Test film'); p.hide_keyboard()
     p.press(T('editor.save')); p.see(T('editor.share'), 120, scroll=True); p.shot('clip')
-    p.press(T('editor.share'), scroll=True); p.press(T('editor.rights_yes')); p.see(lambda n: APP not in n.pkg and n.text, 30, 'the share sheet'); time.sleep(1); p.shot('share'); p.back()
-    if not p.has(T('editor.share')): p.back()
+    p.press(T('editor.share'), scroll=True); p.press(T('editor.rights_yes')); p.see(lambda n: APP not in n.pkg and n.text, 30, 'the share sheet'); time.sleep(1); p.shot('share'); p.home_again()
     p.see('Test film', 20, scroll=True)
     for again in (3, 2, 1, 0):  # reading the screen can take longer than this short film
         p.press(T('editor.watch'), 60, scroll=True); time.sleep(3); p.shot('clip-running')
@@ -372,7 +381,8 @@ def play(p, who, tag='', keep=False):
         if first and (keep or not tag):
             # Without a look in between: reading a moving screen can take as long as the film
             p.tap(n.x, n.y); time.sleep(2); wide = p.shot(tag + 'full-screen')
-            if wide[0] < wide[1]: time.sleep(2); wide = p.shot(tag + 'full-screen')  # caught while it was turning
+            for _ in range(3):  # caught while it was turning
+                if wide[0] < wide[1]: time.sleep(2); wide = p.shot(tag + 'full-screen')
             if wide[0] < wide[1]: raise Broken('full screen is still upright')
             # A few tomatoes at the film: a tap on it throws one
             for x in (4, 5, 6): p.tap(wide[0] * x // 10, wide[1] * 4 // 10)
@@ -400,8 +410,13 @@ def save(p, tag=''):
     p.see(T('save.share'), 2700, scroll=True)  # an emulator draws a 3D film's pictures without a graphics chip
     p.shot(tag + 'saved'); files = p.sh('ls -l /sdcard/Movies/Ververoo/'); p.say('gallery: ' + files)
     if '.mp4' not in files: raise Broken('no video in the gallery')
-    p.press(T('save.share'), scroll=True); p.see(lambda n: APP not in n.pkg and n.text, 30, 'the share sheet'); time.sleep(1); p.shot(tag + 'save-share'); p.back()
-    if not p.has(T('save.share')): p.back()
+    sheet = lambda n: APP not in n.pkg and n.text
+    for again in (1, 0):  # the page may still have been rolling under the tap
+        p.press(T('save.share'), scroll=True)
+        try: p.see(sheet, 30, 'the share sheet'); break
+        except Broken:
+            if not again: raise
+    time.sleep(1); p.shot(tag + 'save-share'); p.home_again()
 
 
 def record(p, who, tag):
