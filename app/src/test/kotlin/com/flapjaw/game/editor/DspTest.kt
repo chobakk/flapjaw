@@ -127,7 +127,7 @@ class DspTest {
             val b = f.readBytes(); Pcm.pack(f); assertArrayEquals(b, f.readBytes()); Pcm.write(f, y); Pcm.pack(f); assertArrayEquals(y, Pcm.read(f))
         }
         Pcm.write(f, ShortArray(RATE * 10)); Pcm.pack(f); assertTrue("silence costs nothing", f.length() < 200)
-        val speech = FilmLab.run("ffmpeg", "-y", "-v", "error", "-i", "app/src/test/sound/two.ogg", "-ar", "$RATE", "-ac", "1", "-f", "s16le", f.path).let { f.length() }; Pcm.pack(f); assertTrue("${f.length()} of $speech", f.length() < speech * 0.55)
+        if (FilmLab.here) { val speech = FilmLab.run("ffmpeg", "-y", "-v", "error", "-i", "app/src/test/sound/two.ogg", "-ar", "$RATE", "-ac", "1", "-f", "s16le", f.path).let { f.length() }; Pcm.pack(f); assertTrue("${f.length()} of $speech", f.length() < speech * 0.55) }
         System.getenv("PCMS")?.split(":")?.forEach { p -> val g = File(p); val n = g.length(); val t = System.nanoTime(); Pcm.pack(g); val m = System.nanoTime(); Pcm.read(g); println("com.flapjaw.kt: $p ${g.length() * 100 / n}% pack ${(m - t) / 1000000} ms read ${(System.nanoTime() - m) / 1000000} ms") }; f.delete()
     }
 }
