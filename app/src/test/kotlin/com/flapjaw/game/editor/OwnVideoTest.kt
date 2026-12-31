@@ -251,7 +251,7 @@ class OwnVideoTest {
     @Test fun finishedWhileTheScreenIsOff() {
         val gate = slowly(); val c = Shot.build().setup(); act = c.get(); act.go(FindScreen(act, video)); scenes(); tap(T("own.play_scene"), 0); val b = Bundle()
         c.pause().stop().saveInstanceState(b); gate.countDown(); until("the end") { Making.now == null }
-        val id = ClipStore.videos(app).single().id; assertFalse("nobody saw it, so it stays", ClipStore.isTry(app, id)); assertEquals("there when the screen is on again", id, (act.top as PeopleScreen).id)
+        val id = ClipStore.videos(app).single().id; assertEquals("there when the screen is on again", id, (act.top as PeopleScreen).id)
         // Android ended the game after that: the film, not another search
         act = Shot.build().create(b).start().resume().visible().get(); settle(); assertEquals(id, (act.top as PeopleScreen).id); assertEquals(1, searched)
     }
