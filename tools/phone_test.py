@@ -271,7 +271,7 @@ def video(p, path):
     p.press(T('editor.people_more'), scroll=True); time.sleep(3); p.shot('people-one-more')
     p.press(T('own.fix'), scroll=True); p.see(T('editor.edit_clip'), 30); time.sleep(2); p.shot('editor-lines')
     p.press(T('editor.play')); time.sleep(2); p.shot('editor-playing')
-    if p.has(T('editor.pause')): p.press(T('editor.pause'))
+    for n in p.find(p.nodes(), T('editor.pause')): p.tap(n.x, n.y)  # it may have ended by itself
     p.press(T('editor.add_line')); time.sleep(1); p.shot('editor-line-added')
     if p.has(lambda n: n.text == T('editor.edit_line') and n.on): p.press(T('editor.edit_line')); p.see(T('editor.done'), scroll=True); p.shot('editor-line'); p.press(T('editor.done'), scroll=True)
     p.press(T('editor.voices')); p.see(T('editor.add_voice'), scroll=True); p.shot('editor-voices')
@@ -374,7 +374,7 @@ def play(p, who, tag='', keep=False):
             n = p.see(lambda n: n.text in (T('cinema.skip'),) + after)
             if n.text == T('cinema.skip'): p.tap(n.x, n.y)
         p.see(lambda n: n.text in after, 20, 'what comes after the film'); p.shot(tag + 'credits')
-        if first and (keep or not tag): p.see(lambda n: n.text in [T('toss.tomatoes.one', 1)] + [T('toss.tomatoes', i) for i in (2, 3)], what='how many tomatoes were thrown')
+        if first and (keep or not tag): p.see(lambda n: n.text in [T('toss.tomatoes.one', 1)] + [T('toss.tomatoes', i) for i in (2, 3)], what='how many tomatoes were thrown', scroll=True)
         if first and (keep or not tag): save(p, tag)
         first = False
         if not p.has(T('premiere.next')): break
