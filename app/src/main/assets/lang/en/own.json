@@ -69,6 +69,8 @@
  "own.channel_ready": "Film is ready",
  "own.done": "Done, keep it",
  "own.kept_here": "Your film is kept here. It stays until you delete it.",
+ "own.lose_ask": "The phone is full, so your last changes can't be kept. Leave without them?",
+ "own.lose_yes": "Leave without them",
  "own.new": "New film from a video",
  "own.space": "Your films: {0}, together {1}. Free on the phone: {2}",
  "own.mb": "{0} MB",

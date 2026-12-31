@@ -360,7 +360,7 @@ object Pcm {
         if (f.length() < 8 || java.io.DataInputStream(f.inputStream()).use { it.readLong() } == PACKED) return
         val x = read(f); for (i in x.indices) x[i] = ((x[i] + 2) shr 2).coerceAtMost(8191).toShort()
         val part = File(f.path + ".part")
-        java.io.FileOutputStream(part).use { file ->
+        try { java.io.FileOutputStream(part).use { file ->
             val o = java.io.DataOutputStream(file.buffered(1 shl 16)); o.writeLong(PACKED); o.writeInt(x.size); var bits = 0L; var n = 0
             fun put(v: Int, k: Int) { bits = bits shl k or v.toLong(); n += k; while (n >= 8) { n -= 8; o.write((bits shr n).toInt()) } }
             for (from in x.indices step BLOCK) {
@@ -373,7 +373,7 @@ object Pcm {
                 if (k < 15) for (i in from until to) { val c = code(i); var q = c shr k; while (q >= 16) { put(0, 16); q -= 16 }; put(1, q + 1); if (k > 0) put(c and (1 shl k) - 1, k) }
             }
             put(0, 7); o.flush(); file.fd.sync()
-        }
+        } } catch (e: Throwable) { part.delete(); throw e }
         if (!part.renameTo(f)) throw IOException("rename ${f.name}")
     }
     /** What sample [i] would be if the ones before went on evenly. */
@@ -393,14 +393,12 @@ object Pcm {
         for (i in x.indices) x[i] = (x[i].toInt() shl 2).toShort()
         return x
     }
-    fun read(f: File): ShortArray {
-        if (f.length() >= 12) f.inputStream().channel.use { c -> val b = c.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, 0, c.size()); if (b.getLong(0) == PACKED) return unpack(b) }
-        val x = ShortArray((f.length() / 2).toInt())
-        f.inputStream().channel.use { c ->
+    fun read(f: File): ShortArray = f.inputStream().channel.use { c -> // opened once: [pack] may put another file in its place meanwhile
+        if (c.size() >= 12) c.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, 0, c.size()).let { b -> if (b.getLong(0) == PACKED) return unpack(b) }
+        val x = ShortArray((c.size() / 2).toInt())
             val b = ByteBuffer.allocate(1 shl 16).order(ByteOrder.LITTLE_ENDIAN); var i = 0
             while (i < x.size) { b.clear(); while (b.hasRemaining() && c.read(b) >= 0) { if (b.position() / 2 >= x.size - i) break }; b.flip(); val n = min(b.remaining() / 2, x.size - i); if (n == 0) break; b.asShortBuffer().get(x, i, n); i += n }
-        }
-        return x
+        x
     }
     /** How many samples (0..[max]) [heard] runs behind [sent]; 0 when they don't resemble each other. */
     fun lag(sent: ShortArray, heard: ShortArray, max: Int): Int {

@@ -12,7 +12,7 @@ import kotlin.math.sin
 class Glyph(private val kind: Int, private val color: Int, private val u: Float, private val box: Float = 24f, private val lift: Float = 1.5f) : Drawn() {
     companion object {
         const val PLAY = 0; const val PAUSE = 1; const val UNDO = 2; const val REDO = 3; const val MIC = 4; const val CAMERA = 5; const val DOOR = 6; const val KEY = 7; const val REEL = 8; const val QUESTION = 9
-        const val GEAR = 10; const val SAVE = 11; const val FULL = 12; const val SPARK = 13; const val BALLOT = 14; const val BACK = 15; const val UP = 16; const val DOWN = 17; const val CLOSE = 18; const val PLUS = 19; const val MINUS = 20; const val LINK = 21; const val STAR = 22; const val NOTE = 23; const val HUSH = 24; const val BIN = 25; const val PEN = 26
+        const val GEAR = 10; const val SAVE = 11; const val FULL = 12; const val SPARK = 13; const val BALLOT = 14; const val BACK = 15; const val UP = 16; const val DOWN = 17; const val CLOSE = 18; const val PLUS = 19; const val MINUS = 20; const val LINK = 21; const val STAR = 22; const val NOTE = 23; const val HUSH = 24; const val BIN = 25; const val PEN = 26; const val NEAR = 27; const val FAR = 28
         /** [n]-pointed, around [x], [y]. */
         fun star(x: Float, y: Float, r: Float, n: Int = 5, deep: Float = 0.48f) = Path().apply {
             for (i in 0 until 2 * n) { val a = Math.PI * i / n - Math.PI / 2; val d = if (i % 2 == 0) r else r * deep; val px = x + d * cos(a).toFloat(); val py = y + d * sin(a).toFloat(); if (i == 0) moveTo(px, py) else lineTo(px, py) }; close() }
@@ -56,6 +56,7 @@ class Glyph(private val kind: Int, private val color: Int, private val u: Float,
         STAR -> solid.addPath(star(12f, 12.8f, 11.5f))
         BIN -> { pen = 2.6f; lines.stroke(2.8f, 6f, 21.2f, 6f); lines.stroke(8.6f, 5.4f, 9.4f, 2.4f, 14.6f, 2.4f, 15.4f, 5.4f); solid.poly(4.4f, 8.8f, 19.6f, 8.8f, 18f, 22.6f, 6f, 22.6f); for (x in listOf(8.2f, 11.2f, 14.2f)) solid.slab(x, 11.4f, x + 1.6f, 20f, 0.8f) }
         PEN -> { solid.poly(1.6f, 22.4f, 3.2f, 15.6f, 8.4f, 20.8f); solid.poly(4.6f, 14.2f, 14.4f, 4.4f, 19.6f, 9.6f, 9.8f, 19.4f); solid.poly(15.8f, 3f, 18.2f, 0.8f, 23.2f, 5.8f, 21f, 8.2f) }
+        NEAR, FAR -> { pen = 3f; lines.addCircle(10f, 10f, 8.4f, Path.Direction.CW); lines.stroke(16.6f, 16.6f, 22f, 22f); lines.stroke(6f, 10f, 14f, 10f); if (kind == NEAR) lines.stroke(10f, 6f, 10f, 14f) }
         NOTE, HUSH -> {
             solid.fillType = Path.FillType.WINDING; solid.poly(7.6f, 4.2f, 21.6f, 1.2f, 21.6f, 6f, 7.6f, 9f); solid.poly(7.6f, 6f, 10.2f, 6f, 10.2f, 19.4f, 7.6f, 19.4f); solid.poly(19f, 3f, 21.6f, 3f, 21.6f, 16.6f, 19f, 16.6f)
             solid.addOval(1.6f, 15.8f, 10.2f, 22.6f, Path.Direction.CW); solid.addOval(13f, 13f, 21.6f, 19.8f, Path.Direction.CW)

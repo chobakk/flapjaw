@@ -12,7 +12,7 @@ class EditingTest {
         val (a, p) = d.addCue(0, 4500)!!; assertEquals(4500 to 6000, a.times()[2]); assertEquals(Pick(0, 2), p)
         assertEquals(4000 to 4000 + 1500, d.addCue(0, 4000)!!.first.times()[2])
         assertNull(d.addCue(0, 3500))
-        assertEquals(9700 to 10_000, d.addCue(0, 9990)!!.first.times().last())
+        assertEquals("not a sliver at the end", 9000 to 10_000, d.addCue(0, 9990)!!.first.times().last())
         assertNull(d.copy(lengthMs = 9200).addCue(0, 9100))
     }
     @Test fun movesHopOverNeighbours() {

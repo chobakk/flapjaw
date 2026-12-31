@@ -182,7 +182,7 @@ class PagesTest {
         down(); snap("45-own-people2"); act.home()
         act.go(PartScreen(act, Fake.video, Fake.info) { _, _ -> }); all().filterIsInstance<PartStrip>().first().run { peaks = FloatArray(13_600) { .5f + .5f * Math.sin(it / 40.0).toFloat() }; for (i in pics.indices) pics[i] = Fake.photo(i); snap("46-own-part") }; act.back()
         val open = OwnVideo.open; OwnVideo.open = { _, _, _ -> throw java.io.IOException() }; act.go(FindScreen(act, Fake.video)); until { all().any { (it as? TextView)?.text?.toString() == T("own.trouble") } }; snap("47-own-trouble"); act.home(); OwnVideo.open = open
-        val own = Fake.film(act, 36_000, T("own.film", 1))
+        val own = Fake.film(act, 36_000, T("own.film", 2))
         act.go(EditorScreen(act, own.id)); snap("48-own-edit", wait = 1500); tap("editor.voices"); snap("49-own-edit2"); act.back(); act.go(ClipScreen(act, own.id)); snap("50-own-clip"); act.back(); act.go(ClipsScreen(act)); snap("51-own-clips"); act.back(); act.go(ClipsScreen(act, own = true, kept = own.id)); snap("52-own-kept"); act.back()
 
         for ((id, k) in listOf(own.id to 60, "nobody" to 70)) {

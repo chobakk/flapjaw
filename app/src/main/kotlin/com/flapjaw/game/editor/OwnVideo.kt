@@ -43,7 +43,7 @@ object OwnVideo {
             val hush = raw.roles.none { it.cues.isEmpty() } && Pcm.drop(Pcm.read(File(dir, "mix.pcm")), Pcm.read(File(dir, "voice.pcm")), raw) < 10
             val d = dress(raw, title(name, ClipStore.videos(ctx).map { it.title })).copy(hush = hush)
             val sound = bed(ctx, dir, d); step(1f); runCatching { makeStill(ctx, dir, d.roles, d.offsetMs) }
-            for (n in SOUNDS) Pcm.pack(File(dir, n))
+            runCatching { for (n in SOUNDS) Pcm.pack(File(dir, n)) } // no room for it now: [tidyUp] tries again
             ClipStore.save(ctx, id, d, sound).also { done = true }
         } finally { if (!done) ClipStore.delete(ctx, id) }
     }
@@ -54,20 +54,25 @@ object OwnVideo {
     /** Writes the sound under the players' voices to a new file in the film's folder. */
     var bed: (Context, File, Draft) -> File = { ctx, dir, d -> File(dir, "bed.part").also { MediaKit.writeSound(Pcm.bed(Pcm.read(File(dir, "mix.pcm")), Pcm.read(File(dir, "voice.pcm")), d), it, ctx.cacheDir) } }
 
-    /** Saves corrections, with a new sound where they change it. Slow. */
-    fun save(ctx: Context, id: String, d: Draft): Clip {
-        val was = ClipStore.saved(ctx, id); fun sound(x: Draft) = x.strength to if (x.hush) x.roles.flatMap { it.cues }.map { it.startMs to it.endMs }.toSet() else null
-        return ClipStore.save(ctx, id, d, if (was != null && sound(was) == sound(d)) null else bed(ctx, File(ClipStore.root(ctx), id), d))
+    /** One film is saved at a time: a page and [settle] may both want to. */
+    private val saving = Any()
+    /** Saves corrections, with a new sound where they change it and it can be made here. Slow. See [ClipStore.save]. */
+    fun save(ctx: Context, id: String, d: Draft, allowed: () -> Boolean = { true }): Clip = synchronized(saving) {
+        val dir = File(ClipStore.root(ctx), id); val was = ClipStore.saved(ctx, id); fun sound(x: Draft) = x.strength to if (x.hush) x.roles.flatMap { it.cues }.map { it.startMs to it.endMs }.toSet() else null
+        try { ClipStore.save(ctx, id, d, if (was != null && sound(was) == sound(d) || !File(dir, "mix.pcm").exists()) null else bed(ctx, dir, d), allowed) }
+        catch (e: Throwable) { File(dir, "bed.part").delete(); throw e } // a full phone needs the room
     }
 
     private val SOUNDS = listOf("mix.pcm", "voice.pcm")
 
-    /** Saves edits that were left in a hurry, if the film can be played with them; null when there is nothing to do. Slow. */
-    fun settle(ctx: Context, id: String): Clip? {
-        if (!ClipStore.edited(ctx, id)) return null
-        val d = ClipStore.draft(ctx, id) ?: return null
-        return if (ClipJson.playable(d)) if (File(ClipStore.root(ctx), "$id/mix.pcm").exists()) save(ctx, id, d) else ClipStore.save(ctx, id, d, null) else null
+    /** Saves edits that were left in a hurry, if the film can be played with them, and returns the film as it is then. Leaves alone what a page or a game has open. Slow. */
+    fun settle(ctx: Context, film: String): Clip? = synchronized(saving) {
+        val id = ClipStore.latest(film); val d = ClipStore.draft(ctx, id)
+        if (d == null || !ClipStore.edited(ctx, id) || !ClipJson.playable(d) || !ClipStore.idle(id)) ClipStore.get(ctx, id)
+        else save(ctx, id, d) { ClipStore.idle(id) && ClipStore.draft(ctx, id) == d }
     }
+    /** After saving a film from inside a game: its rules go on with the film's new id. */
+    fun follow(act: MainActivity) { val s = act.session ?: return; val r = s.state.rules; val ids = r.clipIds.map { ClipStore.latest(it) }; if (ids != r.clipIds) s.setRules(r.copy(clipIds = ids)) }
     /** For a new start of the game: edits from before it was closed, and films of older versions whose sound still takes all the room. */
     fun tidyUp(ctx: Context) { thread(name = "tidy", priority = Thread.MIN_PRIORITY) { for (c in ClipStore.videos(ctx)) try {
         val dir = (settle(ctx, c.id) ?: c).dir; for (n in SOUNDS) File(dir, n).let { if (it.exists()) Pcm.pack(it) }
@@ -115,7 +120,7 @@ object OwnVideo {
     }.getOrNull().orEmpty()
 
     /** The game on this phone with exactly this film. */
-    fun play(act: MainActivity, id: String) = Game(act, Sessions.local(act).apply { setRules(Rules(rounds = 1, clipIds = listOf(id))) }, shared = true).open()
+    fun play(act: MainActivity, id: String) = Game(act, Sessions.local(act).apply { setRules(Rules(rounds = 1, clipIds = listOf(ClipStore.latest(id)))) }, shared = true).open()
 }
 
 /** What was found in a video. [uri] is [picked] or our copy of it, see [MediaKit.local]. */

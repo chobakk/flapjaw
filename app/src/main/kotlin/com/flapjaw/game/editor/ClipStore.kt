@@ -59,7 +59,17 @@ object ClipStore {
     /** The ids that edited clips had before, until the game closes. */
     private val newer = java.util.concurrent.ConcurrentHashMap<String, String>()
     /** Where the clip that had this id is now. Only for the player's own pages: in a room an id means one exact version. */
-    fun latest(id: String): String { var i = id; while (true) i = newer[i] ?: return i }
+    @Synchronized fun latest(id: String): String { var i = id; while (true) i = newer[i] ?: return i }
+
+    /** The films that pages have open for editing, once for each page. */
+    private val opened = ArrayList<String>()
+    /** A game is on, and its films must stay as they are. */
+    @Volatile var game = false
+    /** Call before reading a film for editing. Until [close] only the page itself saves it. Returns the id it has now. */
+    @Synchronized fun open(id: String) = latest(id).also { opened.add(it) }
+    @Synchronized fun close(id: String) { opened.remove(latest(id)) }
+    /** Nobody is in the middle of something with this film. */
+    @Synchronized fun idle(id: String) = !game && id !in opened
 
     /** Clips started but never saved. */
     @Synchronized fun unfinished(ctx: Context): List<String> = folders(ctx).filter { File(it, "draft.json").exists() && !File(it, "clip.json").exists() }.map { it.name }
@@ -91,12 +101,13 @@ object ClipStore {
     fun edited(ctx: Context, id: String) = File(root(ctx), "$id/draft.json").exists() && File(root(ctx), "$id/clip.json").exists()
     @Synchronized fun dropDraft(ctx: Context, id: String) { File(File(root(ctx), id), "draft.json").delete() }
 
-    /** Saves edits. [bed] is the new sound, a file in the clip's folder that gets moved; null to keep the old one. Returns the clip under its new id. */
-    fun save(ctx: Context, id: String, d: Draft, bed: File?): Clip {
+    /** Saves edits. [bed] is the new sound, a file in the clip's folder that gets moved; null to keep the old one. Fails when it is not [allowed] at the last moment. Returns the clip under its new id. */
+    fun save(ctx: Context, id: String, d: Draft, bed: File?, allowed: () -> Boolean = { true }): Clip {
         if (bed != null) RandomAccessFile(bed, "rw").use { it.fd.sync() } // can take long, and the pages wait for the lock
-        return write(ctx, id, d, bed)
+        return write(ctx, id, d, bed, allowed)
     }
-    @Synchronized private fun write(ctx: Context, id: String, d: Draft, bed: File?): Clip {
+    @Synchronized private fun write(ctx: Context, id: String, d: Draft, bed: File?, allowed: () -> Boolean): Clip {
+        if (!allowed()) throw IOException("in use")
         val dir = File(root(ctx), id); val fresh = newClipId()
         if (bed != null) {
             if (!bed.renameTo(File(dir, "bed.m4a.new"))) throw IOException("rename sound")
@@ -108,7 +119,7 @@ object ClipStore {
         File(ctx.cacheDir, "packs/$id.flap").delete()
         read.remove(dir)
         val to = File(root(ctx), fresh)
-        val now = if (dir.renameTo(to)) fresh.also { newer[id] = it } else id
+        val now = if (dir.renameTo(to)) fresh.also { newer[id] = it; java.util.Collections.replaceAll(opened, id, fresh) } else id
         return load(ctx, now) ?: throw IOException("not saved")
     }
 

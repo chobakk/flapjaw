@@ -170,6 +170,8 @@ class OwnVideoTest {
         // A crash or an empty battery while editing: nobody said good-bye
         fun changed() = ClipStore.root(act).listFiles()!!.filter { File(it, "draft.json").exists() }
         act.go(PeopleScreen(act, ClipStore.videos(act)[0].id)); settle(); rename("Crash"); ShadowLooper.idleMainLooper(KEEP_MS, TimeUnit.MILLISECONDS); assertEquals(1, changed().size); assertTrue("Aunt" in films())
+        // The whole game is gone then, with what it knew
+        ClipStore::class.java.getDeclaredField("opened").apply { isAccessible = true }.get(ClipStore).let { (it as MutableList<*>).clear() }
         act = Shot.app(); until("the edit") { "Crash" in films() && changed().isEmpty() }; assertEquals(4, films().size)
         // The home button, then the game is swept away, and the film opened from the list
         val c = ClipStore.videos(act)[0]; ClipStore.keepDraft(act, c.id, ClipStore.saved(act, c.id)!!.withRole(0) { it.copy(name = "Asleep") }); act.go(ClipScreen(act, c.id)); until("the edit") { "Asleep" in films() && has("own.play_film") }; assertEquals("the same film", 4, films().size)
@@ -178,6 +180,43 @@ class OwnVideoTest {
         // Only the player deletes, and is asked
         act.home(); tap(T("own.title")); assertTrue(act.top is ClipsScreen); assertTrue(has("own.new")); look("mine"); val gone = ClipStore.videos(act)[0]; val bin = T("editor.delete") + ", " + gone.title
         tap(bin); tap(T("app.cancel")); assertEquals(4, films().size); tap(bin); tap(T("editor.delete")); assertEquals(3, films().size); assertFalse(gone.dir!!.exists())
+    }
+
+    /** Edits left behind are saved in the background, but never under the hands of a page or a game that has the film. */
+    @Test fun nothingChangesUnderAnOpenFilm() {
+        act = Shot.app(); val c = film(act, 36_000, "Ours"); val quick = OwnVideo.bed; var gate = CountDownLatch(1); var at = CountDownLatch(1); OwnVideo.bed = { x, dir, d -> at.countDown(); gate.await(); quick(x, dir, d) }
+        fun left(n: String) = ClipStore.saved(app, ClipStore.latest(c.id))!!.let { d -> ClipStore.keepDraft(app, ClipStore.latest(c.id), d.copy(hush = !d.hush).withRole(0) { it.copy(name = n) }) }
+        left("Killed"); var end = kotlin.concurrent.thread { runCatching { OwnVideo.settle(app, c.id) } }; at.await(); act.go(PeopleScreen(act, c.id)); settle(); assertEquals("Killed", views().filterIsInstance<EditText>().first().text.toString()); rename("Mine")
+        gate.countDown(); end.join(); assertEquals(c.id, (act.top as PeopleScreen).id); assertTrue(File(c.dir, "clip.json").exists()); act.onBackPressed(); until("the first page") { act.top is HomeScreen }; assertEquals(listOf("Mine"), films()); assertFalse(File(ClipStore.videos(act)[0].dir, "bed.part").exists())
+        // A game with this film begins meanwhile
+        left("Later"); val id = ClipStore.latest(c.id); gate = CountDownLatch(1); at = CountDownLatch(1); end = kotlin.concurrent.thread { runCatching { OwnVideo.settle(app, id) } }; at.await(); OwnVideo.play(act, c.id); settle(); gate.countDown(); end.join()
+        assertEquals(listOf(id), act.session!!.state.rules.clipIds); assertNotNull(ClipStore.get(act, id)); act.home(); assertNull(act.session); assertEquals("Later", OwnVideo.settle(app, id)!!.roles[0].name); assertEquals("asked with its old id", "Later", OwnVideo.settle(app, c.id)!!.roles[0].name)
+        // Cards drawn before that still mean the same film
+        act.go(ClipsScreen(act)); settle(); left("Newest"); OwnVideo.settle(app, c.id); tap(T("editor.edit") + ", Ours"); assertTrue(act.top is PeopleScreen); act.onBackPressed(); settle()
+    }
+
+    @Test fun aFilmOfTheRunningGameIsEdited() {
+        act = Shot.app(); val c = film(act, 36_000, "Ours"); OwnVideo.play(act, c.id); settle(); act.go(PeopleScreen(act, c.id)); settle(); rename("Grandma"); tap(T("own.done")); until("the lobby") { act.top is LobbyScreen }
+        val now = ClipStore.videos(act).single(); assertNotEquals(c.id, now.id); assertEquals(listOf(now.id), act.session!!.state.rules.clipIds); assertEquals("Grandma", now.roles[0].name)
+        act.go(EditorScreen(act, now.id)); settle(); tap(T("editor.story")); views().filterIsInstance<EditText>().first().setText("New name"); tap(T("editor.save")); until("the page to use it") { act.top is PeopleScreen }; assertEquals(ClipStore.videos(act).map { it.id }, act.session!!.state.rules.clipIds); act.home()
+    }
+
+    /** No room even for the draft: said so before anything is lost, the film stays as it was, and nobody is locked in. */
+    @Test fun aFullPhone() {
+        act = Shot.app(); val c = film(act, 36_000, "Ours"); for (n in listOf("draft.json.part", "clip.json.new.part")) File(c.dir, n).mkdirs()
+        for (page in listOf({ PeopleScreen(act, c.id) }, { EditorScreen(act, c.id) })) {
+            act.go(page()); settle(); if (act.top is EditorScreen) tap(T("editor.voices")); rename("Lost"); act.onBackPressed(); until("the question") { has("own.lose_ask") }; look("full"); tap(T("app.cancel")); assertFalse(act.top is HomeScreen); assertEquals("Lost", views().filterIsInstance<EditText>().first().text.toString())
+            act.onBackPressed(); until("the question") { has("own.lose_ask") }; tap(T("own.lose_yes")); assertTrue(act.top is HomeScreen); assertEquals(listOf("Low voice"), films())
+        }
+        // Room again
+        for (n in listOf("draft.json.part", "clip.json.new.part")) File(c.dir, n).delete(); act.go(PeopleScreen(act, c.id)); settle(); rename("Kept"); act.onBackPressed(); until("the first page") { act.top is HomeScreen }; assertEquals(listOf("Kept"), films())
+    }
+
+    /** From a friend: without the sound from before, so only its windows and words can change. */
+    @Test fun aFilmFromAFriend() {
+        act = Shot.app(); val c = film(act, 36_000, "Theirs"); for (n in listOf("mix.pcm", "voice.pcm", "voices.bin")) File(c.dir, n).delete(); val sound = File(c.dir, "bed.m4a").readText()
+        act.go(ClipsScreen(act)); settle(); tap(T("editor.edit") + ", Theirs"); assertTrue(act.top is EditorScreen); tracks().performAccessibilityAction(0x7F0F0001, null); act.home(); act.go(ClipScreen(act, c.id)); until("the edit") { ClipStore.edited(act, ClipStore.latest(c.id)).not() && has("own.play_film") }
+        val now = ClipStore.videos(act).single(); assertEquals(3, now.roles[1].cues.size); assertEquals(sound, File(now.dir, "bed.m4a").readText()); assertEquals(0, beds)
     }
 
     /** Films of older versions: marked as tries, and with their sound as large as can be. */

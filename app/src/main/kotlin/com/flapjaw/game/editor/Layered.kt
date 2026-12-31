@@ -46,6 +46,9 @@ abstract class Layered(act: MainActivity) : Screen(act) {
     fun confirm(question: String, yes: String, onYes: () -> Unit) =
         sheet(panel(title(question, 28), button(yes, C.INK) { closeSheet(); onYes() }, button(T("app.cancel")) { closeSheet() }, gap = 14))
 
+    /** Goes on when the edits are [kept]; asks first when the phone is so full that they aren't. */
+    protected fun leave(kept: Boolean, go: () -> Unit) = if (kept) go() else confirm(T("own.lose_ask"), T("own.lose_yes"), go)
+
     /**
      * Runs [work] off the main thread under a progress card with a cancel button. It reports (what it is doing, 0..1), and
      * that call throws [Cancelled] once the player has had enough. [then] gets null as result when it failed.

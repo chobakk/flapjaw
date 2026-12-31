@@ -137,7 +137,7 @@ class Tracks(ctx: Context, private val edit: Editing) : Strip(ctx) {
     private var mode = 0 // 1 scrub, 2 scroll, 3 cue, 4 cue start, 5 cue end, 6 pinch, 7 undecided, 8 plus
     /** The cue under the finger, while it could still be a scroll. */
     private var under: Pick? = null
-    private var downX = 0f; private var downY = 0f; private var lastX = 0f; private var grabMs = 0; private var spread = 1f; private var moved = false
+    private var downX = 0f; private var downY = 0f; private var lastX = 0f; private var lastY = 0f; private var grabMs = 0; private var spread = 1f; private var moved = false
     private val span get() = width - side
     private fun fitScale() = (span - 2 * rim) / edit.now.lengthMs.coerceAtLeast(1)
     fun x(ms: Int) = side + rim + ms * pxPerMs - left
@@ -172,11 +172,12 @@ class Tracks(ctx: Context, private val edit: Editing) : Strip(ctx) {
             val top = trackTop(i) + nameH; val low = top + laneH
             fill.color = C.NIGHT; c.drawRect(max(a, side), top, minOf(end, w), low, fill)
             peaks?.let { wave(c, it, max(side, a), minOf(w, end), top + laneH / 2, laneH / 2 - 5 * u, 0.38f) { x -> ms(x) } }
-            d.roles[i].cues.forEachIndexed { k, q ->
+            // The chosen one last, so that its handles lie over the neighbours
+            for (k in d.roles[i].cues.indices.sortedBy { pick == Pick(i, it) }) { val q = d.roles[i].cues[k]
                 val chosen = pick == Pick(i, k); val r = RectF(x(q.startMs), top + 2 * u, x(q.endMs), low - 2 * u)
-                if (r.right < side - rim || r.left > w + rim) return@forEachIndexed
+                if (r.right < side - rim || r.left > w + rim) continue
                 if (chosen) for (g in listOf(RectF(r.left - grip, r.top, r.left + 4 * u, r.bottom), RectF(r.right - 4 * u, r.top, r.right + grip, r.bottom))) {
-                    fill.color = C.MUSTARD; c.drawRoundRect(g, 7 * u, 7 * u, fill); c.drawRoundRect(g, 7 * u, 7 * u, ink)
+                    fill.color = C.MUSTARD.alpha(0.85f); c.drawRoundRect(g, 7 * u, 7 * u, fill); c.drawRoundRect(g, 7 * u, 7 * u, ink)
                     fill.color = C.INK; val m = if (g.left < r.left) (g.left + r.left) / 2 else (r.right + g.right) / 2; for (n in -1..1 step 2) c.drawRect(m + n * 3 * u - u, g.top + 13 * u, m + n * 3 * u + u, g.bottom - 13 * u, fill)
                 }
                 fill.color = d.roles[i].color; c.drawRoundRect(r, 6 * u, 6 * u, fill)
@@ -225,16 +226,15 @@ class Tracks(ctx: Context, private val edit: Editing) : Strip(ctx) {
             MotionEvent.ACTION_MOVE -> when (mode) {
                 1 -> scrub(e.x)
                 2 -> { scrollTo(left + lastX - e.x); lastX = e.x }
-                3 -> if (abs(e.x - downX) > slop || abs(e.y - downY) > slop || moved) {
-                    moved = true; val to = trackAt(e.y).coerceIn(0, edit.now.roles.size - 1)
-                    val (d, p) = edit.now.moveCue(pick!!, snap(ms(e.x) - grabMs), to); change(d, p)
-                }
-                4 -> change(edit.now.resizeCue(pick!!, startMs = snap(ms(e.x) - grabMs)), pick!!)
-                5 -> change(edit.now.resizeCue(pick!!, endMs = snap(ms(e.x) - grabMs)), pick!!)
+                3, 4, 5 -> { lastX = e.x; lastY = e.y
+                    if (!moved && (abs(e.x - downX) > slop || mode == 3 && abs(e.y - downY) > slop)) { moved = true; postOnAnimation(pull) }
+                    if (moved) drag() }
                 6 -> if (e.pointerCount > 1) { val s = gapOf(e); zoom(s / spread, (e.getX(0) + e.getX(1)) / 2); spread = s }
-                7 -> if (abs(e.x - downX) > slop) { lastX = e.x; parent.requestDisallowInterceptTouchEvent(true); if (under == null) mode = 2 else { mode = 3; moved = true; choose(under) } }
+                7 -> if (abs(e.x - downX) > slop) { lastX = e.x; parent.requestDisallowInterceptTouchEvent(true); if (under == null) mode = 2 else { mode = 3; moved = true; lastY = e.y; choose(under); postOnAnimation(pull) } }
             }
             MotionEvent.ACTION_UP -> {
+                // Between windows close to each other the handles lie over the neighbours: only touched, it means what is below
+                if (mode in 4..5 && !moved) cueAt(trackAt(downY), downX)?.let { if (it != pick) { under = it; mode = 7 } }
                 if (mode == 8 && abs(e.y - downY) < slop && trackAt(e.y) in edit.now.roles.indices) { onPlus(trackAt(e.y)); performClick() }
                 if (mode == 7) { // a tap
                     if (under == null) scrub(e.x) else edit.now.cue(under)!!.let { if (head !in it.startMs..it.endMs) { moveHead(it.startMs, false); onScrub(head) } }
@@ -247,6 +247,17 @@ class Tracks(ctx: Context, private val edit: Editing) : Strip(ctx) {
         return true
     }
     override fun performClick(): Boolean { super.performClick(); return true }
+
+    /** The window or the handle under the finger goes where the finger is. */
+    private fun drag() { val p = pick ?: return; val t = snap(ms(lastX) - grabMs)
+        when (mode) { 3 -> edit.now.moveCue(p, t, trackAt(lastY).coerceIn(0, edit.now.roles.size - 1)).let { (d, q) -> change(d, q) }
+            4 -> change(edit.now.resizeCue(p, startMs = t), p); 5 -> change(edit.now.resizeCue(p, endMs = t), p) } }
+    /** Dragged to the edge of what is in sight, the film moves on below the finger. */
+    private val pull = object : Runnable { override fun run() {
+        if (mode !in 3..5 || !moved || !isAttachedToWindow) return
+        val was = left; if (lastX > width - rim && lastX > downX) scrollTo(left + 5 * u) else if (lastX < side + rim && lastX < downX) scrollTo(left - 5 * u)
+        if (left != was) drag(); postOnAnimation(this)
+    } }
 
     private fun choose(p: Pick?) { pick = p; onEdit(); invalidate() }
     private fun gapOf(e: MotionEvent) = max(10 * u, hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1)))

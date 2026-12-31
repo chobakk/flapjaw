@@ -43,9 +43,9 @@ class FilmSound(private val s: Layered, private val dir: () -> File, private val
 /**
  * The film with a track for each person below it, on which the windows in which they speak are added, moved, given away
  * and taken out. The plus on a track adds one at the playhead; holding a person's button while the film runs marks what they say.
- * Part of [PeopleScreen] and of [EditorScreen], which put its pieces into their pages. [rebuild] draws the page anew when people come or go.
+ * Part of [PeopleScreen] and of [EditorScreen], which put its pieces into their pages. [quiet] ends what else the page is playing; [rebuild] draws the page anew when people come or go.
  */
-class Timeline(private val s: Layered, private val edit: Editing, private val sound: FilmSound, private val clip: () -> Clip, private val rebuild: () -> Unit) {
+class Timeline(private val s: Layered, private val edit: Editing, private val sound: FilmSound, private val clip: () -> Clip, private val quiet: () -> Unit = {}, private val rebuild: () -> Unit) {
     private val act = s.act
     var pick: Pick? = null
     private var head = 0
@@ -63,21 +63,22 @@ class Timeline(private val s: Layered, private val edit: Editing, private val so
         val t = Tracks(act, edit); tracks = t; t.contentDescription = T("editor.tracks"); t.pick = pick; t.moveHead(head, true); sound.load { if (tracks === t) t.peaks = it }
         val play = icon(Glyph.PLAY, T("editor.play")) {}
         fun sign(kind: Int, words: String) { play.foreground = Glyph(kind, C.INK, act.dp(1).toFloat()); play.contentDescription = T(words) }
-        val r = Reel(film, ::follow, { holds.clear(); sign(Glyph.PLAY, "editor.play"); film.still(head); t.moveHead(head, false); sync() }); reel = r
-        run = { from, to -> sound.then { mix -> if (reel === r && film.isAttachedToWindow) { head = from; sign(Glyph.PAUSE, "editor.pause"); r.play(mix, from, to) } } }
+        val r = Reel(film, ::follow, { ended(); sign(Glyph.PLAY, "editor.play"); film.still(head); t.moveHead(head, false); sync() }); reel = r
+        run = { from, to -> quiet(); sound.then { mix -> if (reel === r && film.isAttachedToWindow) { head = from; sign(Glyph.PAUSE, "editor.pause"); r.play(mix, from, to) } } }
         play.setOnClickListener { if (r.playing) r.stop() else { choose(null); start() } }
-        t.onScrub = { r.stop(); head = it; film.still(it) }
+        t.onScrub = { r.stop(); head = it; film.still(it); t.moveHead(it, false) } // stopping puts the red line back where the film was
         t.onEdit = { if (r.playing) r.stop(); pick = t.pick; sync() }
         t.onPlus = { i -> r.stop(); val got = edit.now.addCue(i, head)
             if (got != null) { edit.set(got.first); choose(got.second) } else { toast(T("own.window_there", edit.now.roles[i].name)); choose(edit.now.roles[i].cues.indexOfFirst { head in it.startMs..it.endMs }.takeIf { it >= 0 }?.let { Pick(i, it) }) } }
         val back = if (!withUndo) null else icon(Glyph.UNDO, T("editor.undo")) { stop(); val was = edit.now; edit.undo(); if (was.people() == edit.now.people()) { choose(null) } else { pick = null; rebuild() } }; undo = back
         listOf(FrameLayout(act).apply { addView(film, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER)) },
-            row(play, back, View(act).size(0, 1, 1f), icon(Glyph.MINUS, T("editor.zoom_out")) { t.zoom(0.6f) }, icon(Glyph.PLUS, T("editor.zoom_in")) { t.zoom(1.6f) }, gap = 8),
+            row(play, back, View(act).size(0, 1, 1f), icon(Glyph.FAR, T("editor.zoom_out")) { t.zoom(0.6f) }, icon(Glyph.NEAR, T("editor.zoom_in")) { t.zoom(1.6f) }, gap = 8),
             FrameLayout(act).apply { clipChildren = false; addView(holding()); addView(chosen()) }, t).also { sync() }
     }
-    internal fun follow(ms: Int) { head = ms; mark(); tracks?.moveHead(ms, true) }
+    internal fun follow(ms: Int) { head = ms; mark(ms - LATE_MS); tracks?.moveHead(ms, true) }
     private var run: (Int, Int) -> Unit = { _, _ -> }
-    private fun start() { if (head > edit.now.lengthMs - 200) head = 0; run(head, edit.now.lengthMs) }
+    private fun start() { rewind(); run(head, edit.now.lengthMs) }
+    private fun rewind() { if (head > edit.now.lengthMs - 200) head = 0 }
     /** What the page around shows of a draft. */
     private fun Draft.people() = copy(roles = roles.map { it.copy(cues = emptyList()) })
 
@@ -88,19 +89,21 @@ class Timeline(private val s: Layered, private val edit: Editing, private val so
             setOnTouchListener { v, e -> when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> { v.parent.requestDisallowInterceptTouchEvent(true); v.buzz(); press(i) }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> release(i) }; true } } }
-        column(*(listOf(text(T("own.hold"), 16, bold = true)) + pads.chunked(if (wordy) 2 else 3).map { row(*it.toTypedArray(), gap = 8, even = true) }).toTypedArray(), pad = 0, gap = 6).also { padBox = it }
+        column(*(listOf(text(T(if (pads.isEmpty()) "editor.need_voice" else "own.hold"), 16, bold = true)) + pads.chunked(if (wordy) 2 else 3).map { row(*it.toTypedArray(), gap = 8, even = true) }).toTypedArray(), pad = 0, gap = 6).also { padBox = it }
     }
     private fun press(i: Int) {
         if (holds.isEmpty()) { edit.settle(); marked = false }
-        val on = reel?.playing == true; pick = null; tracks?.pick = null; holds[i] = if (on) maxOf(0, head - LATE_MS) else head; pads[i].isSelected = true; pads[i].isPressed = true
+        val on = reel?.playing == true; if (!on) rewind(); pick = null; tracks?.pick = null; holds[i] = if (on) maxOf(0, head - LATE_MS) else head; pads[i].isSelected = true; pads[i].isPressed = true
         if (!on) start()
     }
     private fun release(i: Int) {
-        pads[i].isPressed = false; pads[i].isSelected = false; if (i !in holds) return // the film ended first
-        mark(); holds.remove(i); if (holds.isNotEmpty()) return
+        pads.getOrNull(i)?.run { isPressed = false; isSelected = false }; if (i !in holds) return // the film ended first
+        mark(head - LATE_MS); holds.remove(i); if (holds.isNotEmpty()) return
         edit.settle(); if (!marked) s.toast(T("own.hold_more")); sync()
     }
-    private fun mark() { for ((i, from) in holds) { val to = head - LATE_MS; if (to - from >= MIN_CUE_MS) edit.now.markCue(i, from, to)?.let { edit.set(it.first, "hold"); marked = true } } }
+    /** The film stopped under the fingers. Whoever was still speaking at its end speaks up to there. */
+    private fun ended() { if (holds.isEmpty()) return; if (head > edit.now.lengthMs - 2 * LATE_MS) mark(edit.now.lengthMs); holds.clear(); edit.settle() }
+    private fun mark(to: Int) { for ((i, from) in holds) { if (to - from >= MIN_CUE_MS) edit.now.markCue(i, from, to)?.let { edit.set(it.first, "hold"); marked = true } } }
 
     // ---- one window ----
     private fun chosen(): View = with(s) {

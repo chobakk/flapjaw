@@ -43,7 +43,7 @@ class ClipsScreen(act: MainActivity, private val own: Boolean = false, private v
         val head = clipCard(c) { act.go(ClipScreen(act, c.id)) }.apply { background = null; setPadding(0, 0, 0, 0) }
         return panel(head, row(b("own.play", Glyph.MIC) { OwnVideo.play(act, c.id) }, b("editor.edit", Glyph.PEN) { editFilm(c.id) }, b("editor.delete", Glyph.BIN) { delete(c.id) }, gap = 6, even = true).sameHeight(), gap = 12)
     }
-    private fun delete(id: String) = confirm(T("editor.delete_ask"), T("editor.delete")) { ClipStore.delete(act, id); refresh() }
+    private fun delete(id: String) = confirm(T("editor.delete_ask"), T("editor.delete")) { ClipStore.delete(act, ClipStore.latest(id)); refresh() }
 
     private fun pickPack() = act.launch(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")) { i -> i?.data?.let { open(it) } }
 
@@ -64,7 +64,7 @@ fun age(ms: Long, now: Long = System.currentTimeMillis()): String {
     val n = day(now) - day(ms); return if (n <= 0) T("own.today") else if (n == 1L) T("own.yesterday") else T("own.days_ago", n)
 }
 /** The simple page for films made here, the full editor for the rest. */
-fun Screen.editFilm(id: String) = act.go(if (File(ClipStore.root(act), "$id/mix.pcm").exists()) PeopleScreen(act, id) else EditorScreen(act, id))
+fun Screen.editFilm(id: String) = act.go(if (File(ClipStore.root(act), "${ClipStore.latest(id)}/mix.pcm").exists()) PeopleScreen(act, id) else EditorScreen(act, id))
 
 /** A still, the title and a line of facts. */
 fun Screen.clipCard(c: Clip, onTap: () -> Unit): View {
@@ -79,7 +79,7 @@ class ClipScreen(act: MainActivity, private var id: String) : Layered(act) {
     override val color = C.SKY
     private var reel: Reel? = null
     /** Edits from a game that was closed all of a sudden come in now. */
-    override fun onShow() { if (ClipStore.edited(act, id) && ClipJson.playable(ClipStore.draft(act, id) ?: return)) task(T("editor.saving"), { _ -> OwnVideo.settle(act, id)!! }, stoppable = false) { c, _ -> if (c != null) refresh() } }
+    override fun onShow() { if (ClipStore.edited(act, id) && ClipJson.playable(ClipStore.draft(act, id) ?: return)) task(T("editor.saving"), { _ -> OwnVideo.settle(act, id) ?: throw IOException("gone") }, stoppable = false) { c, _ -> if (c != null) refresh() } }
 
     override fun page(): View {
         id = ClipStore.latest(id); val c = ClipStore.get(act, id) ?: return column(bar(T("editor.clips")), text(T("editor.gone")))

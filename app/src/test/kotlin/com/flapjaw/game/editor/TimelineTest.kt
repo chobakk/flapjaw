@@ -65,11 +65,14 @@ class TimelineTest {
         val was = now(); val t = tracks(); val x = t.x(cues(0)[0].first + 400); touch(t, MotionEvent.ACTION_DOWN, x, t.y(0)); for (i in 1..8) touch(t, MotionEvent.ACTION_MOVE, x, t.y(0) + 30 * i); touch(t, MotionEvent.ACTION_CANCEL, x, t.y(1)); assertEquals(was, now()); assertNull(t.pick)
     }
 
+    /** The film only goes where the test takes it. */
+    private fun line() = act.top!!.hidden<Timeline>("line").also { l -> val r = l.hidden<Reel>("reel"); val on = Reel::class.java.getDeclaredField("playing").apply { isAccessible = true }
+        Timeline::class.java.getDeclaredField("run").apply { isAccessible = true }.set(l, { _: Int, _: Int -> on.set(r, true) }) }
     @Test fun holdingMarksWhatTheySay() {
-        val line = act.top!!.hidden<Timeline>("line"); val pad = { i: Int -> named(T("own.hold_who", now().roles[i].name)).single() }
+        val line = line(); val pad = { i: Int -> named(T("own.hold_who", now().roles[i].name)).single() }
         /** The film runs up to here. */
         fun runs(to: Int) { val from = line.hidden<Int>("head"); for (ms in from..to step 40) line.follow(ms); line.follow(to) }
-        val free = cues(2)[0].second + 1500; val n = cues(2).size; head(free); touch(pad(2), MotionEvent.ACTION_DOWN); line.stop(); touch(pad(2), MotionEvent.ACTION_DOWN)
+        val free = cues(2)[0].second + 1500; val n = cues(2).size; head(free); touch(pad(2), MotionEvent.ACTION_DOWN)
         runs(free + 1000); Shot.save(act.root, "windows-holding"); runs(free + 2000); touch(pad(2), MotionEvent.ACTION_UP); settle()
         assertEquals(n + 1, cues(2).size); near(free, cues(2)[1].first); near(free + 1800, cues(2)[1].second); apart()
         // Into the next window: the two become one. And two can speak at once
@@ -77,7 +80,7 @@ class TimelineTest {
         assertEquals(mine.size, cues(0).size); near(at, cues(0)[1].first, 200); assertEquals(mine[1].second, cues(0)[1].second); near(at + 300, cues(2)[0].first); near(at + 1300, cues(2)[0].second); apart()
         tap(T("editor.undo")); assertEquals("one step for all of it", mine, cues(0)); assertEquals(n + 1, cues(2).size)
         // Only touched
-        val was = now(); touch(pad(1), MotionEvent.ACTION_DOWN); line.stop(); touch(pad(1), MotionEvent.ACTION_DOWN); touch(pad(1), MotionEvent.ACTION_UP); settle(); assertEquals(was, now()); assertEquals(T("own.hold_more"), Shot.toast(act))
+        val was = now(); touch(pad(1), MotionEvent.ACTION_DOWN); touch(pad(1), MotionEvent.ACTION_UP); settle(); assertEquals(was, now()); assertEquals(T("own.hold_more"), Shot.toast(act))
     }
 
     @Test fun givenAwayAndDeleted() {
@@ -99,6 +102,40 @@ class TimelineTest {
         tap(T("own.person_away", now().roles[3].name)); assertEquals(3, now().roles.size); val names = now().roles.map { it.name }
         tap(T("own.person_away", names[1])); assertEquals(listOf(names[0], names[2]), now().roles.map { it.name }); tap(T("editor.undo")); assertEquals(names, now().roles.map { it.name })
         repeat(3) { tap(T("own.person_add")) }; assertEquals(MAX_ROLES, now().roles.size); assertFalse(named(T("own.person_add")).last().isEnabled); Shot.save(act.root, "windows-six"); apart()
+    }
+
+    @Test fun fromTheFirstMomentToTheLast() {
+        val line = line(); val pad = { i: Int -> named(T("own.hold_who", now().roles[i].name)).single() }; fun runs(from: Int, to: Int) { for (ms in from..to step 40) line.follow(ms) }
+        /** The sound came to its end. */
+        fun over() = line.stop()
+        head(0); touch(pad(1), MotionEvent.ACTION_DOWN); assertEquals(0, line.hidden<HashMap<Int, Int>>("holds")[1]); runs(0, 1000); touch(pad(1), MotionEvent.ACTION_UP); settle(); assertEquals(0, cues(1)[0].first); over(); val was = now()
+        // Two are still speaking when the film ends under the fingers; the third stopped it by hand
+        head(34_000); touch(pad(1), MotionEvent.ACTION_DOWN); touch(pad(2), MotionEvent.ACTION_DOWN); runs(34_000, 35_960); over(); touch(pad(1), MotionEvent.ACTION_UP); touch(pad(2), MotionEvent.ACTION_UP); settle()
+        assertEquals(36_000, cues(1).last().second); assertEquals(36_000, cues(2).last().second); apart(); tap(T("editor.undo")); assertEquals(was, now())
+        // At the very end the plus gives a window one can see, and holding begins the film again
+        head(36_000); drag(20f, tracks().y(1)); assertEquals(34_500 to 36_000, cues(1).last()); tap(T("editor.undo")); head(36_000); touch(pad(0), MotionEvent.ACTION_DOWN); assertEquals(0, line.hidden<HashMap<Int, Int>>("holds")[0]); touch(pad(0), MotionEvent.ACTION_UP); apart()
+    }
+
+    /** Three and a half minutes with 60 short windows, close to each other. */
+    @Test fun aLongFilmFullOfWindows() {
+        val c = Fake.film(act, 210_000, "Long"); val many = (0 until 60).map { Cue(3000 * it + 500, 3000 * it + if (it % 2 == 0) 900 else 3300) }
+        ClipStore.keepDraft(act, c.id, ClipStore.saved(act, c.id)!!.let { d -> d.copy(roles = d.roles.map { it.copy(cues = many) }) }); act.home(); act.go(PeopleScreen(act, c.id)); settle(); val t = tracks(); val y = t.y(0)
+        assertEquals(60, cues(0).size); drag(t.x(3500 + 1000), y); assertEquals(Pick(0, 1), t.pick)
+        // The handle of the second lies over the third, which is still only a tap away; and the other way round
+        drag(t.x(6700), y); assertEquals(Pick(0, 2), t.pick); drag(t.x(6000), y); assertEquals(Pick(0, 1), t.pick); assertEquals(many, now().roles[0].cues); Shot.save(act.root, "windows-many")
+        // A finger that shakes a little on a handle changes nothing
+        touch(t, MotionEvent.ACTION_DOWN, t.x(6300) + 20, y); touch(t, MotionEvent.ACTION_MOVE, t.x(6300) + 26, y); touch(t, MotionEvent.ACTION_UP, t.x(6300) + 26, y); assertEquals(many, now().roles[0].cues)
+        // Dragged against the edge, the film moves on under the finger
+        while (now().roles[0].cues.size > 2) act.top!!.hidden<Editing>("edit").run { set(now.deleteCue(Pick(0, 2))) }; drag(t.x(4500), y); val end = cues(0)[1].second; val x0 = t.x(end) + 28; val x1 = t.width - 10f
+        touch(t, MotionEvent.ACTION_DOWN, x0, y); for (i in 1..10) touch(t, MotionEvent.ACTION_MOVE, x0 + (x1 - x0) * i / 10, y); val seen = cues(0)[1].second; settle(40); assertTrue("on from $seen to ${cues(0)[1].second}", cues(0)[1].second > seen + 1000); touch(t, MotionEvent.ACTION_UP, x1, y); settle(); val last = cues(0); settle(10); assertEquals("and stops there", last, cues(0)); apart()
+    }
+
+    /** A film from which everybody was taken out in the full editor. */
+    @Test fun nobodyAtAll() {
+        val id = (act.top as PeopleScreen).id; act.home(); val names = ClipStore.get(act, id)!!.roles.map { it.name }; ClipStore.keepDraft(act, id, ClipStore.saved(act, id)!!.copy(roles = emptyList()))
+        act.go(PeopleScreen(act, id)); settle(); Shot.save(act.root, "windows-nobody"); tap(T("own.play")); assertTrue(act.top is PeopleScreen); assertEquals(T("editor.need_voice"), Shot.toast(act))
+        act.onBackPressed(); settle(); assertTrue(act.top !is PeopleScreen); assertEquals("the film can still be played", names, ClipStore.get(act, ClipStore.latest(id))!!.roles.map { it.name })
+        act.go(PeopleScreen(act, id)); settle(); tap(T("own.person_add")); assertEquals(1, now().roles.size); tap(T("own.play")); repeat(100) { if (act.top is PeopleScreen) settle() }; assertTrue(act.top is com.flapjaw.game.ui.LobbyScreen)
     }
 
     @Test fun withTalkBack() {

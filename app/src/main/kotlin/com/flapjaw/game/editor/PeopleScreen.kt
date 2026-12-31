@@ -27,12 +27,12 @@ class PeopleScreen(act: MainActivity, id: String, private val other: (() -> Unit
     override val color = C.SKY
     override val show get() = Show(Place.DRESSING, color, calm = true)
     /** Changes with every save, see [ClipStore]. */
-    var id = ClipStore.latest(id); private set
+    var id = ClipStore.open(id); private set
     private val dir get() = File(ClipStore.root(act), this.id)
     private val edit = Editing(ClipStore.draft(act, this.id) ?: Draft())
     private var saved: Draft? = edit.now.takeIf { !ClipStore.edited(act, this.id) }
     private val sound = FilmSound(this, { dir }, ::clip)
-    private val line = Timeline(this, edit, sound, ::clip) { redraw() }
+    private val line = Timeline(this, edit, sound, ::clip, ::quiet) { redraw() }
     private val player = PcmPlayer(act)
     /** The button whose sound is playing, and what turns it back. */
     private var on: View? = null; private var off = {}
@@ -49,7 +49,7 @@ class PeopleScreen(act: MainActivity, id: String, private val other: (() -> Unit
         val d = edit.now; if (d.lengthMs == 0) return column(bar(T("own.cast")), text(T("editor.gone")))
         val pics = ArrayList<Pair<Int, ImageView>>()
         val (film, buttons, now, tracks) = line.pieces(withUndo = true)
-        val silent = d.roles.map { it.cues } == OwnVideo.turns(d.lengthMs, d.roles.size).map { it.cues }
+        val silent = d.roles.isNotEmpty() && d.roles.map { it.cues } == OwnVideo.turns(d.lengthMs, d.roles.size).map { it.cues }
         val people = d.roles.mapIndexed { i, r -> card(i, r, pics) }
         val number = panel(row(text(T("own.count"), 18, bold = true).stretch(), icon(Glyph.MINUS, T("editor.people_less")) { recount(d.roles.size - 1) }.usable(d.roles.size > 1),
             title(T.count(d.roles.size), 30), icon(Glyph.PLUS, T("editor.people_more")) { recount(d.roles.size + 1) }.usable(d.roles.size < MAX_ROLES), gap = 12), text(T("own.count_note"), 15), gap = 6)
@@ -99,7 +99,8 @@ class PeopleScreen(act: MainActivity, id: String, private val other: (() -> Unit
     }
 
     // ---- listening ----
-    private fun hush() { val was = on; on = null; line.stop(); player.stop(); if (was != null) off() }
+    private fun hush() { line.stop(); quiet() }
+    private fun quiet() { val was = on; on = null; player.stop(); if (was != null) off() }
     /** Plays what [part] makes of the film's own sound, or stops it. */
     private fun listen(b: View, start: () -> Unit, stop: () -> Unit, part: (ShortArray) -> ShortArray) {
         val again = on === b; hush(); if (again) return
@@ -134,19 +135,21 @@ class PeopleScreen(act: MainActivity, id: String, private val other: (() -> Unit
 
     /** Goes on once everything is saved. [anyway]: also when that fails or somebody has no window yet, with the changes kept as a draft. */
     private fun keepThen(anyway: Boolean = false, then: (String) -> Unit) {
-        hush(); act.hideKeyboard(); edit.settle(); val d = tidied(); keepDraft(); if (d == saved) return then(id)
-        val mute = d.roles.firstOrNull { it.cues.isEmpty() }; if (mute != null) return if (anyway) then(id) else toast(T("editor.need_lines", mute.name))
-        task(T("editor.saving"), { _ -> OwnVideo.save(act, id, d) }, stoppable = false) { c, _ -> if (c != null) { id = c.id; saved = d; edit.set(d); then(id) } else { toast(T("editor.not_saved")); if (anyway) then(id) } }
+        hush(); act.hideKeyboard(); edit.settle(); val d = tidied(); val kept = keepDraft(); if (d == saved) return then(id)
+        val why = if (d.roles.isEmpty()) T("editor.need_voice") else d.roles.firstOrNull { it.cues.isEmpty() }?.let { T("editor.need_lines", it.name) }
+        if (why != null) return if (anyway) leave(kept) { then(id) } else toast(why)
+        task(T("editor.saving"), { _ -> OwnVideo.save(act, id, d) }, stoppable = false) { c, _ -> if (c != null) { id = c.id; saved = d; edit.set(d); OwnVideo.follow(act); then(id) } else { toast(T("editor.not_saved")); if (anyway) leave(kept) { then(id) } } }
     }
     override fun backPressed(): Boolean {
         if (super.backPressed()) return true
         if (edit.now.lengthMs == 0) return false
         keepThen(true) { act.back(); act.top?.toast(T("own.kept")) }; return true
     }
-    /** What isn't saved yet goes to the disk at once, and a change that was undone goes from there. */
-    private fun keepDraft() { act.root.removeCallbacks(keeper); if (edit.now.lengthMs == 0) return
-        runCatching { if (tidied() == saved) ClipStore.dropDraft(act, id) else ClipStore.keepDraft(act, id, edit.now, sure = false) } }
+    /** What isn't saved yet goes to the disk at once, and a change that was undone goes from there. False when the phone has no room even for that. */
+    private fun keepDraft(): Boolean { act.root.removeCallbacks(keeper); return edit.now.lengthMs == 0 ||
+        runCatching { if (tidied() == saved) ClipStore.dropDraft(act, id) else ClipStore.keepDraft(act, id, edit.now, sure = false) }.isSuccess }
     override fun paused() { hush(); keepDraft() }
-    /** Mostly saved by now; not when another app's film or video pushes this page away. */
-    override fun onHide() { hush(); keepDraft(); sound.free(); val was = id; val app = act.applicationContext; if (!act.isDestroyed && ClipStore.edited(app, was)) thread(name = "draft") { runCatching { OwnVideo.settle(app, was) } } }
+    override fun onHide() { hush(); keepDraft(); sound.free() }
+    /** Mostly saved by now; not when another app's film or video pushed this page away. */
+    override fun closed() { super.closed(); val was = id; ClipStore.close(was); val app = act.applicationContext; if (!act.isDestroyed && ClipStore.edited(app, was)) thread(name = "draft") { runCatching { OwnVideo.settle(app, was) } } }
 }

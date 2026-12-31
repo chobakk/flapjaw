@@ -47,11 +47,11 @@ private fun Draft.gaps(role: Int, except: Int = -1): List<IntRange> {
 /** How long a new cue is at first. */
 const val NEW_CUE_MS = 1500
 
-/** New cue near [atMs]; null when that spot is taken or the track is full. */
+/** New cue at [atMs], or a little before where not enough is left, as at the end of the film; null when that spot is taken or the track is full. */
 fun Draft.addCue(role: Int, atMs: Int): Pair<Draft, Pick>? {
     if (roles[role].cues.size >= MAX_CUES) return null
     val g = gaps(role).firstOrNull { atMs in it && it.last - it.first >= MIN_CUE_MS } ?: return null
-    val s = minOf(atMs, g.last - MIN_CUE_MS); val c = Cue(s, minOf(s + NEW_CUE_MS, g.last))
+    val s = minOf(atMs, maxOf(g.first, g.last - if (g.last == lengthMs) NEW_CUE_MS else MIN_CUE_MS)); val c = Cue(s, minOf(s + NEW_CUE_MS, g.last))
     val d = withCues(role, roles[role].cues + c)
     return d to Pick(role, d.roles[role].cues.indexOf(c))
 }

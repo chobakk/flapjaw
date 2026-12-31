@@ -40,13 +40,13 @@ class MainActivity : Activity() {
     lateinit var prefs: Prefs
     lateinit var root: FrameLayout
     lateinit var world: World
-    var session: Session? = null
+    var session: Session? = null; set(v) { field = v; ClipStore.game = v != null }
     private val stack = ArrayList<Screen>()
     val top get() = stack.lastOrNull()
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
-        prefs = Prefs(this)
+        prefs = Prefs(this); session = null // nor is there one from before
         T.load(this, prefs.language)
         volumeControlStream = android.media.AudioManager.STREAM_MUSIC; Sfx.load(this); com.flapjaw.game.ui.Puppet.load(this); com.flapjaw.game.scenes.Stills.load(this)
         root = FrameLayout(this)

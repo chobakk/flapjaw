@@ -15,7 +15,8 @@ import com.flapjaw.game.ui.*
 import java.io.File
 
 /** Who talks when, what they are called, the story and the sound of a player-made clip. */
-class EditorScreen(act: MainActivity, private val id: String) : Layered(act) {
+class EditorScreen(act: MainActivity, film: String) : Layered(act) {
+    private val id = ClipStore.open(film)
     override val color = C.PINK
     override val show get() = Show(Place.STUDIO, color, calm = true)
     private val dir = File(ClipStore.root(act), id)
@@ -40,7 +41,7 @@ class EditorScreen(act: MainActivity, private val id: String) : Layered(act) {
         if (edit.now.lengthMs == 0) return column(bar(T("editor.clips")), text(T("editor.gone")))
         val u = icon(Glyph.UNDO, T("editor.undo")) { hush(); edit.undo(); refresh() }
         u.isEnabled = edit.canUndo; undo = u
-        val top = row(back(), title(T("editor.edit_clip"), 22).stretch(), u, button(T("editor.save"), C.INK, 20) { save { act.replace(ClipScreen(act, it)); act.top?.toast(T("editor.saved")) } }, gap = 8)
+        val top = row(back(), title(T("editor.edit_clip"), 22).stretch(), u, button(T("editor.save"), C.INK, 20) { save { act.replace(if (act.session != null) PeopleScreen(act, it) else ClipScreen(act, it)); act.top?.toast(T("editor.saved")) } }, gap = 8)
         val tabs = choice(listOf("editor.lines", "editor.voices", "editor.story", "editor.sound").map { T(it) }, tab) { hush(); edit.settle(); tab = it; refresh() }.snug()
         val page = column(top, tabs, gap = 10, pad = 16)
         fun add(v: View, gap: Int = 10) = page.addView(v, (v.layoutParams as? LinearLayout.LayoutParams ?: LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)).apply { topMargin = act.dp(gap) })
@@ -122,7 +123,7 @@ class EditorScreen(act: MainActivity, private val id: String) : Layered(act) {
 
     // ---- keeping and saving ----
     private fun tidied() = edit.now.let { e -> e.copy(title = clean(e.title, TITLE_LEN), premise = clean(e.premise, PREMISE_LEN), roles = e.roles.map { r -> r.copy(name = clean(r.name, NAME_LEN), blurb = clean(r.blurb, BLURB_LEN), cues = tidy(r.cues, e.lengthMs)) }) }
-    private fun save(then: (String) -> Unit) {
+    private fun save(failed: () -> Unit = {}, then: (String) -> Unit) {
         hush(); edit.settle(); val d = tidied()
         val (go, why) = when {
             d.roles.isEmpty() -> 1 to "editor.need_voice"
@@ -132,16 +133,19 @@ class EditorScreen(act: MainActivity, private val id: String) : Layered(act) {
             else -> -1 to ""
         }
         if (go >= 0) { tab = go; refresh(); toast(if (go == 0) T(why, d.roles.first { it.cues.isEmpty() }.name) else T(why)); return }
-        task(T("editor.saving"), { _ -> if (hasSound) OwnVideo.save(act, id, d) else ClipStore.save(act, id, d, null) }, stoppable = false) { c, _ -> if (c == null) toast(T("editor.not_saved")) else { saved = true; then(c.id) } }
+        task(T("editor.saving"), { _ -> OwnVideo.save(act, id, d) }, stoppable = false) { c, _ -> if (c == null) { toast(T("editor.not_saved")); failed() } else { saved = true; OwnVideo.follow(act); then(c.id) } }
     }
     /** What can be played is saved; the rest waits as a draft. */
     override fun backPressed(): Boolean {
         if (super.backPressed()) return true
         if (saved || edit.now.lengthMs == 0) return false
-        keep(); if (!ClipStore.edited(act, id) || !ClipJson.playable(tidied())) return false
-        save { act.back() }; return true
+        val kept = keep(); fun out() = leave(kept) { saved = true; act.back() }
+        if (kept && !ClipStore.edited(act, id)) return false
+        if (ClipJson.playable(tidied())) save(::out) { act.back() } else out(); return true
     }
-    private fun keep() { act.root.removeCallbacks(keeper); if (!saved && edit.now.lengthMs > 0) runCatching { if (edit.now == ClipStore.saved(act, id)) ClipStore.dropDraft(act, id) else ClipStore.keepDraft(act, id, edit.now, sure = false) } }
+    /** False when the phone has no room even for that. */
+    private fun keep(): Boolean { act.root.removeCallbacks(keeper); return saved || edit.now.lengthMs == 0 || runCatching { if (edit.now == ClipStore.saved(act, id)) ClipStore.dropDraft(act, id) else ClipStore.keepDraft(act, id, edit.now, sure = false) }.isSuccess }
     override fun paused() { hush(); keep() }
     override fun onHide() { hush(); keep(); sound.free() }
+    override fun closed() { super.closed(); ClipStore.close(id) }
 }
