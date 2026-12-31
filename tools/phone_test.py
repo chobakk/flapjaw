@@ -150,6 +150,17 @@ class Phone:
             if any(n.pkg == APP and n.r > n.l for n in self.nodes()): return
         raise Broken('the game did not come back')
 
+    def gone(self, want, seconds=30):
+        """Waits for the next page: read too early, the old one would pass for it."""
+        end = time.time() + seconds
+        while time.time() < end:
+            try:
+                if not self.find(self.nodes(), want): return
+            except Broken as e:
+                if 'could not be read' not in str(e): raise
+            time.sleep(0.4)
+        raise Broken('still on screen: %s' % want)
+
     def pause(self):
         """If the film hasn't ended by itself."""
         for n in self.find(self.nodes(), T('editor.pause')): self.tap(n.x, n.y)
@@ -407,7 +418,7 @@ def save(p, tag=''):
     """The finished film goes to the gallery, and can be sent on from there."""
     p.press(T('save.do'), scroll=True)
     if p.api < 29 and 'WRITE_EXTERNAL_STORAGE: granted=true' not in p.sh('dumpsys package ' + APP): p.allow()
-    p.see(T('save.share'), 2700, scroll=True)  # an emulator draws a 3D film's pictures without a graphics chip
+    p.see(T('save.share'), 2700)  # the same button, so no swiping; an emulator draws a 3D film's pictures without a graphics chip
     p.shot(tag + 'saved'); files = p.sh('ls -l /sdcard/Movies/Ververoo/'); p.say('gallery: ' + files)
     if '.mp4' not in files: raise Broken('no video in the gallery')
     sheet = lambda n: APP not in n.pkg and n.text
@@ -422,6 +433,7 @@ def save(p, tag=''):
 def record(p, who, tag):
     turn = 0
     while True:
+        p.see(lambda n: n.text in [T('gate.go', w) for w in who] + [T('premiere.go'), T('card.record.now'), T('card.record')], 40, 'the next turn or the film')
         nodes = p.nodes(); go = [w for w in who if p.find(nodes, T('gate.go', w))]
         if go: p.shot(tag + 'gate') if turn == 0 else None; p.press(T('gate.go', go[0]))
         elif p.find(nodes, T('premiere.go')): return p.say('%d parts recorded' % turn)
@@ -441,7 +453,7 @@ def record(p, who, tag):
             p.press(T('review.fx'), scroll=True); p.see(T('booth.pause')); time.sleep(5); p.loud(True, 'the booth, without a press'); p.press(T('fx.robot'), scroll=True); p.press(T('fx.giant'), scroll=True); time.sleep(2); p.loud(True, 'the booth after changing effects'); p.shot('booth')
             p.press(T('booth.mix')); p.swipe(False); p.press(T('fx.echo'), scroll=True); time.sleep(1); p.shot('booth-mix')
             p.press(T('booth.pause')); p.see(T('booth.play')); p.loud(False, 'the booth switched off'); p.press(T('booth.play')); p.see(T('booth.pause')); p.press(T('booth.done')); p.see(T('review.fx.n', 2), scroll=True); p.shot('review-with-effects')
-        p.press(T('review.send')); turn += 1; time.sleep(0.5)
+        p.press(T('review.send')); turn += 1; p.gone(T('review.send'))
 
 
 def vote(p, who, tag):
