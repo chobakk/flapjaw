@@ -17,14 +17,15 @@ object Voices {
     /**
      * What the networks make of the clip: from last time when there is something, else worked out from mix.pcm and video.mp4,
      * where the clip begins [offsetMs] in. Slow then. A film from an older version gets listened to anew.
+     * Not [big]: with the small network alone, for want of memory; two sets of the big ones at once are too much for many phones.
      */
-    fun heard(ctx: Context, dir: File, offsetMs: Int = ClipStore.offsetMs(ctx, dir), step: (Float) -> Unit): Talk {
+    fun heard(ctx: Context, dir: File, offsetMs: Int = ClipStore.offsetMs(ctx, dir), big: Boolean = Making.now == null, step: (Float) -> Unit): Talk {
         val f = File(dir, "voices.bin"); var old: Talk? = null
         if (f.exists()) try { Cast.read(f)?.let { return it }; old = Heard.read(f) } catch (e: Exception) { Log.w("flapjaw", "voices.bin", e) }
         step(0f)
         val x = toNetRate(Pcm.read(File(dir, "mix.pcm"))); val small = VoiceNet(ctx.assets.open("voices/model.bin")); val half = File(dir, "ears.bin"); val clip = File(dir, "video.mp4")
-        val h = try { Nets(ctx).use { nets -> Cast.of(small, nets, x, MediaKit.probe(clip)?.let { Frames(clip, it, offsetMs, x.size / (NET_RATE / FPS)) }, half, step) } }
-            catch (e: Cancelled) { throw e } catch (e: Throwable) { Log.w("flapjaw", "the big networks", e); old?.let { return it }; Speakers.listen(small, x, step) }
+        val h = try { if (!big) null else Nets(ctx).use { nets -> Cast.of(small, nets, x, MediaKit.probe(clip)?.let { Frames(clip, it, offsetMs, x.size / (NET_RATE / FPS)) }, half, step) } }
+            catch (e: Cancelled) { throw e } catch (e: Throwable) { Log.w("flapjaw", "the big networks", e); null } ?: old?.let { return it } ?: Speakers.listen(small, x, step)
         val part = File(dir, "voices.part"); h.write(part); if (!part.renameTo(f)) throw IOException("rename"); half.delete()
         return h
     }

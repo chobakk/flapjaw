@@ -59,8 +59,8 @@ class VoiceToolsTest {
         tap("Merge", 0); all("Voice 1").last { it is android.widget.Button }.performClick(); settle(); assertEquals(listOf("Voice 1"), names()); assertEquals(d.roles.sumOf { r -> r.cues.sumOf { it.endMs - it.startMs } }, now().roles[0].cues.sumOf { it.endMs - it.startMs })
         tap("Undo"); assertEquals(d, now()); tap("Undo"); assertEquals(old.roles, now().roles)
         assertFalse("nothing to merge with", all("Merge").single().isEnabled)
-        // The pretend loudspeaker is done in no time, so look at once
-        fun listen() { all("Listen").single().performClick(); for (i in 0 until 1000) { ShadowLooper.idleMainLooper(); if (all("Stop").isNotEmpty()) return; Thread.sleep(2) }; fail("nothing plays") }
+        // The pretend loudspeaker is done in no time, so look at once, and ask again if it was done before that
+        fun listen() { for (i in 0 until 1000) { if (i % 100 == 0) all("Listen").singleOrNull()?.performClick(); ShadowLooper.idleMainLooper(); if (all("Stop").isNotEmpty()) return; Thread.sleep(2) }; fail("nothing plays") }
         listen(); all("Stop").single().performClick(); assertEquals(1, all("Listen").size); listen(); tap("Lines"); tap("Voices"); assertEquals(1, all("Listen").size)
         // One line to a voice that isn't there yet
         tap("Lines"); val t = views().filterIsInstance<Tracks>().single(); t.pick = Pick(0, 0); t.onEdit(); tap(T("own.window_give")); shot("line_sheet"); check("line sheet"); tap(T("own.person_add")); assertEquals(listOf(0, 1), now().roles.map { it.cues.size })

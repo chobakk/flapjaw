@@ -8,6 +8,7 @@ import com.flapjaw.game.model.Clip
 import com.flapjaw.game.model.ClipKind
 import com.flapjaw.game.model.micOpen
 import java.io.File
+import java.lang.ref.SoftReference
 
 /**
  * The film's own voices, heard before anybody dubs it and afterwards in roles nobody recorded. A drawn film has a file for each role
@@ -15,12 +16,17 @@ import java.io.File
  */
 object Talk {
     private val FADE = 1f / msToSamples(20)
+    /** The voices of the last film: the wave needs them first, then the sound, and an old phone takes seconds for each. */
+    private val last = HashMap<String, SoftReference<ShortArray>>(); private var film = ""
 
     /** What [role] says in a drawn film in the app's language, clip.lengthMs long and silent outside the role's lines. Null when there is nothing, or when films shall not talk. */
     fun voice(act: Context, clip: Clip, role: Int): ShortArray? {
         if (clip.kind != ClipKind.DRAWN || !Prefs(act).talk) return null
         val dir = "talk/${if (T.code == "fa") "fa" else "en"}/${clip.id}"; val name = act.assets.list(dir).orEmpty().firstOrNull { it.substringBefore('.') == "$role" } ?: return null
+        synchronized(last) { if (film != dir) { last.clear(); film = dir }; last[name]?.get() }?.let { return it.clone() }
         return MediaSound.load(clip.lengthMs) { ex -> act.assets.openFd("$dir/$name").use { ex.setDataSource(it.fileDescriptor, it.startOffset, it.length) } }?.copyOf(msToSamples(clip.lengthMs))
+            // With no sound at all between the lines, Loudness would take the soft ends of words for the room: they'd be turned down, and missing in the wave
+            ?.also { v -> for (i in v.indices) if (v[i].toInt() == 0) v[i] = if (i and 1 == 0) 1 else -1; synchronized(last) { if (film == dir) last[name] = SoftReference(v.clone()) } }
     }
     /** The same, mumbled where there is no voice. */
     fun orMumble(act: Context, clip: Clip, role: Int): ShortArray = voice(act, clip, role) ?: Mumble.voice(clip.roles[role], clip.lengthMs, role + 1)

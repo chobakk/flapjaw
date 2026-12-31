@@ -52,7 +52,7 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
     /** The ids of the films made here. */
     private val made = HashMap<IntRange, String>()
 
-    override fun keep(b: Bundle) = b.putString("video", picked.toString())
+    override fun keep(b: Bundle) { b.putString("video", picked.toString()); if (step == Step.MAKE) b.putStringArray("had", ClipStore.videos(act).map { it.id }.toTypedArray()) }
     /** Also back from choosing a part by hand, which ended the search. */
     override fun onShow() = if (Making.now != null) attend() else if (step == Step.MAKE) toScenes() else if (step == Step.LOOK && !busy) look() else Unit
 
@@ -133,7 +133,10 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
     private fun attend() {
         turn++; busy = false; step = Step.MAKE; Making.watcher = watcher; refresh(); Making.now?.let(watcher::far)
     }
+    /** The film being made is from another video; this one has its turn after that. */
+    private val second get() = Making.now?.let { it.picked != picked } == true
     private val watcher = object : Making.Watcher {
+        override val here get() = act.front
         override fun far(j: Making.Job) { val k = (0..3).last { j.far >= OwnVideo.STEPS[it] }; show(k, (j.far - OwnVideo.STEPS[k]) / (OwnVideo.STEPS[k + 1] - OwnVideo.STEPS[k])) }
         override fun made(j: Making.Job, c: Clip) {
             step = if (scenes.isEmpty()) Step.LOOK else Step.SCENES; if (j.picked == picked) made[j.part] = c.id; act.go(people(c.id)); Sfx.play(Sfx.Kind.FANFARE)
@@ -157,7 +160,7 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
     override fun page(): View { frames = emptyList(); window = null; list = null; note = null; hand = null; enough = null
         return when (step) { Step.LOOK, Step.MAKE -> working(); Step.SCENES -> choose(); Step.TROUBLE -> sorry() } }
 
-    private fun patience() = if (step == Step.MAKE) MakingService.left(Making.now) + " " + T("own.wait2") else T("own.wait")
+    private fun patience() = if (step == Step.MAKE) MakingService.left(Making.now) + " " + T(if (second) "own.first" else "own.wait2") else T("own.wait")
 
     private fun working(): View {
         val making = step == Step.MAKE
@@ -168,7 +171,7 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
         if (!making) turnPage()
         // Large text on a small phone: what is being done matters more than the picture
         val room = act.resources.configuration.run { screenHeightDp / fontScale > 420 }
-        val wait = text(patience(), 16, bold = true); note = wait; val cancel = button(T("app.cancel"), sp = 20) { if (making) { Making.stop(act); toScenes() } else if (scenes.isNotEmpty()) act.onBackPressed() else act.back() }
+        val wait = text(patience(), 16, bold = true); note = wait; val cancel = button(T("app.cancel"), sp = 20) { if (making && !second) { Making.stop(act); toScenes() } else if (scenes.isNotEmpty()) act.onBackPressed() else act.back() }
         val ways = if (making) null else {
             val now = button(T("own.enough"), C.MUSTARD, 18) {}; now.setOnClickListener { Scout.hurry = true; now.isEnabled = false; now.text = T("own.enough_wait") }
             hand = button(T("own.part"), sp = 18) { byHand() }.apply { visibility = View.GONE }; enough = now.apply { visibility = View.GONE }; choices(); column(now, hand!!, pad = 0, gap = 8)
@@ -234,7 +237,7 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
     override fun paused() { away = true; Making.now?.away = true; closeSheet() }
     override fun onHide() { if (Making.watcher === watcher) Making.watcher = null; closeSheet() }
     override fun closed() {
-        super.closed(); stop(); stills = emptyArray(); uri?.let { if (it != picked && OwnVideo.last(act)?.uri != it) File(it.path!!).delete() } // only our copy, see MediaKit.local
+        super.closed(); stop(); stills = emptyArray(); uri?.let { if (it != picked && OwnVideo.last(act)?.uri != it && Making.now?.uri != it) File(it.path!!).delete() } // only our copy, see MediaKit.local
     }
 
     private companion object {

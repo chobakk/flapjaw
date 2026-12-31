@@ -201,7 +201,7 @@ class RecordScreen(g: Game) : GameScreen(g) {
                 guide(c, -1) { pcm -> if (run != job || !g.front) return@guide
                     val start = SystemClock.uptimeMillis(); if (pcm != null) player.play(pcm) { over() }
                     stage.run(focus, { i, t -> mouth(c, i, t) }) { val t = if (pcm != null) player.positionMs else (SystemClock.uptimeMillis() - start).toInt().also { if (it >= c.lengthMs) stage.post { over() } }; say(minOf(t, c.lengthMs)); t } } }
-            Step.COUNT -> {
+            Step.COUNT -> { if (headphones()) guide(c, focus) {} // for whoever didn't come from the card, where it is made
                 Focus.take(act, recorder, true) {} // now already, so that music has faded out when the recording starts; quiet() lets go
                 val n = Poster(act, T.count(3), 170, center = true).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE }
                 val ring = Leader(act); picture.addView(ring, FrameLayout.LayoutParams(-1, -1)); picture.addView(n, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER)); val run = job

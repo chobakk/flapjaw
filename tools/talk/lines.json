@@ -8,7 +8,7 @@
  {"role": "dad", "voice": [16, -3, 0.9], "lines": [
   ["به جون بچه‌ها، سیرِ سیرم!", "be june bachchehâ, sire sIram!", "On my honour, not one more grain!"],
   ["داشتم نمک برمی‌داشتم!", "dÂshtam namak bar mIdâshtam!", "I just want the salt!"],
-  ["پولش با من!", "pUlesh bâ man!", "I bought the rice!"],
+  ["پولشو من دادم!", "pUlesho man dÂdam!", "I bought the rice!"],
   ["بفرما، نوشِ جون!", "befarmâ, nushe jun!", "Please, have the last piece."]]},
  {"role": "teen", "voice": [13, 0, 1.0], "lines": [
   ["من که ته‌دیگ دوست ندارم.", "man ke tahdig dust nadâram.", "Crispy rice? I hate the stuff."],
@@ -152,7 +152,7 @@
 "berg": [
  {"role": "captain", "voice": [26, 1, 0.98], "lines": [
   ["آهای یخ! برو کنار، من ناخدام!", "âhây yakh! boro kenâr, man nâkhodâm!", "You there, ice! Move! I'm the captain!"],
-  ["قانونِ یک: راه مالِ ناخداست!", "ghânune yek: râh mâle nâkhodâst!", "Rule number one: captains go first!"],
+  ["قانونِ اول: راه مالِ ناخداست!", "ghânune avval: râh mâle nâkhodâst!", "Rule number one: captains go first!"],
   ["کشتیمو له کردی!", "kashtImo leh kardi!", "Look what you did to my ship!"],
   ["ببخشید، من می‌رم کنار.", "bebakhshid, man mIram kenâr.", "So sorry. I'll just go around."]]},
  {"role": "berg", "voice": [27, -7, 0.78], "lines": [

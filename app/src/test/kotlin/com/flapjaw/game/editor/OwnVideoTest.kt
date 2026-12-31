@@ -244,6 +244,60 @@ class OwnVideoTest {
         f.writeText("junk"); Making.resume(app); assertNull(Making.now); assertFalse(f.exists())
     }
 
+    /** Lets the film being made wait until the gate opens. */
+    private fun slowly() = CountDownLatch(1).also { gate -> val make = OwnVideo.make; OwnVideo.make = { a, u, i, p, n, step -> step(0.3f); gate.await(); make(a, u, i, p, n, step) } }
+    private fun failed() = app.getSystemService(android.app.NotificationManager::class.java)!!.activeNotifications.any { it.notification.extras.getCharSequence("android.title").toString() == T("own.trouble") }
+
+    @Test fun finishedWhileTheScreenIsOff() {
+        val gate = slowly(); val c = Shot.build().setup(); act = c.get(); act.go(FindScreen(act, video)); scenes(); tap(T("own.play_scene"), 0); val b = Bundle()
+        c.pause().stop().saveInstanceState(b); gate.countDown(); until("the end") { Making.now == null }
+        val id = ClipStore.videos(app).single().id; assertFalse("nobody saw it, so it stays", ClipStore.isTry(app, id)); assertEquals("there when the screen is on again", id, (act.top as PeopleScreen).id)
+        // Android ended the game after that: the film, not another search
+        act = Shot.build().create(b).start().resume().visible().get(); settle(); assertEquals(id, (act.top as PeopleScreen).id); assertEquals(1, searched)
+    }
+    @Test fun failsWhileTheScreenIsOff() {
+        val gate = CountDownLatch(1); OwnVideo.make = { _, _, _, _, _, _ -> gate.await(); throw NoRoom() }; val c = Shot.build().setup(); act = c.get(); act.go(FindScreen(act, video)); scenes(); tap(T("own.play_scene"), 0)
+        c.pause(); Making.now!!.away = false; gate.countDown(); until("the end") { Making.now == null }; assertTrue(failed()); assertTrue(has("editor.no_room"))
+    }
+
+    @Test fun theCopyStaysAsLongAsItIsNeeded() {
+        act = Shot.app(); val copy = MediaKit.fetch(app, { ByteArray(300_000).inputStream() }) {}; val open = OwnVideo.open; OwnVideo.open = { a, u, s -> Uri.fromFile(copy) to open(a, u, s).second }
+        val search = CountDownLatch(1); OwnVideo.scenes = { _, _, _, step -> step(1, 0.2f); search.await(); step(1, 1f); found }; val gate = slowly()
+        act.go(FindScreen(act, video)); until("a way out") { has("own.part") }; tap(T("own.part")); tap(T("editor.use_part")); until("making") { Making.now != null }
+        act.onBackPressed(); settle(); assertTrue(act.top is HomeScreen); assertTrue(copy.exists()); assertEquals(Uri.fromFile(copy), Making.now!!.uri); search.countDown(); gate.countDown(); until("the end") { Making.now == null }
+    }
+
+    @Test fun theServiceIsAskedForAgain() {
+        act = Shot.app(); val gate = slowly(); act.go(FindScreen(act, video)); scenes(); tap(T("own.play_scene"), 0); while (shadowOf(app).nextStartedService != null) {}
+        act = Shot.fresh(); settle(); assertEquals(MakingService::class.java.name, shadowOf(app).nextStartedService?.component?.className); gate.countDown(); until("the end") { Making.now == null }
+        act = Shot.fresh(); settle(); assertNull("nothing to do", shadowOf(app).nextStartedService)
+    }
+
+    @Test fun aSecondVideoWaitsForTheFirst() {
+        act = Shot.app(); val gate = slowly(); val other = Uri.parse("content://other/2"); act.go(FindScreen(act, video)); scenes(); tap(T("own.play_scene"), 0); assertTrue(all(T("own.left_unknown") + " " + T("own.wait2")).isNotEmpty()); act.home()
+        act.go(FindScreen(act, other)); settle(); assertTrue(all(T("own.left_unknown") + " " + T("own.first")).isNotEmpty()); look("second"); assertEquals(bad.joinToString("\n"), 0, bad.size)
+        tap(T("app.cancel")); assertTrue(act.top is HomeScreen); assertEquals("only the second is called off", video, Making.now?.picked)
+        act.go(FindScreen(act, other)); settle(); gate.countDown(); until("the first film") { act.top is PeopleScreen }; val n = searched; act.onBackPressed(); scenes(); assertEquals("then the second has its turn", n + 1, searched)
+    }
+
+    /** [Importer] with its first steps done already, as after Android ended the game. */
+    @Test fun goesOnFromWhatIsThere() {
+        T.load(app, "en")
+        val uri = Uri.parse("content://x/1"); val says = listOf(Triple(0, 500, 4000), Triple(1, 4500, 8500)); fun dir(name: String) = File(ClipStore.root(app), name).apply { mkdirs(); File(this, "job").writeText("$uri 0 9000") }
+        fun run(name: String, tries: Int, heard: Boolean): File {
+            // A buzz that goes on under quiet voices
+            val d = dir(".new-$name"); val x = VoiceNetTest.talk; Pcm.write(File(d, "mix.pcm"), ShortArray(RATE * 9) { i -> (x[i / 3] * 800 + 12_000 * Math.sin(i * 0.31)).toInt().toShort() })
+            File(d, "video.mp4").writeText("video"); File(d, "cut").writeText("0"); File(d, "tries").writeText("$tries"); if (heard) castOf(says).write(File(d, "voices.bin"))
+            assertEquals(name, Importer.run(app, uri, Fake.info, 0, 9000) { _, _ -> }); return File(ClipStore.root(app), name)
+        }
+        run("net", 0, true).let { d -> val f = ClipStore.draft(app, "net")!!; assertTrue("a loud buzz", f.roles.size == 2 && Pcm.drop(Pcm.read(File(d, "mix.pcm")), Pcm.read(File(d, "voice.pcm")), f) < 10); assertFalse("it is all that is left, so it may be heard", f.hush); assertFalse(File(d, "voice.part").exists()); Importer.forget(d); assertFalse(File(d, "job").exists()) }
+        run("old", 3, true).let { d -> assertTrue("without the network silence is better", ClipStore.draft(app, "old")!!.hush)
+            // Ended while the film was put together: nothing is done twice
+            val was = File(d, "voice.pcm").lastModified(); assertEquals("old", Importer.run(app, uri, Fake.info, 0, 9000) { _, _ -> fail("again") }); assertEquals(was, File(d, "voice.pcm").lastModified()); assertEquals("5", File(d, "tries").readText())
+            File(d, "tries").writeText("6"); assertThrows(OutOfMemoryError::class.java) { Importer.run(app, uri, Fake.info, 0, 9000) { _, _ -> } }; assertEquals(emptyList<String>(), ClipStore.root(app).list()!!.filter { "old" in it }) }
+        run("small", 3, false).let { d -> assertTrue(File(d, "voices.bin").exists()); assertNull("the small network alone", Cast.read(File(d, "voices.bin"))) }
+    }
+
     @Test fun oldVoicesCanBeSilenced() {
         act = Shot.app(); act.go(FindScreen(act, video)); scenes(); pick(0); val box = views().filterIsInstance<android.widget.CheckBox>().single(); assertFalse(box.isChecked); box.performClick(); act.onBackPressed(); until("the scenes") { act.top is FindScreen }
         val c = ClipStore.videos(act).single(); assertTrue(ClipStore.saved(act, c.id)!!.hush); assertEquals("bed 1", File(c.dir, "bed.m4a").readText())

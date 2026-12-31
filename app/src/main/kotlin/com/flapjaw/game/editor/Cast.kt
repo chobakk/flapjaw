@@ -82,7 +82,15 @@ class Cast(val pieces: Pieces, /** The person of each piece by the ear alone. */
     override val size get() = pieces.size
 
     /** A film has at most [MAX_ROLES], so with more than that the most alike share one. */
-    override fun sort(people: Int): Pair<IntArray, Int> = told(people).let { if (people == 0 && it.second > MAX_ROLES) told(MAX_ROLES) else it }
+    override fun sort(people: Int): Pair<IntArray, Int> = told(people).let { r -> if (people > 0) r else if (r.second > MAX_ROLES) told(MAX_ROLES) else if (r.second == 1 && seen == null) told(2).takeIf { apart(it) } ?: r else r }
+    /**
+     * Whether two that the ear first took for one are two after all: both talk for a while, and it isn't sure that they are one.
+     * For two people with much alike voices, since hardly anybody brings a scene where only one talks. Tried on 56 single voices from the test scenes, one of which it parted wrongly.
+     */
+    private fun apart(r: Pair<IntArray, Int>): Boolean {
+        val (a, b) = r.first.indices.partition { r.first[it] == 0 }; val x = pieces.seconds(a); val y = pieces.seconds(b); val s = Sort(pieces)
+        return min(x, y) >= 2 && s.odds(a, b) - s.caution(x, y) < Sort.JOIN
+    }
     private fun told(people: Int): Pair<IntArray, Int> {
         if (size == 0) return IntArray(0) to 0
         if (seen == null && (people == 0 || people == ear.toSet().size)) return ear to ear.toSet().size

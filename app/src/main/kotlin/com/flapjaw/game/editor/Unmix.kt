@@ -4,7 +4,7 @@ import com.flapjaw.game.audio.RATE
 import java.io.File
 import kotlin.math.*
 
-/** Takes the speech out of a film's sound with a network made for that, BandIt v2. Needs about half a GB while it works, none of it in the Java heap. */
+/** Takes the speech out of a film's sound with a network made for that, BandIt v2. Needs about half a GB while it works, next to nothing of it in the Java heap. */
 object Unmix {
     private const val N = 2048
     private const val HOP = 512

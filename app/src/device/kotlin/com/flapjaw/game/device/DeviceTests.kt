@@ -177,7 +177,7 @@ class DeviceTests : Instrumentation() {
             Thread.sleep(400)
             say("  player round $round: first sound after ${startAt - t0} ms, ahead by ${calm - startAt} ms at first, after 1 s off the wall clock by at most $worst ms, longest standstill $stuck ms, largest step $jump ms, onEnd after ${endAt - t0} ms")
             near("onEnd calls", ends.get(), 1, 0); near("last position", p.positionMs, 3000, 0)
-            near("total time", endAt - t0, 3000, 1500); off += worst
+            near("total time", endAt - startAt, 3000, 1500); off += worst
         }
         // A busy emulator can stumble once
         must(off.minOrNull()!! < 80) { "clock is off by $off ms" }

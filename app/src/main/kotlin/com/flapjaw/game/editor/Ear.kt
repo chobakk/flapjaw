@@ -121,7 +121,7 @@ object Ear {
 }
 
 /**
- * Tells the people in [t] apart by their voices. The numbers in here were chosen on 18 free scenes with known speakers.
+ * Tells the people in [t] apart by their voices. The numbers in here were chosen on 18 free scenes and one film scene with known speakers.
  * What counts are log odds: how much likelier it is that two groups of pieces are one person than that they are two.
  */
 class Sort(val t: Pieces) {

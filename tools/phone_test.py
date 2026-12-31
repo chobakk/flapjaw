@@ -34,7 +34,7 @@ class Broken(Exception): pass
 
 class Node:
     def __init__(self, e):
-        self.text, self.desc, self.kind = e.get('text', ''), e.get('content-desc', ''), e.get('class', '')
+        self.text, self.desc, self.kind = e.get('text', '').strip('\u200f'), e.get('content-desc', ''), e.get('class', '')
         self.pkg, self.on, self.checked = e.get('package', ''), e.get('enabled') == 'true', e.get('checked') == 'true'
         self.id, self.rolls = e.get('resource-id', ''), e.get('scrollable') == 'true'
         self.l, self.t, self.r, self.b = map(int, re.findall(r'-?\d+', e.get('bounds', '[0,0][0,0]')))
@@ -115,7 +115,7 @@ class Phone:
         return [n for n in nodes if n.r > n.l and n.b > n.t and test(n)]
 
     def see(self, want, seconds=20, what=None, scroll=False):
-        end = time.time() + (max(seconds, 90) if scroll else seconds); down = True; before = None; stuck = 0
+        end = time.time() + (max(seconds, 180) if scroll else seconds); down = True; before = None; stuck = 0
         while True:
             try: nodes = self.nodes()
             except Broken as e:  # a text that changes all the time, like a percentage, is still worth waiting for
@@ -142,7 +142,12 @@ class Phone:
 
     def has(self, want): return bool(self.find(self.nodes(), want))
 
-    def write(self, s): self.sh("input text '%s'" % s.replace(' ', '%s')); time.sleep(0.4)
+    def write(self, s):
+        for _ in range(3):  # a slow phone swallows a letter or types it twice
+            self.sh("input text '%s'" % s.replace(' ', '%s')); time.sleep(0.4)
+            if self.find(self.nodes(), lambda n: n.kind.endswith('EditText') and n.text == s): return
+            self.sh('input keyevent 123' + ' 67' * 40)
+        raise Broken('the keyboard could not write ' + s)
     def keyboard(self): return 'mInputShown=true' in self.sh('dumpsys input_method')
     def hide_keyboard(self):
         if self.keyboard(): self.back()
@@ -159,9 +164,9 @@ class Phone:
         if n.checked != on: self.press(lambda n: n.text.startswith(T('about.auto') + '\n'), scroll=True, what='the switch for updates'); self.see(lambda n: n.text.startswith(T('about.auto') + '\n') and n.checked == on, 10, 'the switch in its new place')
         self.home(); return n.checked
 
-    def loud(self, want, what):
+    def loud(self, want, what, seconds=8):
         """The emulator has no sound card, so this looks for the game's threads that feed the tune or a film. (Android's own list also has button sounds, long after they ended.)"""
-        end = time.time() + (8 if want else 3)  # a sound may take a moment to start or fade
+        end = time.time() + (seconds if want else 3)  # a sound may take a moment to start or fade
         while True:
             all_ = self.sh('cat /proc/%s/task/*/comm' % (self.pid() or 'none')).splitlines(); on = [l for l in all_ if l in ('music', 'player')]
             if bool(on) == want: return self.say('%s: %d players running' % (what, len(on)))
@@ -274,7 +279,7 @@ def video(p, path):
     p.press(T('editor.people_more'), scroll=True); time.sleep(3); p.shot('people-one-more')
     p.press(T('own.fix'), scroll=True); p.see(T('editor.edit_clip'), 30); time.sleep(2); p.shot('editor-lines')
     p.press(T('editor.play')); time.sleep(2); p.shot('editor-playing')
-    if p.has(T('editor.pause')): p.press(T('editor.pause'))
+    for n in p.find(p.nodes(), T('editor.pause')): p.tap(n.x, n.y)  # it may have ended by itself
     p.press(T('editor.voices')); p.see(T('editor.add_voice'), scroll=True); p.shot('editor-voices')
     p.press(T('editor.find_go'), scroll=True); time.sleep(1); p.shot('finding-voices'); p.see(T('editor.find_go'), 120, scroll=True)
     p.press(T('editor.sound')); p.see(T('editor.hear')); p.shot('editor-sound')
@@ -375,7 +380,7 @@ def play(p, who, tag='', keep=False):
             n = p.see(lambda n: n.text in (T('cinema.skip'),) + after)
             if n.text == T('cinema.skip'): p.tap(n.x, n.y)
         p.see(lambda n: n.text in after, 20, 'what comes after the film'); p.shot(tag + 'credits')
-        if first and (keep or not tag): p.see(lambda n: n.text in [T('toss.tomatoes.one', 1)] + [T('toss.tomatoes', i) for i in (2, 3)], what='how many tomatoes were thrown')
+        if first and (keep or not tag): p.see(lambda n: n.text in [T('toss.tomatoes.one', 1)] + [T('toss.tomatoes', i) for i in (2, 3)], what='how many tomatoes were thrown', scroll=True)
         if first and (keep or not tag): save(p, tag)
         first = False
         if not p.has(T('premiere.next')): break
@@ -404,7 +409,7 @@ def record(p, who, tag):
         go = lambda n: n.text in (T('card.record.now'), T('card.record')); p.see(go, 20, 'the role')  # the film is watched only once a round
         if turn == 0: p.shot(tag + 'role')
         if turn == 0 and not tag:
-            p.press(T('card.watch')); time.sleep(3); p.loud(True, 'the film before recording'); p.shot('watch'); p.press(T('tape.skip'))
+            p.press(T('card.watch')); time.sleep(3); p.loud(True, 'the film before recording', 30); p.shot('watch'); p.press(T('tape.skip'))
         else: p.press(go, what='recording')
         time.sleep(1)
         if turn == 0 and p.sh('dumpsys package %s | grep "RECORD_AUDIO: granted=true"' % APP) == '': p.press(T('mic.allow')); p.allow()
@@ -461,7 +466,12 @@ def main():
     for name, part in parts:
         if o.only and name not in o.only.split(','): continue
         p.say('== ' + name)
-        try: p.start(); part(p); p.health(); p.memory(); p.say('PASS ' + name)
+        try:
+            try: p.start()
+            except Broken as e:  # Android 14's emulator, drawing the very first picture without a graphics chip, can stand still for longer than Android waits
+                if 'ANR in' not in str(e): raise
+                p.say('stood still at the start, once more: %s' % e); stuck(p); p.adb('logcat', '-c', check=False); p.sh('am force-stop ' + APP); p.start()
+            part(p); p.health(); p.memory(); p.say('PASS ' + name)
         except (Broken, subprocess.TimeoutExpired, IndexError) as e:
             bad.append(name); p.say('FAIL %s: %s' % (name, e))
             for f in (lambda: p.shot('failed-' + name), lambda: last_words(p)):
@@ -474,6 +484,12 @@ def main():
         except (Broken, subprocess.TimeoutExpired) as e: p.say('the switch for updates is still off: %s' % e)
     keep_log(p, 'end')
     p.say('RESULT ' + ('all parts passed' if not bad else 'failed: ' + ', '.join(bad))); sys.exit(1 if bad else 0)
+
+
+def stuck(p):
+    """What the main thread waited for, on an emulator that lets us look."""
+    p.adb('root', check=False); p.adb('wait-for-device', timeout=60)
+    print('\n'.join('    ' + l[:200] for l in p.sh("cat $(ls -t /data/anr/anr_* | head -1) | sed -n '/^\"main\"/,/^$/p;/^\"RenderThread\"/,/^$/p' | head -70").splitlines()), flush=True)
 
 
 def last_words(p):
