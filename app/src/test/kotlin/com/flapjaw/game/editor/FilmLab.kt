@@ -84,6 +84,9 @@ object FilmLab {
         @Implementation fun __constructor__() {}
         @Implementation fun setDataSource(ctx: Context, uri: Uri, h: Map<String, String>?) { reel = open(path(uri)); if (reel!!.tracks.isEmpty()) throw IOException("not media") }
         @Implementation fun setDataSource(path: String) { reel = open(path) }
+        /** A file inside the app, which ffmpeg gets as a file of its own. */
+        @Implementation fun setDataSource(fd: java.io.FileDescriptor, from: Long, n: Long) { val b = ByteArray(n.toInt()); java.io.FileInputStream(fd).channel.read(ByteBuffer.wrap(b), from)
+            val f = File(System.getProperty("java.io.tmpdir"), "reel-${b.contentHashCode()}"); if (!f.exists()) { f.writeBytes(b); f.deleteOnExit() }; reel = open(f.path) }
         @Implementation fun getTrackCount() = reel!!.tracks.size
         @Implementation fun getTrackFormat(t: Int) = MediaFormat(reel!!.tracks[t].format)
         @Implementation fun selectTrack(t: Int) { on = t; i = 0 }

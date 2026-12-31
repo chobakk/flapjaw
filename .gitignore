@@ -3,3 +3,4 @@ build/
 *.pass
 password.txt
 signing/
+__pycache__/

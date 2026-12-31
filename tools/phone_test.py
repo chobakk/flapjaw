@@ -115,7 +115,7 @@ class Phone:
         return [n for n in nodes if n.r > n.l and n.b > n.t and test(n)]
 
     def see(self, want, seconds=20, what=None, scroll=False):
-        end = time.time() + (max(seconds, 90) if scroll else seconds); down = True; before = None; stuck = 0
+        end = time.time() + (max(seconds, 180) if scroll else seconds); down = True; before = None; stuck = 0
         while True:
             try: nodes = self.nodes()
             except Broken as e:  # a text that changes all the time, like a percentage, is still worth waiting for
@@ -142,7 +142,12 @@ class Phone:
 
     def has(self, want): return bool(self.find(self.nodes(), want))
 
-    def write(self, s): self.sh("input text '%s'" % s.replace(' ', '%s')); time.sleep(0.4)
+    def write(self, s):
+        for _ in range(3):  # a slow phone swallows a letter or types it twice
+            self.sh("input text '%s'" % s.replace(' ', '%s')); time.sleep(0.4)
+            if self.find(self.nodes(), lambda n: n.kind.endswith('EditText') and n.text == s): return
+            self.sh('input keyevent 123' + ' 67' * 40)
+        raise Broken('the keyboard could not write ' + s)
     def keyboard(self): return 'mInputShown=true' in self.sh('dumpsys input_method')
     def hide_keyboard(self):
         if self.keyboard(): self.back()

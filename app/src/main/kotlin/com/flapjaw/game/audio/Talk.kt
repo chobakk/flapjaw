@@ -21,6 +21,8 @@ object Talk {
         if (clip.kind != ClipKind.DRAWN || !Prefs(act).talk) return null
         val dir = "talk/${if (T.code == "fa") "fa" else "en"}/${clip.id}"; val name = act.assets.list(dir).orEmpty().firstOrNull { it.substringBefore('.') == "$role" } ?: return null
         return MediaSound.load(clip.lengthMs) { ex -> act.assets.openFd("$dir/$name").use { ex.setDataSource(it.fileDescriptor, it.startOffset, it.length) } }?.copyOf(msToSamples(clip.lengthMs))
+            // With no sound at all between the lines, Loudness would take the soft ends of words for the room: they'd be turned down, and missing in the wave
+            ?.also { v -> for (i in v.indices) if (v[i].toInt() == 0) v[i] = if (i and 1 == 0) 1 else -1 }
     }
     /** The same, mumbled where there is no voice. */
     fun orMumble(act: Context, clip: Clip, role: Int): ShortArray = voice(act, clip, role) ?: Mumble.voice(clip.roles[role], clip.lengthMs, role + 1)
