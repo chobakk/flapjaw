@@ -58,6 +58,8 @@ class OwnVideoTest {
     private fun has(key: String, vararg a: Any) = all(T(key, *a)).isNotEmpty()
     private fun tap(s: String, i: Int = -1) { val a = all(s).filter { it.isClickable }; assertTrue("no '$s' among ${views().mapNotNull { (it as? TextView)?.text ?: it.contentDescription }}", a.isNotEmpty()); (if (i < 0) a.last() else a[i]).let { assertTrue(it.isEnabled); it.performClick() }; settle() }
     private fun until(what: String, ok: () -> Boolean) { repeat(300) { if (ok()) return settle(); Thread.sleep(30); ShadowLooper.idleMainLooper(45, TimeUnit.MILLISECONDS) }; fail("$what never came; on ${act.top}: ${views().mapNotNull { (it as? TextView)?.text }}") }
+    private fun tracks() = views().filterIsInstance<Tracks>().single()
+    private fun people() = tracks().let { t -> Tracks::class.java.getDeclaredField("edit").apply { isAccessible = true }.get(t) as Editing }.now.roles.size
     private fun scenes() = until("scenes") { has("own.play_scene") }
     private fun pick(i: Int) { tap(T("own.play_scene"), i); until("people") { act.top is PeopleScreen } }
     private val bad = ArrayList<String>()
@@ -87,7 +89,7 @@ class OwnVideoTest {
         assertTrue(act.top is LobbyScreen); act.session!!.addPlayer("Mira"); act.session!!.addPlayer("آرش"); settle(); val hush = Shot.hush()
         tap(T("lobby.start")); look("$tag-cast"); tap(T("cast.go")); val r = act.top as RecordScreen; tap(T("gate.go", act.session!!.state.player(r.part!!.playerId)!!.name)); look("$tag-role")
         tap(T("card.watch")); r.follow(0); views().filterIsInstance<StageView>().first().still(2500, r.part!!.role); look("$tag-watch"); hush.countDown(); act.home()
-        act.go(ClipsScreen(act)); look("$tag-films"); act.home()
+        act.go(ClipsScreen(act)); look("$tag-films"); act.home(); act.go(PeopleScreen(act, ClipStore.videos(act)[0].id)); settle(); tracks().performAccessibilityAction(0x7F0F0001, null); look("$tag-window"); act.home()
         OwnVideo.open = { _, _, _ -> throw NotVideo() }; act.go(FindScreen(act, video)); until("trouble") { has("own.trouble") }; look("$tag-trouble"); act.home()
         assertEquals(bad.joinToString("\n"), 0, bad.size)
     }
@@ -106,7 +108,7 @@ class OwnVideoTest {
         views().filterIsInstance<EditText>().first().setText("Grandma"); act.onBackPressed(); until("the scenes") { act.top is FindScreen }; assertEquals("Grandma", film().roles[0].name); assertEquals(0, beds); pick(1); assertEquals(1, made); assertEquals("Grandma", views().filterIsInstance<EditText>().first().text.toString())
         tap(T("own.same"), 0); tap("High voice"); tap("Undo"); tap(T("own.same"), 0); tap("High voice")
         views().filterIsInstance<EditText>().let { it[0].setText("  "); it.last().setText("The wedding") }
-        tap("Fewer people"); until("one person") { views().filterIsInstance<TalkStrip>().size == 1 }; assertEquals("the name stays", "Voice 2", views().filterIsInstance<EditText>().first().text.toString()); assertEquals(1, views().filterIsInstance<TalkStrip>().size); tap("More people"); until("two") { views().filterIsInstance<TalkStrip>().size == 2 }; assertEquals(2, views().filterIsInstance<TalkStrip>().size)
+        tap("Fewer people"); until("one person") { people() == 1 }; assertEquals("the name stays", "Voice 2", views().filterIsInstance<EditText>().first().text.toString()); assertEquals(1, people()); tap("More people"); until("two") { people() == 2 }; assertEquals(2, people())
         tap("Play now"); until("the lobby") { act.top is LobbyScreen }; val c = film(); assertEquals("The wedding", c.title); assertEquals(2, c.roles.size); assertEquals(Rules(rounds = 1, clipIds = listOf(c.id)), act.session!!.state.rules); assertTrue(ClipStore.all(act).any { it.id == c.id })
         act.session!!.addPlayer("Mira"); settle(); tap("Start"); assertEquals(listOf(c.id), act.session!!.state.films.map { it.clipId }); act.home()
     }
@@ -120,7 +122,7 @@ class OwnVideoTest {
     @Test fun nothingFoundNothingHeard() {
         OwnVideo.scenes = { _, _, _, _ -> throw OutOfMemoryError() }; OwnVideo.make = { a, _, _, p, n, _ -> film(a, p.last - p.first, OwnVideo.title(n, emptyList()), castOf(emptyList())) }
         act = Shot.app(); act.go(FindScreen(act, video)); scenes(); assertEquals("still something to choose from", 4, all("Play this scene").size); look("plain"); pick(0)
-        assertTrue(has("own.silent")); look("silent"); tap("More people"); until("three") { views().filterIsInstance<TalkStrip>().size == 3 }; assertEquals(3, views().filterIsInstance<TalkStrip>().size); tap("Play now"); until("the lobby") { act.top is LobbyScreen }; val c = ClipStore.videos(act).single(); assertTrue(c.roles.all { it.cues.isNotEmpty() }); act.home()
+        assertTrue(has("own.silent")); look("silent"); tap("More people"); until("three") { people() == 3 }; assertEquals(3, people()); tap("Play now"); until("the lobby") { act.top is LobbyScreen }; val c = ClipStore.videos(act).single(); assertTrue(c.roles.all { it.cues.isNotEmpty() }); act.home()
     }
 
     @Test fun stopsAndFails() {
@@ -145,7 +147,7 @@ class OwnVideoTest {
 
     @Test fun anotherSceneOfTheSameVideo() {
         act = Shot.app(); act.go(FindScreen(act, video)); scenes(); pick(0); tap("Play now"); until("the lobby") { act.top is LobbyScreen }
-        act.session!!.addPlayer("Mira"); act.home(); settle(); tap("Your own video"); look("more"); act.onBackPressed(); settle(); assertTrue(act.top is HomeScreen && !has("own.more")); tap("Your own video"); tap("Another scene from this video"); scenes(); assertEquals(1, searched)
+        act.session!!.addPlayer("Mira"); act.home(); settle(); tap("Your own video"); look("more"); act.onBackPressed(); settle(); assertTrue(act.top is HomeScreen); tap("Your own video"); tap("Another scene from this video"); scenes(); assertEquals(1, searched)
         // Closed by Android: from the note, not from memory
         val b = Bundle(); act.top.let { (it as FindScreen).keep(b) }; val note = OwnVideo.last(act)!!.write(); val l = Look.read(note); assertEquals(note, l.write()); assertEquals(found.map { it.talk }, l.scenes.map { it.talk }); assertEquals(video, l.picked)
         act = Shot.build().create(b).start().resume().visible().get(); scenes(); assertEquals(1, searched)
@@ -153,12 +155,37 @@ class OwnVideoTest {
         act = Shot.app(); tap("Your own video"); assertNotNull(shadowOf(act).nextStartedActivityForResult)
     }
 
-    @Test fun scenesOnlyTriedDontStay() {
-        act = Shot.app(); act.go(FindScreen(act, video)); scenes(); pick(0); act.onBackPressed(); settle(); pick(1); assertEquals(2, ClipStore.videos(act).size); assertTrue("not for ordinary games", ClipStore.all(act).none { it.dir != null })
-        views().filterIsInstance<EditText>().first().setText("Grandma"); act.onBackPressed(); until("the scenes") { act.top is FindScreen }; act.onBackPressed(); until("only the changed one") { ClipStore.videos(act).size == 1 }
-        val c = ClipStore.videos(act).single(); assertEquals("Grandma", c.roles[0].name); assertTrue(ClipStore.all(act).any { it.id == c.id })
-        // Pushed away by a video from another app: kept as a draft, not lost
-        act.go(FindScreen(act, video)); scenes(); pick(2); views().filterIsInstance<EditText>().first().setText("Uncle"); act.home(); until("the draft") { ClipStore.videos(act).any { ClipStore.draft(act, it.id)!!.roles[0].name == "Uncle" } }
+    private fun films() = ClipStore.videos(act).map { it.roles[0].name }
+    private fun rename(n: String) = views().filterIsInstance<EditText>().first().setText(n)
+
+    /** A film that was made stays, with its edits, whatever way the player goes. */
+    @Test fun filmsStay() {
+        // Back, then another scene of the same video, then out
+        act = Shot.app(); act.go(FindScreen(act, video)); scenes(); pick(0); act.onBackPressed(); settle(); assertEquals(T("own.kept"), Shot.toast(act)); pick(1); rename("Grandma"); act.onBackPressed(); until("the scenes") { act.top is FindScreen }; act.onBackPressed(); settle()
+        assertTrue(act.top is HomeScreen); assertEquals(setOf("Low voice", "Grandma"), films().toSet()); assertEquals("in every game's choice", 2, ClipStore.all(act).count { it.dir != null })
+        // Pushed away by a video from another app
+        act.go(FindScreen(act, video)); scenes(); pick(2); rename("Uncle"); act.home(); until("the edit") { "Uncle" in films() }
+        // Said so, and shown
+        act.go(FindScreen(act, video)); scenes(); pick(0); rename("Aunt"); tap(T("own.done")); until("the films") { act.top is ClipsScreen }; assertTrue(has("own.kept_here")); look("kept"); assertEquals("Aunt", films()[0]); act.onBackPressed(); assertTrue(act.top is HomeScreen)
+        // A crash or an empty battery while editing: nobody said good-bye
+        fun changed() = ClipStore.root(act).listFiles()!!.filter { File(it, "draft.json").exists() }
+        act.go(PeopleScreen(act, ClipStore.videos(act)[0].id)); settle(); rename("Crash"); ShadowLooper.idleMainLooper(KEEP_MS, TimeUnit.MILLISECONDS); assertEquals(1, changed().size); assertTrue("Aunt" in films())
+        act = Shot.app(); until("the edit") { "Crash" in films() && changed().isEmpty() }; assertEquals(4, films().size)
+        // The home button, then the game is swept away, and the film opened from the list
+        val c = ClipStore.videos(act)[0]; ClipStore.keepDraft(act, c.id, ClipStore.saved(act, c.id)!!.withRole(0) { it.copy(name = "Asleep") }); act.go(ClipScreen(act, c.id)); until("the edit") { "Asleep" in films() && has("own.play_film") }; assertEquals("the same film", 4, films().size)
+        // Undone is undone
+        act.go(PeopleScreen(act, c.id)); settle(); rename("No"); act.top!!.paused(); assertEquals(1, changed().size); tap(T("editor.undo")); act.top!!.paused(); assertEquals(0, changed().size); act.onBackPressed(); settle(); assertTrue("Asleep" in films())
+        // Only the player deletes, and is asked
+        act.home(); tap(T("own.title")); assertTrue(act.top is ClipsScreen); assertTrue(has("own.new")); look("mine"); val gone = ClipStore.videos(act)[0]; val bin = T("editor.delete") + ", " + gone.title
+        tap(bin); tap(T("app.cancel")); assertEquals(4, films().size); tap(bin); tap(T("editor.delete")); assertEquals(3, films().size); assertFalse(gone.dir!!.exists())
+    }
+
+    /** Films of older versions: marked as tries, and with their sound as large as can be. */
+    @Test fun oldFilmsStayAndShrink() {
+        val c = film(app, 36_000, "Old"); val f = File(c.dir, "mix.pcm"); File(c.dir, "try").createNewFile(); val x = ShortArray(RATE * 36) { (9000 * Math.sin(it / 50.0)).toInt().toShort() }; Pcm.write(f, x); val was = ClipStore.bytes(c)
+        act = Shot.app(); until("less of it") { ClipStore.bytes(c) < was / 2 }; assertTrue(ClipStore.all(act).any { it.id == c.id }); assertEquals(x.size, Pcm.read(f).size)
+        act.go(PeopleScreen(act, c.id)); until("the sound") { tracks().peaks != null }; assertEquals(3, people()); assertTrue(tracks().peaks!!.any { it > 0.1f })
+        assertEquals(listOf("Today", "Yesterday", "3 days ago"), listOf(0, 1, 3).map { age(System.currentTimeMillis() - it * 86_400_000L) })
     }
 
     @Test fun theFilmGoesOnWithoutItsPage() {

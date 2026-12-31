@@ -341,14 +341,60 @@ class SoundTrack(val rate: Int, lengthMs: Int, private val keep: Boolean) {
     }
 }
 
-/** Sound files the editor keeps for itself: bare 16-bit samples. shortcut: 6 MB a minute each, encode them if phones run full. */
+/** Sound files the editor keeps for itself: bare 16-bit samples while a film is being made, 6 MB a minute, and [pack]ed once it is there. */
 object Pcm {
     /** [more] adds to what is in the file. */
     fun write(f: File, x: ShortArray, more: Boolean = false) = java.io.FileOutputStream(f, more).channel.use { c ->
         val b = ByteBuffer.allocate(1 shl 16).order(ByteOrder.LITTLE_ENDIAN); var i = 0
         while (i < x.size) { b.clear(); val n = min(x.size - i, b.capacity() / 2); b.asShortBuffer().put(x, i, n); b.limit(n * 2); while (b.hasRemaining()) c.write(b); i += n }
     }
+    /** What a packed file begins with; eight bytes that no sound begins with. */
+    private const val PACKED = 0x7F80_7F80_1D5E_AA01L
+    private const val BLOCK = 4096
+    /**
+     * Makes a finished sound file smaller for good, and [read] goes on reading it. The two lowest bits go, far below what can be
+     * heard; the rest comes back exactly, so mix minus voice stays clean, which it would not with AAC. In blocks: a guess
+     * from the last samples (order 0 to 3, as in FLAC) and how far off it was, in Rice code.
+     */
+    fun pack(f: File) {
+        if (f.length() < 8 || java.io.DataInputStream(f.inputStream()).use { it.readLong() } == PACKED) return
+        val x = read(f); for (i in x.indices) x[i] = ((x[i] + 2) shr 2).coerceAtMost(8191).toShort()
+        val part = File(f.path + ".part")
+        java.io.FileOutputStream(part).use { file ->
+            val o = java.io.DataOutputStream(file.buffered(1 shl 16)); o.writeLong(PACKED); o.writeInt(x.size); var bits = 0L; var n = 0
+            fun put(v: Int, k: Int) { bits = bits shl k or v.toLong(); n += k; while (n >= 8) { n -= 8; o.write((bits shr n).toInt()) } }
+            for (from in x.indices step BLOCK) {
+                val to = min(x.size, from + BLOCK); val order = (0..3).minByOrNull { k -> var s = 0L; for (i in from until to) s += kotlin.math.abs(x[i] - guess(x, i, k)); s }!!
+                fun code(i: Int) = (x[i] - guess(x, i, order)).let { it shl 1 xor (it shr 31) }
+                var sum = 0L; for (i in from until to) sum += code(i)
+                // 15 stands for a block of silence
+                val k = if (sum == 0L) 15 else (0..14).minByOrNull { k -> var s = 0L; for (i in from until to) s += (code(i) shr k) + k; s }!!
+                put(order, 2); put(k, 4)
+                if (k < 15) for (i in from until to) { val c = code(i); var q = c shr k; while (q >= 16) { put(0, 16); q -= 16 }; put(1, q + 1); if (k > 0) put(c and (1 shl k) - 1, k) }
+            }
+            put(0, 7); o.flush(); file.fd.sync()
+        }
+        if (!part.renameTo(f)) throw IOException("rename ${f.name}")
+    }
+    /** What sample [i] would be if the ones before went on evenly. */
+    private fun guess(x: ShortArray, i: Int, order: Int): Int { if (i < order) return 0; return when (order) { 0 -> 0; 1 -> x[i - 1].toInt(); 2 -> 2 * x[i - 1] - x[i - 2]; else -> 3 * (x[i - 1] - x[i - 2]) + x[i - 3] } }
+    private fun unpack(b: ByteBuffer): ShortArray {
+        val x = ShortArray(b.getInt(8)); var at = 12; var bits = 0L; var n = 0
+        fun fill() { while (n <= 48) { bits = bits shl 8 or (if (at < b.limit()) b.get(at).toLong() and 255 else 0); at++; n += 8 } }
+        fun take(k: Int): Int { if (n < k) fill(); n -= k; return (bits shr n).toInt() and (1 shl k) - 1 }
+        for (from in x.indices step BLOCK) {
+            val order = take(2); val k = take(4)
+            for (i in from until min(x.size, from + BLOCK)) {
+                var c = 0
+                if (k < 15) { var q = 0; while (take(1) == 0) if (++q > 1 shl 20) throw IOException("broken sound"); c = q shl k or (if (k > 0) take(k) else 0) }
+                x[i] = (guess(x, i, order) + (c ushr 1 xor -(c and 1))).toShort()
+            }
+        }
+        for (i in x.indices) x[i] = (x[i].toInt() shl 2).toShort()
+        return x
+    }
     fun read(f: File): ShortArray {
+        if (f.length() >= 12) f.inputStream().channel.use { c -> val b = c.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, 0, c.size()); if (b.getLong(0) == PACKED) return unpack(b) }
         val x = ShortArray((f.length() / 2).toInt())
         f.inputStream().channel.use { c ->
             val b = ByteBuffer.allocate(1 shl 16).order(ByteOrder.LITTLE_ENDIAN); var i = 0

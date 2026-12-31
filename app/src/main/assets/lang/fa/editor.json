@@ -59,14 +59,9 @@
  "editor.voices": "صداها",
  "editor.story": "داستان",
  "editor.sound": "صدا",
- "editor.sound_loading": "صدا هنوز آماده نیست. کمی بعد دوباره امتحان کنید.",
  "editor.tracks": "حرف‌های هر صدا در طول زمان. حرف را بکشید تا جابه‌جا شود؛ دو سرش را بکشید تا کوتاه و بلند شود.",
  "editor.zoom_in": "بزرگ‌تر",
  "editor.zoom_out": "کوچک‌تر",
- "editor.add_line": "حرف تازه",
- "editor.edit_line": "ویرایش حرف",
- "editor.delete_line": "حذف حرف",
- "editor.no_space": "اینجا یک حرف هست. اول به یک جای خالی بروید.",
  "editor.who": "کی می‌گوید؟",
  "editor.hint_label": "راهنمایی برای بازیکن",
  "editor.hint": "دلخواه، مثلاً: پچ‌پچ عصبانی",
@@ -116,6 +111,5 @@
  "editor.merge_with": "{0} همان کدام صداست؟",
  "editor.split": "جدا کن",
  "editor.split_done": "چند حرف به {0} رفت. به هر دو گوش کنید.",
- "editor.split_not": "بازی اینجا فقط صدای یک نفر را می‌شنود.",
- "editor.new_voice": "صدای تازه"
+ "editor.split_not": "بازی اینجا فقط صدای یک نفر را می‌شنود."
 }

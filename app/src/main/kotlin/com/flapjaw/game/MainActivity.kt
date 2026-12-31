@@ -54,7 +54,7 @@ class MainActivity : Activity() {
         setContentView(FrameLayout(this).apply { world.view?.let { addView(it, FrameLayout.LayoutParams(-1, -1)) }; addView(root, FrameLayout.LayoutParams(-1, -1)) })
         size = resources.configuration.run { fontScale * densityDpi }
         Updater.recall(this); Shop.recall(this)
-        Making.resume(this); if (b == null && Making.now == null) OwnVideo.forget(this)
+        Making.resume(this); if (b == null && Making.now == null) { OwnVideo.forget(this); OwnVideo.tidyUp(applicationContext) }
         Making.news = { if (front) top?.toast(T(if (it != null) "own.ready" else "own.trouble")) }
         go(HomeScreen(this))
         b?.getString("film")?.let { go(PeopleScreen(this, it)) } ?: b?.getString("video")?.let { go(FindScreen(this, Uri.parse(it))) }
@@ -154,7 +154,7 @@ class MainActivity : Activity() {
     private fun made(id: String) {
         MakingService.seen(this); if (session != null) { top?.toast(T(if (id.isEmpty()) "own.goes_on" else "own.kept")); return }
         val now = Making.now; val find = stack.lastOrNull { it is FindScreen }
-        if (id.isEmpty()) { if (now != null && find == null) go(FindScreen(this, now.picked)) } else if ((top as? PeopleScreen)?.id != id && ClipStore.get(this, id) != null) { home(); go(PeopleScreen(this, id)) }
+        if (id.isEmpty()) { if (now != null && find == null) go(FindScreen(this, now.picked)) } else if ((top as? PeopleScreen)?.id != ClipStore.latest(id)) { home(); go(if (ClipStore.get(this, ClipStore.latest(id)) != null) PeopleScreen(this, id) else ClipsScreen(this, own = true)) }
     }
 
     /** A film file opened from another app, like a chat, or a video shared from the gallery. */

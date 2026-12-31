@@ -127,9 +127,10 @@ class Reel(private val stage: StageView, private val onTick: (Int) -> Unit, priv
     private val player = PcmPlayer(stage.context); private var from = 0
     var playing = false; private set
     /** [pcm] is the sound of the whole clip. */
-    fun play(pcm: ShortArray, fromMs: Int) {
+    fun play(pcm: ShortArray, fromMs: Int, toMs: Int = samplesToMs(pcm.size)) {
         stop(); from = fromMs; playing = true
-        player.play(if (fromMs == 0) pcm else pcm.copyOfRange(msToSamples(fromMs).coerceAtMost(pcm.size), pcm.size)) { if (playing) stop() }
+        val to = if (toMs >= samplesToMs(pcm.size)) pcm.size else msToSamples(toMs)
+        player.play(if (fromMs == 0 && to == pcm.size) pcm else pcm.copyOfRange(msToSamples(fromMs).coerceAtMost(to), to)) { if (playing) stop() }
         stage.run { from + player.positionMs }; stage.postOnAnimation(tick)
     }
     fun stop() { if (!playing) return; playing = false; player.stop(); stage.halt(); onStop() }

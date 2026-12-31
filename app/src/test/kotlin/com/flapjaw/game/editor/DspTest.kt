@@ -118,4 +118,16 @@ class DspTest {
         assertEquals(0, Pcm.lag(a, ShortArray(14000) { rnd.nextInt(5000).toShort() }, 4096)); assertEquals(0, Pcm.lag(a, ShortArray(0), 4096))
     }
     @Test fun soundFilesComeBackWhole() { val f = File.createTempFile("pcm", "pcm"); val x = ShortArray(100_001) { (it * 7).toShort() }; Pcm.write(f, x); assertArrayEquals(x, Pcm.read(f)); f.delete() }
+    /** Packed files take the sound of old and new films alike, come back within what nobody can hear, and don't get worse each time. */
+    @Test fun packedSoundFiles() {
+        val f = File.createTempFile("pcm", "pcm"); val rnd = java.util.Random(4)
+        val hard = ShortArray(20_000) { i -> when (i / 5000) { 0 -> if (i % 2 == 0) 32767 else -32768; 1 -> rnd.nextInt(65536) - 32768; 2 -> 0; else -> (20_000 * Math.sin(i / 40.0) * Math.sin(i / 3000.0)).toInt() }.toShort() }
+        for (x in listOf(hard, ShortArray(0), ShortArray(3) { 9 }, ShortArray(9000), hard.copyOf(4097))) {
+            Pcm.write(f, x); Pcm.pack(f); val y = Pcm.read(f); assertEquals(x.size, y.size); for (i in x.indices) assertTrue("$i: ${x[i]} ${y[i]}", Math.abs(x[i] - y[i]) <= 3)
+            val b = f.readBytes(); Pcm.pack(f); assertArrayEquals(b, f.readBytes()); Pcm.write(f, y); Pcm.pack(f); assertArrayEquals(y, Pcm.read(f))
+        }
+        Pcm.write(f, ShortArray(RATE * 10)); Pcm.pack(f); assertTrue("silence costs nothing", f.length() < 200)
+        val speech = FilmLab.run("ffmpeg", "-y", "-v", "error", "-i", "app/src/test/sound/two.ogg", "-ar", "$RATE", "-ac", "1", "-f", "s16le", f.path).let { f.length() }; Pcm.pack(f); assertTrue("${f.length()} of $speech", f.length() < speech * 0.55)
+        System.getenv("PCMS")?.split(":")?.forEach { p -> val g = File(p); val n = g.length(); val t = System.nanoTime(); Pcm.pack(g); val m = System.nanoTime(); Pcm.read(g); println("com.flapjaw.kt: $p ${g.length() * 100 / n}% pack ${(m - t) / 1000000} ms read ${(System.nanoTime() - m) / 1000000} ms") }; f.delete()
+    }
 }

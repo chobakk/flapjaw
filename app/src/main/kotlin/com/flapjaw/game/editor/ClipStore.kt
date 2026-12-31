@@ -31,8 +31,10 @@ const val MAX_PACK_BYTES = MAX_VIDEO_BYTES + MAX_BED_BYTES + (1L shl 20)
  * mixes two versions, and a clip that arrives with an id we already have never replaces anything.
  *
  * Besides clip.json, video.mp4 and bed.m4a a folder may hold draft.json (edits not saved yet; a folder with only that is
- * a clip still being made), mix.pcm and voice.pcm (the sound before and the voices found in it), voices.bin (see [Heard];
- * these three only on the maker's phone), talk.m4a (the sound before, as it travels; see audio/Talk), still.jpg and try (see [isTry]).
+ * a clip still being made), mix.pcm and voice.pcm (the sound before and the voices found in it, see [Pcm.pack]), voices.bin (see [Heard];
+ * these three only on the maker's phone), talk.m4a (the sound before, as it travels; see audio/Talk) and still.jpg.
+ *
+ * A clip goes only when the player deletes it.
  */
 object ClipStore {
     private val packed = listOf("clip.json", "video.mp4", "bed.m4a")
@@ -45,11 +47,19 @@ object ClipStore {
     fun root(ctx: Context) = File(ctx.filesDir, "clips").apply { mkdirs() }
 
     /** What a game can choose from. */
-    fun all(ctx: Context): List<Clip> = SceneBook.scenes.map { it.clip } + videos(ctx).filter { !isTry(ctx, it.id) }
+    fun all(ctx: Context): List<Clip> = SceneBook.scenes.map { it.clip } + videos(ctx)
     fun get(ctx: Context, id: String): Clip? = SceneBook.scenes.firstOrNull { it.clip.id == id }?.clip ?: load(ctx, id)
 
-    /** Player-made clips, newest first. */
-    @Synchronized fun videos(ctx: Context): List<Clip> = folders(ctx).sortedByDescending { it.lastModified() }.mapNotNull { load(ctx, it.name) }
+    /** Player-made clips, the last one saved first. */
+    @Synchronized fun videos(ctx: Context): List<Clip> = folders(ctx).mapNotNull { load(ctx, it.name) }.sortedByDescending { savedAt(it) }
+    fun savedAt(c: Clip) = File(c.dir, "clip.json").lastModified()
+    /** What a clip takes on the phone. */
+    fun bytes(c: Clip) = c.dir?.listFiles().orEmpty().sumOf { it.length() }
+
+    /** The ids that edited clips had before, until the game closes. */
+    private val newer = java.util.concurrent.ConcurrentHashMap<String, String>()
+    /** Where the clip that had this id is now. Only for the player's own pages: in a room an id means one exact version. */
+    fun latest(id: String): String { var i = id; while (true) i = newer[i] ?: return i }
 
     /** Clips started but never saved. */
     @Synchronized fun unfinished(ctx: Context): List<String> = folders(ctx).filter { File(it, "draft.json").exists() && !File(it, "clip.json").exists() }.map { it.name }
@@ -77,9 +87,8 @@ object ClipStore {
     /** What was last saved, without the edits since. */
     fun saved(ctx: Context, id: String): Draft? = runCatching { ClipJson.read(File(root(ctx), "$id/clip.json").readText()).second }.getOrNull()
 
-    /** A film the game made just to try a scene out: no game picks it by itself, and it goes when nobody plays or changes it. */
-    fun isTry(ctx: Context, id: String) = File(root(ctx), "$id/try").exists()
-    fun setTry(ctx: Context, id: String, on: Boolean) { File(root(ctx), "$id/try").let { if (on) it.createNewFile() else it.delete() } }
+    /** Edits of a finished clip that wait to be saved. */
+    fun edited(ctx: Context, id: String) = File(root(ctx), "$id/draft.json").exists() && File(root(ctx), "$id/clip.json").exists()
     @Synchronized fun dropDraft(ctx: Context, id: String) { File(File(root(ctx), id), "draft.json").delete() }
 
     /** Saves edits. [bed] is the new sound, a file in the clip's folder that gets moved; null to keep the old one. Returns the clip under its new id. */
@@ -95,11 +104,12 @@ object ClipStore {
         if (bed == null && !File(dir, "bed.m4a").exists()) throw IOException("no sound")
         writeWhole(File(dir, "clip.json.new"), ClipJson.write(d, fresh).toByteArray())
         finish(dir)
-        File(dir, "draft.json").delete(); File(dir, "try").delete()
+        File(dir, "draft.json").delete()
         File(ctx.cacheDir, "packs/$id.flap").delete()
         read.remove(dir)
         val to = File(root(ctx), fresh)
-        return load(ctx, if (dir.renameTo(to)) fresh else id) ?: throw IOException("not saved")
+        val now = if (dir.renameTo(to)) fresh.also { newer[id] = it } else id
+        return load(ctx, now) ?: throw IOException("not saved")
     }
 
     /** clip.json.new is written last, so once it exists the save is complete and only the renames may be missing. */

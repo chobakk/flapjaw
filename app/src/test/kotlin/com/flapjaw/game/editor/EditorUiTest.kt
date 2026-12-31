@@ -68,7 +68,7 @@ class EditorUiTest {
     @Test fun lists() {
         act.go(ClipsScreen(act)); shot("clips_empty")
         act.home(); saved(); saved(draft.copy(title = "A title that takes all forty letters ok", author = "")); folder("half", draft.copy(title = "")); act.go(ClipsScreen(act)); shot("clips"); check("clips")
-        tap("The last ladder, Voices: 2 · 0:20\nBy Sam"); shot("clip"); check("clip")
+        views().last { it.isClickable && it.contentDescription?.startsWith("The last ladder, Voices: 2 · 0:20\nBy Sam\nToday") == true }.performClick(); settle(); shot("clip"); check("clip")
         tap("Share"); shot("share_reminder"); tap("I may share it")
         val sent = Shadows.shadowOf(act).nextStartedActivity.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT)!!; val uri = sent.getParcelableExtra<Uri>(android.content.Intent.EXTRA_STREAM)!!
         assertEquals("The last ladder.flap", uri.lastPathSegment); assertEquals(uri, sent.clipData!!.getItemAt(0).uri); assertTrue(sent.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
@@ -81,14 +81,14 @@ class EditorUiTest {
 
     @Test fun editorTabs() {
         folder("abc"); act.go(EditorScreen(act, "abc")); settle(); shot("lines"); check("lines")
-        val t = views().filterIsInstance<Tracks>().single(); val u = 2f; val scale = maxOf((t.width - 72 * u) / 20_000, 26 * u / 1000); fun x(ms: Int) = 72 * u + ms * scale
-        val row0 = (26 + 38 + 27) * u; val row1 = row0 + 54 * u
+        val t = views().filterIsInstance<Tracks>().single(); val u = 2f; fun x(ms: Int) = t.x(ms)
+        val row0 = t.y(0); val row1 = t.y(1)
         fun cues(r: Int) = t.let { val f = Tracks::class.java.getDeclaredField("edit"); f.isAccessible = true; (f.get(it) as Editing).now.roles[r].cues.map { c -> c.startMs to c.endMs } }
         drag(t, x(2000), row0, x(2000), row0); assertEquals(Pick(0, 0), t.pick); shot("lines_picked")
         drag(t, x(3200) + 30 * u, row0, x(4200) + 30 * u, row0); assertEquals(1000, cues(0)[0].first); assertEquals(4200, cues(0)[0].second, 60)
         drag(t, x(2000), row0, x(2000), row1); assertEquals(Pick(1, 0), t.pick); assertEquals(2, cues(0).size); assertEquals(3, cues(1).size)
         tap("Undo"); tap("Undo"); assertEquals(draft.roles[0].cues.map { it.startMs to it.endMs }, views().filterIsInstance<Tracks>().single().let { cues(0) })
-        val t2 = views().filterIsInstance<Tracks>().single(); drag(t2, x(2000), row0, x(2000), row0); tap("Edit line"); shot("line_sheet"); check("sheet"); tap("Mrs Okafor"); tap("Done")
+        val t2 = views().filterIsInstance<Tracks>().single(); drag(t2, t2.x(2000), row0, t2.x(2000), row0); tap(T("own.window_exact")); shot("line_sheet"); check("sheet"); tap("Done"); tap(T("own.window_give")); tap("Mrs Okafor"); assertEquals(Pick(1, 0), t2.pick)
         tap("Voices"); shot("voices"); check("voices"); tap("Add a voice"); tap("Story"); shot("story"); check("story"); tap("Sound"); shot("sound"); check("sound")
         // In the background and back, as after the system closed the app
         act.top!!.paused(); act.home(); act.go(EditorScreen(act, "abc")); tap("Voices"); assertNotNull(named("Voice 1"))

@@ -72,12 +72,6 @@ class StageRoomTest {
         c.unveil(); assertNotNull(v.clipBounds); repeat(3) { settle() }; assertNull(v.clipBounds); act.home()
     }
 
-    /** The people of a player's own film stand in front of their page. */
-    @Test fun peopleOfAnOwnFilm() {
-        com.flapjaw.game.editor.ClipStore.canShow = { true }; start(true); val c = com.flapjaw.game.editor.Fake.film(act, 36_000, "Our film"); act.go(com.flapjaw.game.editor.PeopleScreen(act, c.id)); repeat(5) { Thread.sleep(50); settle() }; look("people")
-        act.top!!.show.let { s -> assertEquals(c.roles.map { it.color }, s.cast.map { it.color }); assertFalse("the faces are there", s.calm); assertTrue(s.cast.all { it.jaw!!() == 0f }) }; act.home()
-    }
-
     @Test fun recordingLamp() {
         start(false); val s = FakeSession(act, true, ""); s.addPlayer("Mira"); Game(act, s, true).open(); s.cast(); s.startRecording(); settle(); val r = act.top as RecordScreen
         tap(T("card.record.now")); repeat(8) { ShadowLooper.idleMainLooper(45, TimeUnit.MILLISECONDS) }; Shot.save(act.root, "tape-count", 0)

@@ -37,7 +37,7 @@ object Fake {
     private val open = OwnVideo.open; private val scenes = OwnVideo.scenes; private val make = OwnVideo.make; private val bed = OwnVideo.bed
     fun on() {
         OwnVideo.open = { _, u, _ -> u to info }; OwnVideo.scenes = { _, _, _, step -> Scout.half = false; for (k in 0..2) step(k, 1f); found }; ClipStore.sound = { _, f, _ -> f.writeText("sound") }; OwnVideo.bed = { _, dir, _ -> File(dir, "bed.part").apply { writeText("bed") } }
-        OwnVideo.make = { act, _, _, part, name, _ -> film(act, part.last - part.first, OwnVideo.title(name, ClipStore.videos(act).map { it.title })).also { ClipStore.setTry(act, it.id, true) } }
+        OwnVideo.make = { act, _, _, part, name, _ -> film(act, part.last - part.first, OwnVideo.title(name, ClipStore.videos(act).map { it.title })) }
         val ds = DataSource.toDataSource(RuntimeEnvironment.getApplication(), video)
         (found.map { it.stillMs } + (0..4).map { 60_000 * (2 * it + 1) }).forEachIndexed { i, t -> ShadowMediaMetadataRetriever.addFrame(ds, t * 1000L, photo(i)) }
     }

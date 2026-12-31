@@ -6,13 +6,17 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.os.Bundle
 import android.text.TextPaint
 import android.text.TextUtils
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.accessibility.AccessibilityNodeInfo
+import com.flapjaw.game.T
 import com.flapjaw.game.ui.C
 import com.flapjaw.game.ui.Fonts
+import com.flapjaw.game.ui.Glyph
 import com.flapjaw.game.ui.alpha
 import com.flapjaw.game.ui.dp
 import com.flapjaw.game.ui.trimmed
@@ -35,9 +39,9 @@ abstract class Strip(ctx: Context) : View(ctx) {
     init { trimmed(up = false) }
 
     /** Bars for the loudness between two x positions; [at] turns an x into a time. */
-    protected fun wave(c: Canvas, peaks: FloatArray, x0: Float, x1: Float, mid: Float, half: Float, at: (Float) -> Int) {
+    protected fun wave(c: Canvas, peaks: FloatArray, x0: Float, x1: Float, mid: Float, half: Float, dim: Float = 1f, color: Int = C.PAPER, at: (Float) -> Int) {
         val w = 3 * u; var x = x0
-        fill.color = C.PAPER
+        fill.color = color.alpha(dim)
         while (x < x1) {
             val a = at(x) / 20; val b = max(a, at(x + w) / 20 - 1); var p = 0f
             for (i in max(0, a)..b) if (i < peaks.size) p = max(p, peaks[i])
@@ -114,99 +118,108 @@ class PartStrip(ctx: Context) : Strip(ctx) {
     }
 }
 
-/** The cue tracks: a ruler, the loudness of the voices found in the film, then one track per role. */
+/** When everybody speaks: a ruler, then for each person their name, a plus and their windows over the loudness of the film's voices. */
 class Tracks(ctx: Context, private val edit: Editing) : Strip(ctx) {
-    var peaks: FloatArray? = null
+    var peaks: FloatArray? = null; set(v) { field = v; invalidate() }
     var head = 0; private set
-    var role = 0
     var pick: Pick? = null
-    /** Something about the draft, the pick or the active role changed. */
+    /** The draft or the pick changed. */
     var onEdit: () -> Unit = {}
     var onScrub: (Int) -> Unit = {}
+    /** The plus of a person was tapped. */
+    var onPlus: (Int) -> Unit = {}
 
-    private val names = 72 * u; private val rulerH = 26 * u; private val waveH = 38 * u; private val trackH = 54 * u
+    private val side = 56 * u; private val rulerH = maxOf(26 * u, words.textSize * 2); private val nameH = maxOf(22 * u, words.textSize * 1.6f); private val laneH = 50 * u; private val trackH = nameH + laneH + 6 * u
+    /** Room before the first and after the last moment, for the handles there. */
+    private val rim = 28 * u; private val grip = 26 * u
+    private val plus = List(MAX_ROLES) { Glyph(Glyph.PLUS, C.INK, u, 22f, 0f) }
     private var pxPerMs = 0f; private var left = 0f
-    private var mode = 0 // 1 scrub, 2 scroll, 3 cue, 4 cue start, 5 cue end, 6 pinch, 7 undecided
+    private var mode = 0 // 1 scrub, 2 scroll, 3 cue, 4 cue start, 5 cue end, 6 pinch, 7 undecided, 8 plus
+    /** The cue under the finger, while it could still be a scroll. */
+    private var under: Pick? = null
     private var downX = 0f; private var downY = 0f; private var lastX = 0f; private var grabMs = 0; private var spread = 1f; private var moved = false
-    private val span get() = width - names
-    private fun fitScale() = span / edit.now.lengthMs.coerceAtLeast(1)
-    private fun x(ms: Int) = names + ms * pxPerMs - left
-    private fun ms(x: Float) = ((x - names + left) / pxPerMs).toInt()
-    private fun trackTop(i: Int) = rulerH + waveH + i * trackH
+    private val span get() = width - side
+    private fun fitScale() = (span - 2 * rim) / edit.now.lengthMs.coerceAtLeast(1)
+    fun x(ms: Int) = side + rim + ms * pxPerMs - left
+    private fun ms(x: Float) = ((x - side - rim + left) / pxPerMs).toInt()
+    /** The middle of a person's windows. */
+    fun y(i: Int) = trackTop(i) + nameH + laneH / 2
+    private fun trackTop(i: Int) = rulerH + i * trackH
 
-    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), (rulerH + waveH + edit.now.roles.size.coerceAtLeast(1) * trackH + 4 * u).toInt())
-    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { if (w != ow) { pxPerMs = max(fitScale(), 26 * u / 1000); scrollTo(left) } }
+    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), (rulerH + edit.now.roles.size.coerceAtLeast(1) * trackH + 2 * u).toInt())
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { if (w != ow) { pxPerMs = max(fitScale(), 26 * u / 1000); moveHead(head, true) } }
 
-    private fun scrollTo(v: Float) { left = v.coerceIn(0f, max(0f, edit.now.lengthMs * pxPerMs - span)); invalidate() }
-    fun zoom(by: Float, around: Float = x(head).coerceIn(names, width.toFloat())) {
-        val t = (around - names + left) / pxPerMs
-        pxPerMs = (pxPerMs * by).coerceIn(fitScale(), max(fitScale(), 240 * u / 1000)); scrollTo(t * pxPerMs - (around - names))
+    private fun scrollTo(v: Float) { left = v.coerceIn(0f, max(0f, edit.now.lengthMs * pxPerMs + 2 * rim - span)); invalidate() }
+    fun zoom(by: Float, around: Float = x(head).coerceIn(side, width.toFloat())) {
+        val t = (around - side - rim + left) / pxPerMs
+        pxPerMs = (pxPerMs * by).coerceIn(fitScale(), max(fitScale(), 240 * u / 1000)); scrollTo(t * pxPerMs + rim - (around - side))
     }
     fun moveHead(ms: Int, follow: Boolean) {
         head = ms.coerceIn(0, edit.now.lengthMs)
-        if (follow && pxPerMs > 0 && (x(head) < names || x(head) > width - 24 * u)) scrollTo(head * pxPerMs - span * 0.15f)
+        if (follow && pxPerMs > 0 && (x(head) < side || x(head) > width - rim)) scrollTo(head * pxPerMs + rim - span * 0.15f)
         invalidate()
     }
 
     override fun onDraw(c: Canvas) {
-        val d = edit.now; val end = x(d.lengthMs)
-        fill.color = C.VELVET; c.drawRect(names, 0f, width.toFloat(), height.toFloat(), fill)
-        c.save(); c.clipRect(names, 0f, width.toFloat(), height.toFloat())
-        val every = listOf(500, 1000, 2000, 5000, 10_000, 30_000, 60_000).first { it * pxPerMs > 52 * u || it == 60_000 }
+        val d = edit.now; val w = width.toFloat(); val a = x(0); val end = x(d.lengthMs)
+        fill.color = C.VELVET; c.drawRect(0f, 0f, w, height.toFloat(), fill)
+        c.save(); c.clipRect(side, 0f, w, height.toFloat())
+        val every = listOf(500, 1000, 2000, 5000, 10_000, 30_000, 60_000).first { it * pxPerMs > 4.4f * words.textSize || it == 60_000 }
         ink.strokeWidth = 1.5f * u
-        var t = ms(names) / every * every
-        while (t <= d.lengthMs && x(t) < width) { c.drawLine(x(t), rulerH - 9 * u, x(t), rulerH, ink); c.drawText(clockText(t, every < 1000), x(t) + 4 * u, rulerH - 9 * u, words); t += every }
-        peaks?.let { wave(c, it, max(names, x(0)), minOf(width.toFloat(), end), rulerH + waveH / 2, waveH / 2 - 3 * u) { x -> ms(x) } }
+        var t = max(0, ms(side)) / every * every
+        while (t <= d.lengthMs && x(t) < w) { c.drawLine(x(t), rulerH - 9 * u, x(t), rulerH, ink); c.drawText(clockText(t, every < 1000), x(t) + 4 * u, rulerH - 9 * u, words); t += every }
         for (i in d.roles.indices) {
-            val top = trackTop(i); c.drawLine(names, top, width.toFloat(), top, ink)
+            val top = trackTop(i) + nameH; val low = top + laneH
+            fill.color = C.NIGHT; c.drawRect(max(a, side), top, minOf(end, w), low, fill)
+            peaks?.let { wave(c, it, max(side, a), minOf(w, end), top + laneH / 2, laneH / 2 - 5 * u, 0.38f) { x -> ms(x) } }
             d.roles[i].cues.forEachIndexed { k, q ->
-                val chosen = pick == Pick(i, k); val r = RectF(x(q.startMs), top + 7 * u, x(q.endMs), top + trackH - 8 * u)
-                if (r.right < names - 30 * u || r.left > width + 30 * u) return@forEachIndexed
-                if (chosen) for (g in listOf(RectF(r.left - 20 * u, r.top, r.left, r.bottom), RectF(r.right, r.top, r.right + 20 * u, r.bottom))) {
-                    fill.color = C.MUSTARD; c.drawRoundRect(g, 5 * u, 5 * u, fill)
-                    fill.color = C.INK; for (n in -1..1 step 2) c.drawRect(g.centerX() + n * 3 * u - u, g.top + 11 * u, g.centerX() + n * 3 * u + u, g.bottom - 11 * u, fill)
+                val chosen = pick == Pick(i, k); val r = RectF(x(q.startMs), top + 2 * u, x(q.endMs), low - 2 * u)
+                if (r.right < side - rim || r.left > w + rim) return@forEachIndexed
+                if (chosen) for (g in listOf(RectF(r.left - grip, r.top, r.left + 4 * u, r.bottom), RectF(r.right - 4 * u, r.top, r.right + grip, r.bottom))) {
+                    fill.color = C.MUSTARD; c.drawRoundRect(g, 7 * u, 7 * u, fill); c.drawRoundRect(g, 7 * u, 7 * u, ink)
+                    fill.color = C.INK; val m = if (g.left < r.left) (g.left + r.left) / 2 else (r.right + g.right) / 2; for (n in -1..1 step 2) c.drawRect(m + n * 3 * u - u, g.top + 13 * u, m + n * 3 * u + u, g.bottom - 13 * u, fill)
                 }
-                fill.color = d.roles[i].color; c.drawRoundRect(r, 5 * u, 5 * u, fill)
-                ink.strokeWidth = (if (chosen) 3.5f else 2f) * u; c.drawRoundRect(r, 5 * u, 5 * u, ink); ink.strokeWidth = 1.5f * u
-                val from = max(r.left, names); c.save(); c.clipRect(r); words.color = C.INK; label(c, q.hint, from + 6 * u, r.centerY() + 5 * u, r.right - from - 10 * u); words.color = C.PAPER; c.restore()
+                fill.color = d.roles[i].color; c.drawRoundRect(r, 6 * u, 6 * u, fill)
+                val from = max(r.left, side); c.save(); c.clipRect(r)
+                peaks?.let { wave(c, it, from, minOf(w, r.right), r.centerY(), laneH / 2 - 5 * u, 0.3f, C.INK) { x -> ms(x) } }
+                words.color = C.INK; label(c, q.hint, from + 6 * u, r.centerY() + 5 * u, r.right - from - 10 * u); words.color = C.PAPER; c.restore()
+                if (chosen) { ink.color = C.WHITE; ink.strokeWidth = 3 * u; c.drawRoundRect(r, 6 * u, 6 * u, ink); ink.color = BRASS_LINE; ink.strokeWidth = 1.5f * u }
             }
         }
-        if (end < width) { c.drawLine(end, 0f, end, height.toFloat(), ink); fill.color = C.NIGHT; c.drawRect(end, 0f, width.toFloat(), height.toFloat(), fill) }
-        fill.color = C.TOMATO; val hx = x(head)
-        c.drawRect(hx - 1.5f * u, 0f, hx + 1.5f * u, height.toFloat(), fill)
-        c.drawPath(Path().apply { moveTo(hx - 8 * u, 0f); lineTo(hx + 8 * u, 0f); lineTo(hx, 12 * u); close() }, fill)
+        fill.color = C.TOMATO; val hx = x(head); c.drawRect(hx - 1.5f * u, 0f, hx + 1.5f * u, height.toFloat(), fill)
+        // The time on the playhead, inside the view at both ends
+        val s = clockText(head, true); val half = words.measureText(s) / 2 + 7 * u; val mid = hx.coerceIn(minOf(side + half, w - half), w - half)
+        if (hx > side - half && hx < w + half) { c.drawRoundRect(mid - half, u, mid + half, rulerH - 3 * u, 7 * u, 7 * u, fill); words.color = C.INK; c.drawText(s, mid - half + 7 * u, (rulerH - 2 * u - words.ascent() - words.descent()) / 2, words); words.color = C.PAPER }
         c.restore()
-        fill.color = C.VELVET; c.drawRect(0f, 0f, names, rulerH + waveH, fill)
         for (i in d.roles.indices) {
-            val top = trackTop(i); val on = i == role
-            fill.color = if (on) C.NIGHT else d.roles[i].color; c.drawRect(0f, top, names, top + trackH, fill)
-            if (on) { fill.color = d.roles[i].color; c.drawRect(0f, top, 8 * u, top + trackH, fill) }
-            words.color = if (on) C.PAPER else C.INK; label(c, d.roles[i].name, 12 * u, top + trackH / 2 + 5 * u, names - 16 * u); words.color = C.PAPER
-            c.drawLine(0f, top, names, top, ink)
+            val top = trackTop(i); fill.color = d.roles[i].color
+            // The name is a tab on the box with the plus, so it is always in sight
+            val room = TextUtils.ellipsize(d.roles[i].name, words, w * 0.7f, TextUtils.TruncateAt.END).toString(); words.color = C.INK
+            c.drawPath(Path().apply { addRoundRect(0f, top, words.measureText(room) + 18 * u, top + nameH + 8 * u, 7 * u, 7 * u, Path.Direction.CW) }, fill); c.drawRoundRect(0f, top + nameH - u, side - 4 * u, top + nameH + laneH, 7 * u, 7 * u, fill); c.drawRect(0f, top + nameH / 2, 12 * u, top + nameH + 12 * u, fill)
+            c.drawText(room, 9 * u, top + (nameH - words.ascent() - words.descent()) / 2, words); words.color = C.PAPER
+            val m = ((side - 4 * u) / 2).toInt(); val y = y(i).toInt(); plus[i].setBounds(m - 1, y - 1, m + 1, y + 1); plus[i].draw(c)
         }
-        ink.strokeWidth = 2.5f * u; c.drawLine(names, 0f, names, height.toFloat(), ink); c.drawLine(0f, u, width.toFloat(), u, ink); c.drawLine(0f, height - u, width.toFloat(), height - u, ink)
     }
 
-    private fun trackAt(y: Float) = ((y - rulerH - waveH) / trackH).let { if (it < 0) -1 else it.toInt() }
+    private fun trackAt(y: Float) = ((y - rulerH) / trackH).let { if (it < 0) -1 else it.toInt() }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                downX = e.x; downY = e.y; lastX = e.x; moved = false; val t = trackAt(e.y); mode = 7
-                if (e.x < names) { if (t in edit.now.roles.indices) { role = t; pick = null; mode = 0; onEdit(); invalidate() }; return true }
+                downX = e.x; downY = e.y; lastX = e.x; moved = false; under = null; val t = trackAt(e.y); mode = if (e.x < side) 8 else 7
                 val p = pick; val q = edit.now.cue(p)
-                if (q != null && p!!.role == t) {
+                if (mode == 7 && q != null && p!!.role == t) {
                     // Each handle can be caught over 48dp, mostly outside the cue so short cues stay movable
-                    val a = x(q.startMs); val b = x(q.endMs); val inside = minOf(8 * u, (b - a) / 4)
+                    val a = x(q.startMs); val b = x(q.endMs); val inside = minOf(12 * u, (b - a) / 4)
                     if (e.x in a - (48 * u - inside)..a + inside) { mode = 4; grabMs = ms(e.x) - q.startMs }
                     else if (e.x in b - inside..b + (48 * u - inside)) { mode = 5; grabMs = ms(e.x) - q.endMs }
                 }
                 if (mode == 7) {
-                    if (e.y < rulerH + waveH) { mode = 1; scrub(e.x) }
-                    else cueAt(t, e.x)?.let { pick = it; role = t; mode = 3; grabMs = ms(e.x) - edit.now.cue(it)!!.startMs; onEdit() }
+                    if (e.y < rulerH) { mode = 1; scrub(e.x) }
+                    else cueAt(t, e.x)?.let { under = it; grabMs = ms(e.x) - edit.now.cue(it)!!.startMs; if (it == p) mode = 3 }
                 }
-                if (mode != 7) parent.requestDisallowInterceptTouchEvent(true)
-                invalidate()
+                // Until it is clear what is meant, the page may still scroll
+                if (mode < 7) parent.requestDisallowInterceptTouchEvent(true)
             }
             MotionEvent.ACTION_POINTER_DOWN -> { edit.settle(); mode = 6; spread = gapOf(e); parent.requestDisallowInterceptTouchEvent(true) }
             MotionEvent.ACTION_MOVE -> when (mode) {
@@ -219,12 +232,13 @@ class Tracks(ctx: Context, private val edit: Editing) : Strip(ctx) {
                 4 -> change(edit.now.resizeCue(pick!!, startMs = snap(ms(e.x) - grabMs)), pick!!)
                 5 -> change(edit.now.resizeCue(pick!!, endMs = snap(ms(e.x) - grabMs)), pick!!)
                 6 -> if (e.pointerCount > 1) { val s = gapOf(e); zoom(s / spread, (e.getX(0) + e.getX(1)) / 2); spread = s }
-                7 -> if (abs(e.x - downX) > slop) { mode = 2; lastX = e.x; parent.requestDisallowInterceptTouchEvent(true) }
+                7 -> if (abs(e.x - downX) > slop) { lastX = e.x; parent.requestDisallowInterceptTouchEvent(true); if (under == null) mode = 2 else { mode = 3; moved = true; choose(under) } }
             }
             MotionEvent.ACTION_UP -> {
-                if (mode == 7) { // a tap on an empty spot
-                    val t = trackAt(e.y); if (t in edit.now.roles.indices) role = t
-                    pick = null; scrub(e.x); onEdit(); performClick()
+                if (mode == 8 && abs(e.y - downY) < slop && trackAt(e.y) in edit.now.roles.indices) { onPlus(trackAt(e.y)); performClick() }
+                if (mode == 7) { // a tap
+                    if (under == null) scrub(e.x) else edit.now.cue(under)!!.let { if (head !in it.startMs..it.endMs) { moveHead(it.startMs, false); onScrub(head) } }
+                    choose(under); performClick()
                 }
                 edit.settle(); mode = 0
             }
@@ -234,9 +248,10 @@ class Tracks(ctx: Context, private val edit: Editing) : Strip(ctx) {
     }
     override fun performClick(): Boolean { super.performClick(); return true }
 
+    private fun choose(p: Pick?) { pick = p; onEdit(); invalidate() }
     private fun gapOf(e: MotionEvent) = max(10 * u, hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1)))
-    private fun scrub(px: Float) { moveHead(ms(px.coerceIn(names, width.toFloat())), false); onScrub(head) }
-    private fun change(d: Draft, p: Pick) { edit.set(d, "drag"); pick = p; role = p.role; onEdit(); invalidate() }
+    private fun scrub(px: Float) { moveHead(ms(px.coerceIn(side, width.toFloat())), false); onScrub(head) }
+    private fun change(d: Draft, p: Pick) { edit.set(d, "drag"); choose(p) }
     /** Catch the playhead, so a line can be lined up with what is on screen. */
     private fun snap(ms: Int) = if (abs(ms - head) * pxPerMs < 6 * u) head else ms
 
@@ -246,4 +261,18 @@ class Tracks(ctx: Context, private val edit: Editing) : Strip(ctx) {
         val k = cues.indices.minByOrNull { max(0f, max(x(cues[it].startMs) - px, px - x(cues[it].endMs))) } ?: return null
         return if (max(x(cues[k].startMs) - px, px - x(cues[k].endMs)) <= 10 * u) Pick(t, k) else null
     }
+
+    // ---- for TalkBack: every plus, and going from window to window ----
+    private fun said(p: Pick): String = edit.now.cue(p)!!.let { T("own.window", edit.now.roles[p.role].name, clockText(it.startMs, true), clockText(it.endMs, true)) }
+    override fun onInitializeAccessibilityNodeInfo(n: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(n); edit.now.roles.forEachIndexed { i, r -> n.addAction(AccessibilityNodeInfo.AccessibilityAction(ACTIONS + i, T("own.window_add", r.name))) }
+        if (edit.now.roles.any { it.cues.isNotEmpty() }) { n.addAction(AccessibilityNodeInfo.AccessibilityAction(ACTIONS + MAX_ROLES, T("own.window_next"))); n.addAction(AccessibilityNodeInfo.AccessibilityAction(ACTIONS + MAX_ROLES + 1, T("own.window_before"))) }
+    }
+    override fun performAccessibilityAction(action: Int, b: Bundle?): Boolean {
+        val k = action - ACTIONS; if (k !in 0..MAX_ROLES + 1) return super.performAccessibilityAction(action, b)
+        if (k < MAX_ROLES) { if (k in edit.now.roles.indices) onPlus(k) }
+        else edit.now.roles.flatMapIndexed { i, r -> r.cues.indices.map { Pick(i, it) } }.sortedBy { edit.now.cue(it)!!.startMs }.let { l -> if (l.isNotEmpty()) l[(l.indexOf(pick).let { at -> if (k == MAX_ROLES) at + 1 else maxOf(at, 0) - 1 } + l.size) % l.size].let { choose(it); moveHead(edit.now.cue(it)!!.startMs, true); onScrub(head) } }
+        pick?.let { announceForAccessibility(said(it)) }; return true
+    }
+    private companion object { const val ACTIONS = 0x7F0F0000; const val BRASS_LINE = 0xFFC9954A.toInt() }
 }

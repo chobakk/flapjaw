@@ -49,8 +49,8 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
     /** A few pictures to look at while waiting. */
     private var early = emptyList<Bitmap>()
     private var why: Throwable? = null
-    private val made = HashMap<IntRange, PeopleScreen>()
-    private var latest: PeopleScreen? = null
+    /** The ids of the films made here. */
+    private val made = HashMap<IntRange, String>()
 
     override fun keep(b: Bundle) = b.putString("video", picked.toString())
     /** Also back from choosing a part by hand, which ended the search. */
@@ -121,8 +121,8 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
 
     private fun make(part: IntRange, still: Bitmap?) {
         closeSheet(); val u = uri ?: return; val i = info ?: return
-        // Once made it is there; edits in between gave it a new id
-        made[part]?.takeIf { ClipStore.get(act, it.id) != null }?.let { step = if (scenes.isEmpty()) Step.LOOK else Step.SCENES; return act.go(it) }
+        // Once made it is there
+        made[part]?.takeIf { ClipStore.get(act, ClipStore.latest(it)) != null }?.let { step = if (scenes.isEmpty()) Step.LOOK else Step.SCENES; return act.go(people(it)) }
         shown = still ?: early.firstOrNull()
         if (Making.now == null) Making.begin(act, Making.Job(picked, u, i, part, OwnVideo.fileName(act, picked)))
         // Android 13 and later ask before a game may say that the film is ready
@@ -136,10 +136,11 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
     private val watcher = object : Making.Watcher {
         override fun far(j: Making.Job) { val k = (0..3).last { j.far >= OwnVideo.STEPS[it] }; show(k, (j.far - OwnVideo.STEPS[k]) / (OwnVideo.STEPS[k + 1] - OwnVideo.STEPS[k])) }
         override fun made(j: Making.Job, c: Clip) {
-            step = if (scenes.isEmpty()) Step.LOOK else Step.SCENES; val p = PeopleScreen(act, c.id) { act.back(); byHand() }; if (j.picked == picked) made[j.part] = p; latest = p; act.go(p); Sfx.play(Sfx.Kind.FANFARE)
+            step = if (scenes.isEmpty()) Step.LOOK else Step.SCENES; if (j.picked == picked) made[j.part] = c.id; act.go(people(c.id)); Sfx.play(Sfx.Kind.FANFARE)
         }
         override fun failed(j: Making.Job, e: Throwable) = trouble(e)
     }
+    private fun people(film: String) = PeopleScreen(act, film) { act.back(); byHand() }
     private fun byHand() { val u = uri ?: return; val i = info ?: return; closeSheet(); if (step == Step.LOOK) stop(); act.go(PartScreen(act, u, i) { a, b -> step = Step.MAKE; act.back(); make(a..b, null) }) }
     private fun trouble(e: Throwable) { why = e; failed = step; step = Step.TROUBLE; refresh() }
     private var failed = Step.LOOK
@@ -234,10 +235,6 @@ class FindScreen(act: MainActivity, private val picked: Uri) : Layered(act), Kep
     override fun onHide() { if (Making.watcher === watcher) Making.watcher = null; closeSheet() }
     override fun closed() {
         super.closed(); stop(); stills = emptyArray(); uri?.let { if (it != picked && OwnVideo.last(act)?.uri != it) File(it.path!!).delete() } // only our copy, see MediaKit.local
-        if (act.isDestroyed) return // one of the films may be the page to come back to
-        // Whoever leaves for now finds the film again; the ones it took the place of were never played nor changed
-        latest?.id?.takeIf { ClipStore.isTry(act, it) && ClipStore.get(act, it) != null }?.let { ClipStore.setTry(act, it, false); toast(T("own.kept")) }
-        made.values.map { it.id }.filter { ClipStore.isTry(act, it) }.let { l -> if (l.isNotEmpty()) thread(name = "tries") { l.forEach { ClipStore.delete(act.applicationContext, it) } } }
     }
 
     private companion object {

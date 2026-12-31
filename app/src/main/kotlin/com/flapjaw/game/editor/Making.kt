@@ -83,7 +83,7 @@ object Making {
             main.post {
                 val film = c; if (now !== j) { if (film != null) ClipStore.delete(app, film.id); return@post }
                 val w = watcher; finish(app)
-                if (film != null) { if (w == null) ClipStore.setTry(app, film.id, false); MakingService.ready(app, film); w?.made(j, film) } else { if (w == null) MakingService.failed(app); w?.failed(j, bad!!) }
+                if (film != null) { MakingService.ready(app, film); w?.made(j, film) } else { if (w == null) MakingService.failed(app); w?.failed(j, bad!!) }
                 if (w == null) news?.invoke(film)
             }
         }

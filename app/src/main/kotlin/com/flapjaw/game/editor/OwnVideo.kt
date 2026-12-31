@@ -43,7 +43,8 @@ object OwnVideo {
             val hush = raw.roles.none { it.cues.isEmpty() } && Pcm.drop(Pcm.read(File(dir, "mix.pcm")), Pcm.read(File(dir, "voice.pcm")), raw) < 10
             val d = dress(raw, title(name, ClipStore.videos(ctx).map { it.title })).copy(hush = hush)
             val sound = bed(ctx, dir, d); step(1f); runCatching { makeStill(ctx, dir, d.roles, d.offsetMs) }
-            ClipStore.save(ctx, id, d, sound).also { ClipStore.setTry(ctx, it.id, true); done = true }
+            for (n in SOUNDS) Pcm.pack(File(dir, n))
+            ClipStore.save(ctx, id, d, sound).also { done = true }
         } finally { if (!done) ClipStore.delete(ctx, id) }
     }
     /** The share of the time that [Importer] takes. */
@@ -58,6 +59,19 @@ object OwnVideo {
         val was = ClipStore.saved(ctx, id); fun sound(x: Draft) = x.strength to if (x.hush) x.roles.flatMap { it.cues }.map { it.startMs to it.endMs }.toSet() else null
         return ClipStore.save(ctx, id, d, if (was != null && sound(was) == sound(d)) null else bed(ctx, File(ClipStore.root(ctx), id), d))
     }
+
+    private val SOUNDS = listOf("mix.pcm", "voice.pcm")
+
+    /** Saves edits that were left in a hurry, if the film can be played with them; null when there is nothing to do. Slow. */
+    fun settle(ctx: Context, id: String): Clip? {
+        if (!ClipStore.edited(ctx, id)) return null
+        val d = ClipStore.draft(ctx, id) ?: return null
+        return if (ClipJson.playable(d)) if (File(ClipStore.root(ctx), "$id/mix.pcm").exists()) save(ctx, id, d) else ClipStore.save(ctx, id, d, null) else null
+    }
+    /** For a new start of the game: edits from before it was closed, and films of older versions whose sound still takes all the room. */
+    fun tidyUp(ctx: Context) { thread(name = "tidy", priority = Thread.MIN_PRIORITY) { for (c in ClipStore.videos(ctx)) try {
+        val dir = (settle(ctx, c.id) ?: c).dir; for (n in SOUNDS) File(dir, n).let { if (it.exists()) Pcm.pack(it) }
+    } catch (e: Throwable) { android.util.Log.w("flapjaw", "tidying up", e) } } } // it is tried again the next time
 
     // ---- the last search ----
     private var look: Look? = null
@@ -101,7 +115,7 @@ object OwnVideo {
     }.getOrNull().orEmpty()
 
     /** The game on this phone with exactly this film. */
-    fun play(act: MainActivity, id: String) { ClipStore.setTry(act, id, false); Game(act, Sessions.local(act).apply { setRules(Rules(rounds = 1, clipIds = listOf(id))) }, shared = true).open() }
+    fun play(act: MainActivity, id: String) = Game(act, Sessions.local(act).apply { setRules(Rules(rounds = 1, clipIds = listOf(id))) }, shared = true).open()
 }
 
 /** What was found in a video. [uri] is [picked] or our copy of it, see [MediaKit.local]. */
@@ -116,11 +130,13 @@ class Look(val picked: Uri, val uri: Uri, val info: VideoInfo, val scenes: List<
     }
 }
 
-/** Your own video: another scene of the last one, or a new one. */
+/** Your own video: the films made so far, another scene of the last video, or a new one. */
 fun Screen.ownVideo() {
-    if (Shop.left(act) == 0) return Shop.open(act) // before the work, not after it
     Making.now?.let { return act.go(FindScreen(act, it.picked)) }
-    val l = OwnVideo.last(act) ?: return pickVideo()
+    val l = OwnVideo.last(act)
+    if (act.session == null && (l != null || ClipStore.videos(act).isNotEmpty())) return act.go(ClipsScreen(act, own = true))
+    if (Shop.left(act) == 0) return Shop.open(act) // before the work, not after it
+    if (l == null) return pickVideo()
     sheet { close -> panel(title(T("own.title"), 30), button(T("own.more"), C.INK, 24) { close(); act.go(FindScreen(act, l.picked)) }, button(T("own.another")) { close(); pickVideo() }, button(T("app.cancel"), sp = 19) { close() }, gap = 14) }
 }
 /** Asks for a video and goes on with it. */
