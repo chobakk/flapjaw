@@ -239,7 +239,8 @@ def video(p, path):
     p.adb('push', path, '/sdcard/Download/' + name)
     if p.api >= 29: p.sh('content call --method scan_volume --uri content://media --arg external_primary')
     else: p.sh('am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/' + name)
-    p.press(T('own.title'))
+    p.press(T('own.title')); time.sleep(1)
+    if p.has(T('own.new')): p.shot('own-films'); p.press(T('own.new'))  # films from before are shown first
     p.see(lambda n: 'documentsui' in n.pkg, 20, 'the file picker'); time.sleep(1); p.shot('picker')
     it = lambda n: name in n.text
     if not p.has(it):
@@ -262,13 +263,18 @@ def video(p, path):
     if p.has(asks): p.allow(); time.sleep(1)
     p.shot('making')
     p.see(T('own.play'), 1500); time.sleep(3); p.shot('people')
-    p.press(lambda n: n.desc.startswith(T('own.listen', '').strip()), what='a voice to hear'); p.loud(True, 'the voice of a person'); p.shot('people-listening')
+    p.press(T('editor.play'), what='the film with its windows'); time.sleep(2); p.shot('people-playing')
+    if p.has(T('editor.pause')): p.press(T('editor.pause'))
+    holds = lambda n: n.desc.startswith(T('own.hold_who', '@').split('@')[0]); hit = p.see(holds, 20, 'the buttons to hold') and p.find(p.nodes(), holds)[0]
+    p.sh('input swipe %d %d %d %d 2500' % (hit.x, hit.y, hit.x, hit.y)); time.sleep(1); p.shot('people-held')
+    if p.has(T('editor.pause')): p.press(T('editor.pause'))
+    p.press(T('own.person_add'), scroll=True); p.see(T('own.window_give'), scroll=True); p.shot('people-window'); p.press(T('own.window_hear')); time.sleep(2); p.press(T('editor.delete')); p.press(T('editor.undo'))
+    p.press(T('own.done')); p.see(T('own.kept_here'), 60); p.shot('film-kept'); p.press(lambda n: n.desc.startswith(T('editor.edit') + ', '), what='edit the film'); p.see(T('own.play'), 30); time.sleep(2)
+    p.press(lambda n: n.desc.startswith(T('own.listen', '').strip()), scroll=True, what='a voice to hear'); p.loud(True, 'the voice of a person'); p.shot('people-listening')
     p.press(T('editor.people_more'), scroll=True); time.sleep(3); p.shot('people-one-more')
     p.press(T('own.fix'), scroll=True); p.see(T('editor.edit_clip'), 30); time.sleep(2); p.shot('editor-lines')
     p.press(T('editor.play')); time.sleep(2); p.shot('editor-playing')
     if p.has(T('editor.pause')): p.press(T('editor.pause'))
-    p.press(T('editor.add_line')); time.sleep(1); p.shot('editor-line-added')
-    if p.has(lambda n: n.text == T('editor.edit_line') and n.on): p.press(T('editor.edit_line')); p.see(T('editor.done'), scroll=True); p.shot('editor-line'); p.press(T('editor.done'), scroll=True)
     p.press(T('editor.voices')); p.see(T('editor.add_voice'), scroll=True); p.shot('editor-voices')
     p.press(T('editor.find_go'), scroll=True); time.sleep(1); p.shot('finding-voices'); p.see(T('editor.find_go'), 120, scroll=True)
     p.press(T('editor.sound')); p.see(T('editor.hear')); p.shot('editor-sound')

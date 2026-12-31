@@ -84,7 +84,7 @@ class Timeline(private val s: Layered, private val edit: Editing, private val so
     // ---- marking while they speak ----
     private fun holding(): View = with(s) {
         pads = edit.now.roles.mapIndexed { i, r -> button(r.name, r.color, 18, sound = null) { if (i in holds) release(i) else press(i) }.apply {
-            setPadding(act.dp(8), act.dp(8), act.dp(8), act.dp(12)); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; contentDescription = T("own.hold_who", r.name)
+            setPadding(act.dp(8), act.dp(8), act.dp(8), act.dp(12)); typeface = Fonts.bold(act); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; contentDescription = T("own.hold_who", r.name)
             setOnTouchListener { v, e -> when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> { v.parent.requestDisallowInterceptTouchEvent(true); v.buzz(); press(i) }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> release(i) }; true } } }
@@ -104,7 +104,7 @@ class Timeline(private val s: Layered, private val edit: Editing, private val so
 
     // ---- one window ----
     private fun chosen(): View = with(s) {
-        val name = text("", 16, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }; said = name
+        val name = text("", 16, bold = true).apply { maxLines = if (wordy) 2 else 1; ellipsize = android.text.TextUtils.TruncateAt.END; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }; said = name
         fun b(words: String, kind: Int, go: (Pick) -> Unit) = button(T(words), sp = 15) { pick?.let(go) }.apply { sign(kind, 20, above = true); setPadding(act.dp(3), act.dp(7), act.dp(3), act.dp(9)) }
         val all = listOf(b("own.window_hear", Glyph.PLAY) { p -> val q = edit.now.cue(p)!!; if (reel?.playing == true) reel?.stop() else run(q.startMs, q.endMs) },
             b("own.window_give", Glyph.LINK, ::give), b("own.window_exact", Glyph.PEN, ::exact), b("editor.delete", Glyph.BIN) { p -> reel?.stop(); edit.set(edit.now.deleteCue(p)); choose(null) })

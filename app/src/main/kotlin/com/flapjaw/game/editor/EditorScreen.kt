@@ -45,8 +45,8 @@ class EditorScreen(act: MainActivity, private val id: String) : Layered(act) {
         val page = column(top, tabs, gap = 10, pad = 16)
         fun add(v: View, gap: Int = 10) = page.addView(v, (v.layoutParams as? LinearLayout.LayoutParams ?: LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)).apply { topMargin = act.dp(gap) })
         when (tab) { 0 -> lines(::add); 1 -> add(scroll(voices()).fill()); 2 -> add(scroll(story()).fill()); else -> soundTab(::add) }
-        // Large text on a small phone leaves no room for the picture; then the page moves instead
-        val big = act.resources.configuration.run { screenHeightDp / fontScale < 400 }
+        // Large text or many people on a small phone leave no room for the picture; then the page moves instead
+        val big = act.resources.configuration.run { screenHeightDp / fontScale < 400 } || tab == 0 && !tall && edit.now.roles.size > 3
         return if (big && (tab == 0 || tab == 3)) scroll(page) else page
     }
 

@@ -63,9 +63,10 @@ class PeopleScreen(act: MainActivity, id: String, private val other: (() -> Unit
         val play = if (game != null) button(T("own.use"), C.INK, if (tall) 28 else 18) { keepThen { film -> game.setRules(game.state.rules.copy(rounds = 1, clipIds = listOf(film))); lobby() } }
             else button(T("own.play"), C.INK, if (tall) 30 else 21, icon = if (tall) Glyph.MIC else -1) { keepThen { OwnVideo.play(act, it) } }
         val foot = if (tall) column(play, row(done, room, gap = 8, even = true).snug().sameHeight(), pad = 0, gap = 8) else row(done, play, gap = 8, even = true).snug().sameHeight()
+        val note = text(T(if (silent) "own.silent" else "own.cast_note"), 16, bold = true)
         // The tracks need the width more than the page needs its margin
-        val wide = column(film.size(h = if (tall) 196 else 132), buttons, now, tracks, line.addPerson(), pad = 0, gap = 10).also { it.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { marginStart = -act.dp(8); marginEnd = -act.dp(8) } }
-        return page(bar(T("own.cast")), column(text(T(if (silent) "own.silent" else "own.cast_note"), if (tall) 17 else 15, bold = true), wide, *people.toTypedArray(), number, name, old,
+        val wide = column(film.size(h = if (tall) 196 else 120), buttons, now, tracks, line.addPerson(), pad = 0, gap = 10).also { it.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { marginStart = -act.dp(8); marginEnd = -act.dp(8) } }
+        return page(bar(T("own.cast")), column(note.takeIf { tall }, wide, note.takeIf { !tall }, *people.toTypedArray(), number, name, old,
             column(*more.chunked(2).map { row(*it.toTypedArray(), gap = 8, even = true).snug().sameHeight() }.toTypedArray(), pad = 0, gap = 8), pad = 0, gap = 14), foot).also { pictures(pics) }
     }
     /** A new page at the same place. */

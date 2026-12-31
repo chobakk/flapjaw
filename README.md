@@ -10,6 +10,10 @@ After each take a needle shows how well the **timing** sat on the original line,
 
 Every take loses the **noise and echo of the room** before anyone hears it: a small neural network ([DeepFilterNet3](https://github.com/Rikorose/DeepFilterNet), MIT) in plain Kotlin works along while the player is still recording, and whatever the player did loudly and near, laughs, claps and notes held for up to eight seconds, stays. A friend talking a few metres away mostly stays too. If a phone is too slow, the take stays as it was; **Settings > Clear voices** switches it off. The method is `audio/Cleaning.kt`, the same in Python to try on any recording is `tools/clean.py in.wav out.wav`, and `tools/clean-model.py` makes the network's file.
 
+When the film is made, a page shows **who speaks when**: a track for each person, their windows as blocks over the sound. The plus on a track adds one at the red line, holding a person's button while the film runs marks what they say, and a window can be dragged, stretched, heard, given to someone else or deleted. Nobody has to: "Play now" is always there (`editor/Timeline.kt`, `Tracks` in `editor/Strips.kt`).
+
+**Films stay** until the player deletes them, however the page is left; edits are on the disk within a second. They are under **Films** and **Your own video**, with their size. A minute takes up to 30 MB of picture, and 3 to 5 MB for the sound before and the voices found in it, which later edits need (`Pcm.pack` keeps them at 30 to 45 % of what they were).
+
 Every finished film, with everyone's voices in it, can be **saved to the gallery** as a video and sent on from there.
 
 **Install:** download the newest `.apk` from [Releases](../../releases/latest) and open it on a phone with Android 8.0 or newer. After that the game fetches new versions from GitHub by itself: it asks each time it is opened, the download goes on after every cut, also with the game closed, and one tap on the first page installs it. **Settings > About** has the switch.

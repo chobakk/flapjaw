@@ -160,7 +160,7 @@ class PagesTest {
     private fun tap(key: String, vararg a: Any) = all().first { (it as? TextView)?.text?.toString() == T(key, *a) || it.contentDescription == T(key, *a) }.performClick()
     private fun until(ok: () -> Boolean) { var n = 0; while (!ok()) { assertTrue("${act.top}", n++ < 400); Thread.sleep(25); settle(45) } }
     /** Without a graphics chip its clipping would scroll along. */
-    private fun down() { all().filterIsInstance<ScrollView>().first { it.isShown }.run { scrollTo(0, maxOf(0, getChildAt(0).height - height)); clipBounds = null } }
+    private fun down() = repeat(2) { settle(200); all().filterIsInstance<ScrollView>().first { it.isShown }.run { scrollTo(0, maxOf(0, getChildAt(0).height - height)); clipBounds = null } }
 
     /** The player's own video from the gallery to the game, and a film acted in 3D on every page that shows one. */
     private fun films(names: List<String>) {
@@ -168,11 +168,22 @@ class PagesTest {
         act.go(FindScreen(act, Fake.video)); snap("40-own-look", wait = 2000); gate.countDown(); until { all().any { (it as? TextView)?.text?.toString() == T("own.play_scene") } }; snap("41-own-scenes")
         all().first { it.contentDescription?.startsWith(T("own.watch", 1)) == true }.performClick(); snap("42-own-watch"); act.onBackPressed()
         val slow = CountDownLatch(1); val make = OwnVideo.make; OwnVideo.make = { a, u, i, p, n, step -> step(.3f); slow.await(); make(a, u, i, p, n, step) }
-        tap("own.play_scene"); snap("43-own-make"); slow.countDown(); until { act.top is PeopleScreen }; snap("44-own-people", wait = 1500); down(); snap("45-own-people2"); act.back(); act.home()
+        tap("own.play_scene"); snap("43-own-make"); slow.countDown(); until { act.top is PeopleScreen }
+        fun part(of: Any, name: String) = of.javaClass.getDeclaredField(name).apply { isAccessible = true }
+        fun tracks() = all().filterIsInstance<Tracks>().single()
+        // The test film hums; a wave like speech
+        fun speech() { settle(1500); tracks().run { peaks = FloatArray(peaks?.size ?: 720) { i -> .08f + .85f * kotlin.math.abs(kotlin.math.sin(i * .9f) * kotlin.math.sin(i * .13f + 1)) * (if (i / 7 % 4 == 3) .15f else 1f) } } }
+        speech(); snap("44-own-people", wait = 0)
+        tracks().run { moveHead(5400, true); onScrub(5400); onPlus(0) }; snap("44-own-window", wait = 0); act.onBackPressed(); until { act.top is FindScreen }; tap("own.play_scene"); until { act.top is PeopleScreen }
+        val pad = all().first { it.contentDescription == T("own.hold_who", ClipStore.videos(act)[0].roles[1].name) }; fun finger(a: Int) = android.view.MotionEvent.obtain(0, 0, a, 9f, 9f, 0).let { pad.dispatchTouchEvent(it) }
+        tracks().run { moveHead(8800, true); onScrub(8800) }; speech(); finger(0)
+        // The film stands still for the picture
+        val line = part(act.top!!, "line").get(act.top) as Timeline; part(line, "reel").get(line)!!.let { part(it, "playing").set(it, false) }; for (t in 8800..11_400 step 100) line.follow(t); snap("44-own-hold", wait = 0); finger(1)
+        down(); snap("45-own-people2"); act.home()
         act.go(PartScreen(act, Fake.video, Fake.info) { _, _ -> }); all().filterIsInstance<PartStrip>().first().run { peaks = FloatArray(13_600) { .5f + .5f * Math.sin(it / 40.0).toFloat() }; for (i in pics.indices) pics[i] = Fake.photo(i); snap("46-own-part") }; act.back()
         val open = OwnVideo.open; OwnVideo.open = { _, _, _ -> throw java.io.IOException() }; act.go(FindScreen(act, Fake.video)); until { all().any { (it as? TextView)?.text?.toString() == T("own.trouble") } }; snap("47-own-trouble"); act.home(); OwnVideo.open = open
         val own = Fake.film(act, 36_000, T("own.film", 1))
-        act.go(EditorScreen(act, own.id)); snap("48-own-edit", wait = 1500); tap("editor.voices"); snap("49-own-edit2"); act.back(); act.go(ClipScreen(act, own.id)); snap("50-own-clip"); act.back(); act.go(ClipsScreen(act)); snap("51-own-clips"); act.back()
+        act.go(EditorScreen(act, own.id)); snap("48-own-edit", wait = 1500); tap("editor.voices"); snap("49-own-edit2"); act.back(); act.go(ClipScreen(act, own.id)); snap("50-own-clip"); act.back(); act.go(ClipsScreen(act)); snap("51-own-clips"); act.back(); act.go(ClipsScreen(act, own = true, kept = own.id)); snap("52-own-kept"); act.back()
 
         for ((id, k) in listOf(own.id to 60, "nobody" to 70)) {
             val s = FakeSession(act, true, ""); val g = Game(act, s, true); g.open(); names.forEach { s.addPlayer(it) }; val clip = ClipStore.get(act, id)!!; s.setRules(Rules(clipIds = listOf(id))); act.go(RulesScreen(g)); if (k == 60) { settle(); down(); all().first { (it as? TextView)?.text?.toString() == T("rules.films") }.run { val y = IntArray(2); getLocationInWindow(y); all().filterIsInstance<ScrollView>().first { it.isShown }.scrollBy(0, y[1] - act.dp(110)) }; snap("60-own-rules") }; act.back()

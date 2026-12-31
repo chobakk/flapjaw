@@ -63,7 +63,7 @@ class VoiceToolsTest {
         fun listen() { all("Listen").single().performClick(); for (i in 0 until 1000) { ShadowLooper.idleMainLooper(); if (all("Stop").isNotEmpty()) return; Thread.sleep(2) }; fail("nothing plays") }
         listen(); all("Stop").single().performClick(); assertEquals(1, all("Listen").size); listen(); tap("Lines"); tap("Voices"); assertEquals(1, all("Listen").size)
         // One line to a voice that isn't there yet
-        tap("Lines"); val t = views().filterIsInstance<Tracks>().single(); t.pick = Pick(0, 0); t.onEdit(); tap("Edit line"); shot("line_sheet"); check("line sheet"); tap("New voice"); tap("Done"); assertEquals(listOf(0, 1), now().roles.map { it.cues.size })
+        tap("Lines"); val t = views().filterIsInstance<Tracks>().single(); t.pick = Pick(0, 0); t.onEdit(); tap(T("own.window_give")); shot("line_sheet"); check("line sheet"); tap(T("own.person_add")); assertEquals(listOf(0, 1), now().roles.map { it.cues.size })
     }
 
     @Test fun oldClipsAreListenedToAndFailuresChangeNothing() {
