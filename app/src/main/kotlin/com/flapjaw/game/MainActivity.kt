@@ -47,6 +47,7 @@ class MainActivity : Activity() {
     val top get() = stack.lastOrNull()
     /** The player wants to go on without the update that is needed. */
     var later = false
+    private val heard = { if (front) gate() }
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -54,7 +55,7 @@ class MainActivity : Activity() {
         T.load(this, prefs.language)
         Report.start(this, if (Edition.UPDATES_ITSELF) "github" else "bazaar") { if (T.code == "fa") "fa" else "en" }
         if (b == null) Report.opened = true
-        Report.changed = { if (front) gate() }
+        Report.changed = heard
         volumeControlStream = android.media.AudioManager.STREAM_MUSIC; Sfx.load(this); com.flapjaw.game.ui.Puppet.load(this); com.flapjaw.game.scenes.Stills.load(this)
         root = FrameLayout(this)
         world = World(this)
@@ -63,7 +64,7 @@ class MainActivity : Activity() {
         Updater.recall(this); Shop.recall(this)
         Making.resume(this); if (b == null && Making.now == null) { OwnVideo.forget(this); OwnVideo.tidyUp(applicationContext) }
         Making.news = { if (front) top?.toast(T(if (it != null) "own.ready" else "own.trouble")) }
-        go(HomeScreen(this))
+        go(HomeScreen(this)); if (Report.blocked) gate()
         // While it was closed the film may have been finished
         val done = b?.getStringArray("had")?.let { had -> if (Making.now == null) ClipStore.videos(this).firstOrNull { it.id !in had }?.id else null }
         (b?.getString("film") ?: done)?.let { go(PeopleScreen(this, it)) } ?: b?.getString("video")?.let { go(FindScreen(this, Uri.parse(it))) }
@@ -127,8 +128,8 @@ class MainActivity : Activity() {
     private fun <E> ArrayList<E>.removeLastOrNull(): E? = if (isEmpty()) null else removeAt(size - 1)
 
     @Deprecated("platform") override fun onBackPressed() { Sfx.play(Sfx.Kind.BACK); if (top?.shut() == true) return; if (top?.backPressed() != true) back() }
-    override fun onStart() { super.onStart(); Report.front(true) }
-    override fun onStop() { Report.front(false); super.onStop() }
+    override fun onStart() { super.onStart(); Report.front(this, true) }
+    override fun onStop() { Report.front(this, false); super.onStop() }
     override fun onResume() { super.onResume(); front = true; Sfx.away = false; world.resume(); Music.arrive(this); tune(); Making.serve(this); Updater.resumed(this); gate() }
     override fun onPause() { front = false; Sfx.away = true; world.pause(); tune(); Updater.paused(); top?.paused(); super.onPause() }
 
@@ -185,6 +186,6 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         while (stack.isNotEmpty()) stack.removeAt(stack.size - 1).let { it.hide(); it.closed() }
-        session?.leave(); Making.news = null; Report.changed = {}; super.onDestroy()
+        session?.leave(); Making.news = null; if (Report.changed === heard) Report.changed = {}; super.onDestroy()
     }
 }

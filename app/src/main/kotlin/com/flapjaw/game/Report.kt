@@ -19,8 +19,11 @@ import org.json.JSONObject
  * The keys are no secrets: they can hand in reports of this app and read nothing.
  */
 object Report {
-    internal var url = "" // REPORT_URL, empty until the database is there
-    private const val APIKEY = "" // REPORT_APIKEY
+    /** Tests and emulators must not turn up among the real phones. */
+    internal fun address(hardware: String = Build.HARDWARE) =
+        if (hardware in setOf("robolectric", "goldfish", "ranchu")) "" else "https://ezlmbhfqbwkiylagylrj.supabase.co/rest/v1/rpc/report"
+    internal var url = address()
+    private const val APIKEY = "sb_publishable_vIugnWSfIbBjua8WKs13rg_tmnWfXIT"
     private const val APP = "ververoo"
     private const val KEY = "ververoo_56d8d154252a639adc2c983e"
     private const val EVERY = 120_000L
@@ -61,8 +64,12 @@ object Report {
         }
     }
 
-    /** Call when the app comes on screen and leaves it. */
-    fun front(here: Boolean) { main.removeCallbacks(tick); if (here) beat() }
+    /** Call when a window of the app comes on screen and leaves it. The old one may leave after the new one came. */
+    fun front(window: Any, here: Boolean) {
+        if (here) shown = window else if (shown === window) shown = null else return
+        main.removeCallbacks(tick); if (here) beat()
+    }
+    private var shown: Any? = null
 
     private fun beat() {
         if (!on) return
@@ -78,13 +85,13 @@ object Report {
 
     /** [then] hears on the main thread whether it has arrived. If not, it goes with a later report. */
     fun feedback(text: String, contact: String, then: (Boolean) -> Unit) {
-        val id = keep("feedback", JSONObject().put("text", text.take(4000)).apply { if (contact.isNotBlank()) put("contact", contact.trim().take(200)) })
+        val id = keep("feedback", JSONObject().put("text", cut(text, 4000)).apply { if (contact.isNotBlank()) put("contact", cut(contact.trim(), 200)) })
         work.execute { val sent = id in flush(); main.post { then(sent) } }
     }
 
     /** Keeps it for the next start. */
     fun crash(error: String, stack: String) {
-        if (on) keep("crash", JSONObject().put("error", clean(error).take(300)).put("stack", clean(stack).take(8000)))
+        if (on) keep("crash", JSONObject().put("error", cut(clean(error), 300)).put("stack", cut(clean(stack), 8000)).put("version", version()))
     }
 
     /** What an error says may hold a name, a file or a number of the person. */
@@ -93,6 +100,10 @@ object Report {
         .replace(Regex("\\S+@\\S+\\.\\S+"), "*")
         .replace(Regex("(?<![\\w.])/[^\n:)]*"), "*")
         .replace(Regex("\\d{5,}"), "*")
+
+    /** The server refuses a zero character and half an emoji. */
+    private fun cut(s: String, max: Int) = s.replace("\u0000", "").take(max).let { if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }
+    private fun version() = app.packageManager.getPackageInfo(app.packageName, 0).versionName.orEmpty().take(40)
 
     @Synchronized private fun kept() = try { JSONArray(prefs.getString("kept", "[]")) } catch (_: Exception) { JSONArray() }
     @Synchronized private fun keep(type: String, data: JSONObject): String {
@@ -122,15 +133,21 @@ object Report {
         if (!on) null else {
             val body = JSONObject().put("v", 1).put("app", APP).put("key", KEY).put("type", type).put("device", device())
                 .put("name", "${Build.MANUFACTURER} ${Build.MODEL}".take(80)).put("platform", "android").put("os", "Android ${Build.VERSION.RELEASE}".take(60))
-                .put("version", app.packageManager.getPackageInfo(app.packageName, 0).versionName.orEmpty().take(40)).put("lang", lang())
+                .put("version", version()).put("lang", lang())
                 .putOpt("edition", edition).putOpt("id", id).putOpt("data", data)
             val c = URL(url).openConnection() as HttpURLConnection
             try {
                 c.connectTimeout = 10_000; c.readTimeout = 10_000; c.requestMethod = "POST"; c.doOutput = true
                 c.setRequestProperty("apikey", APIKEY); c.setRequestProperty("Content-Type", "application/json")
                 c.outputStream.use { it.write(body.toString().toByteArray()) }
-                val answer = JSONObject(c.inputStream.use { it.readBytes().decodeToString() })
-                if (answer.optBoolean("ok")) { take(answer); "ok" } else answer.optString("error")
+                when (c.responseCode) {
+                    200 -> {
+                        val answer = JSONObject(c.inputStream.use { it.readBytes().decodeToString() })
+                        if (answer.optBoolean("ok")) { take(answer); "ok" } else answer.optString("error")
+                    }
+                    400 -> "bad_request"
+                    else -> null
+                }
             } finally { c.disconnect() }
         }
     } catch (_: Exception) { null }

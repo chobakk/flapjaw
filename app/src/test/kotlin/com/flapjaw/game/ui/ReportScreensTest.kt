@@ -27,7 +27,7 @@ import org.robolectric.shadows.ShadowLooper
 class ReportScreensTest {
     private val desk = Desk(); private lateinit var door: ActivityController<MainActivity>; private val act get() = door.get()
     @Before fun up() { Report::class.java.getDeclaredField("app").apply { isAccessible = true }.set(null, RuntimeEnvironment.getApplication()); Report.url = desk.url }
-    @After fun down() { door.pause().stop(); calm(); desk.answer = """{"ok":true}"""; Report.front(true); calm(); Report.front(false); Report.url = ""; desk.close() }
+    @After fun down() { door.pause().stop(); calm(); desk.answer = """{"ok":true}"""; Report.front(this, true); calm(); Report.front(this, false); Report.url = ""; desk.close() }
 
     private fun calm() { repeat(3) { (Report::class.java.getDeclaredField("work").apply { isAccessible = true }.get(Report) as java.util.concurrent.ExecutorService).submit {}.get(); repeat(6) { ShadowLooper.idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS) } } }
     private fun open(answer: String) { desk.answer = answer; door = Shot.build().setup(); calm() }
