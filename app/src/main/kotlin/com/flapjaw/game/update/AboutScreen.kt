@@ -6,9 +6,11 @@ import android.net.Uri
 import android.view.View
 import com.flapjaw.game.Edition
 import com.flapjaw.game.MainActivity
+import com.flapjaw.game.Report
 import com.flapjaw.game.Shop
 import com.flapjaw.game.T
 import com.flapjaw.game.ui.C
+import com.flapjaw.game.ui.FeedbackScreen
 import com.flapjaw.game.ui.LicenceScreen
 import com.flapjaw.game.ui.Poster
 import com.flapjaw.game.ui.Screen
@@ -23,6 +25,7 @@ class AboutScreen(act: MainActivity) : Screen(act) {
         updatePanel(this),
         *(if (Shop.SELLS) arrayOf(button(T("shop.title")) { Shop.open(act) }) else emptyArray()),
         panel(title(T("about.privacy"), 24), text(T("about.privacy.text"), 16)),
+        if (Report.on) button(T("report.feedback")) { act.go(FeedbackScreen(act)) } else null,
         panel(title(T("about.madeBy"), 24), text(T("about.maker")), text(T("about.fonts"), 15), text(T("about.voices"), 15), text(T("about.clean"), 15), text(T("about.talk"), 15), button(T("set.fonts"), sp = 18) { act.go(LicenceScreen(act)) }),
         *(if (Edition.UPDATES_ITSELF) arrayOf(button(T("about.releases")) { browse("https://github.com/${Updater.REPO}/releases") }) else emptyArray()),
         gap = 18,

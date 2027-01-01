@@ -1,0 +1,14 @@
+{
+ "report.blocked": "این دستگاه توسط سازنده مسدود شده است.",
+ "report.blocked.code": "کد دستگاه: {0}",
+ "report.needed": "این نسخه باید به‌روز شود",
+ "report.needed.more": "لطفاً آخرین نسخه را نصب کنید.",
+ "report.later": "فعلاً ادامه بده",
+ "report.feedback": "ارسال بازخورد",
+ "report.feedback.text": "چه می‌خواهید به ما بگویید؟",
+ "report.feedback.contact": "راه تماس با شما (اختیاری)",
+ "report.feedback.more": "این نوشته همراه نام گوشی و نسخهٔ بازی برای سازنده می‌رود.",
+ "report.feedback.empty": "اول چیزی بنویسید.",
+ "report.feedback.sent": "فرستاده شد. ممنون!",
+ "report.feedback.waits": "وقتی آنلاین شدید فرستاده می‌شود."
+}

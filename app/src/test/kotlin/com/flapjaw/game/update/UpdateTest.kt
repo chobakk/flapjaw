@@ -115,9 +115,8 @@ class UpdateTest {
         assertTrue(has(T("about.ready", "9.0.0"))); assertNull("installs nothing by itself", shadowOf(act).nextStartedActivity); assertTrue(app.packageManager.packageInstaller.mySessions.isEmpty())
         // Opened again: asks for news, fetches nothing
         killed(); open(); assertTrue("known at once", has(T("about.ready", "9.0.0"))); done(); assertEquals(2, hub.asked); assertEquals(1, hub.began.size)
-        // A look at another app is no reason to ask, an hour is
-        door.pause().resume(); done(); assertEquals(2, hub.asked)
-        door.pause(); org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMinutes(61)); door.resume(); until("a new question") { hub.asked == 3 }
+        // Coming back to it asks too
+        door.pause().resume(); until("a new question") { hub.asked == 3 }; assertEquals(1, hub.began.size)
         // Installed meanwhile
         done(); hub.newest = hub.file(1, "0.0.1"); Updater.check(); until("tidying up") { dir.list()!!.isEmpty() }; until("the page") { !has(T("about.ready", "9.0.0")) }
     }

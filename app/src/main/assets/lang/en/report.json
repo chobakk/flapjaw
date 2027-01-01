@@ -1,0 +1,14 @@
+{
+  "report.blocked": "This device has been blocked by the developer.",
+  "report.blocked.code": "Device code: {0}",
+  "report.needed": "This version needs an update",
+  "report.needed.more": "Please install the newest version.",
+  "report.later": "Continue for now",
+  "report.feedback": "Send feedback",
+  "report.feedback.text": "What do you want to tell us?",
+  "report.feedback.contact": "How to reach you (optional)",
+  "report.feedback.more": "This goes to the developer, together with this phone's name and the game's version.",
+  "report.feedback.empty": "Write something first.",
+  "report.feedback.sent": "Sent. Thank you!",
+  "report.feedback.waits": "Will be sent when you're online."
+}

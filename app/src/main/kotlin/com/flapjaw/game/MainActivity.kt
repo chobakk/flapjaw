@@ -31,6 +31,8 @@ import com.flapjaw.game.stage.Place
 import com.flapjaw.game.stage.World
 import com.flapjaw.game.ui.HomeScreen
 import com.flapjaw.game.ui.Screen
+import com.flapjaw.game.ui.BlockedScreen
+import com.flapjaw.game.ui.gate
 import com.flapjaw.game.ui.shut
 import com.flapjaw.game.ui.dp
 import com.flapjaw.game.ui.moves
@@ -43,11 +45,16 @@ class MainActivity : Activity() {
     var session: Session? = null; set(v) { field = v; ClipStore.game = v != null }
     private val stack = ArrayList<Screen>()
     val top get() = stack.lastOrNull()
+    /** The player wants to go on without the update that is needed. */
+    var later = false
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         prefs = Prefs(this); session = null // nor is there one from before
         T.load(this, prefs.language)
+        Report.start(this, if (Edition.UPDATES_ITSELF) "github" else "bazaar") { if (T.code == "fa") "fa" else "en" }
+        if (b == null) Report.opened = true
+        Report.changed = { if (front) gate() }
         volumeControlStream = android.media.AudioManager.STREAM_MUSIC; Sfx.load(this); com.flapjaw.game.ui.Puppet.load(this); com.flapjaw.game.scenes.Stills.load(this)
         root = FrameLayout(this)
         world = World(this)
@@ -68,7 +75,7 @@ class MainActivity : Activity() {
     override fun onSaveInstanceState(b: Bundle) { super.onSaveInstanceState(b); if (session == null) (stack.lastOrNull { it is Kept } as Kept?)?.keep(b) }
 
     /** Open a screen on top; back returns here. */
-    fun go(s: Screen) { top?.hide(); stack.add(s); show(s) }
+    fun go(s: Screen) { if (top is BlockedScreen) return; top?.hide(); stack.add(s); show(s) }
 
     /** Swap the current screen; back skips it. */
     fun replace(s: Screen) { stack.removeLastOrNull()?.let { it.hide(); it.closed() }; stack.add(s); show(s) }
@@ -93,6 +100,8 @@ class MainActivity : Activity() {
         root.addView(s.build(from))
         old?.let { leave(it, -from) }
         s.shown(); tune()
+        // Once this page is in place, not while it is being put there
+        root.post { if (front && top === s) gate() }
         // A game, a film and an own video keep the screen on; a phone left on a menu may sleep
         window.setFlags(if (session != null || !s.music) WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON else 0, WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
@@ -118,7 +127,9 @@ class MainActivity : Activity() {
     private fun <E> ArrayList<E>.removeLastOrNull(): E? = if (isEmpty()) null else removeAt(size - 1)
 
     @Deprecated("platform") override fun onBackPressed() { Sfx.play(Sfx.Kind.BACK); if (top?.shut() == true) return; if (top?.backPressed() != true) back() }
-    override fun onResume() { super.onResume(); front = true; Sfx.away = false; world.resume(); Music.arrive(this); tune(); Making.serve(this); Updater.resumed(this) }
+    override fun onStart() { super.onStart(); Report.front(true) }
+    override fun onStop() { Report.front(false); super.onStop() }
+    override fun onResume() { super.onResume(); front = true; Sfx.away = false; world.resume(); Music.arrive(this); tune(); Making.serve(this); Updater.resumed(this); gate() }
     override fun onPause() { front = false; Sfx.away = true; world.pause(); tune(); Updater.paused(); top?.paused(); super.onPause() }
 
     private var size = 0f
@@ -166,6 +177,7 @@ class MainActivity : Activity() {
         // Anything else could point another app's request at our own files
         if (uri.scheme != "content") return
         val video = (i.type ?: contentResolver.getType(uri)).orEmpty().startsWith("video/")
+        if (top is BlockedScreen) return
         // Films must not change under a running game
         if (session != null) { top?.toast(T("editor.game_on")); return }
         home(); if (video) go(FindScreen(this, uri)) else ClipsScreen(this).let { go(it); it.open(uri) }
@@ -173,6 +185,6 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         while (stack.isNotEmpty()) stack.removeAt(stack.size - 1).let { it.hide(); it.closed() }
-        session?.leave(); Making.news = null; super.onDestroy()
+        session?.leave(); Making.news = null; Report.changed = {}; super.onDestroy()
     }
 }

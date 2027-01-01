@@ -91,9 +91,8 @@ object Updater {
     fun recall(ctx: Context) { known(ctx); checked = 0 }
     fun resumed(act: MainActivity) {
         front = act; ask()
-        val look = checked == 0L || SystemClock.elapsedRealtime() - checked > HOUR
-        if (look) due = true
-        wake(look)
+        due = true // asks at every opening, but a download that runs is only cut short for it now and then
+        wake(checked == 0L || SystemClock.elapsedRealtime() - checked > HOUR)
     }
     fun paused() { front = null }
 

@@ -1,6 +1,6 @@
 # ورورو · Ververoo
 
-A dubbing party game for Android. Watch a short film, give the characters your worst voices, watch it together and vote for the best one. 1 to 8 players, on one phone or on several phones on the same Wi-Fi or hotspot. No internet, no account, no ads.
+A dubbing party game for Android. Watch a short film, give the characters your worst voices, watch it together and vote for the best one. 1 to 8 players, on one phone or on several phones on the same Wi-Fi or hotspot. It plays without internet, account or ads.
 
 Players can dub **their own videos** too: pick one, and the phone finds the best scenes, tells the people apart by their voices and faces, takes out what they said and makes a film to play, all offline. That takes some minutes, and goes on while the screen is off or another app is open.
 
